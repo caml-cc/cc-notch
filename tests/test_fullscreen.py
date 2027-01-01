@@ -10,8 +10,9 @@ var said = [];
 function callDBus(bus, path, face, method, what) { said.push(bus + " " + method + " " + what.split("\\n").join("+")); }
 function signal() { var f = []; var s = function () { var a = arguments; f.forEach(function (g) { g.apply(null, a); }); }; s.connect = function (g) { f.push(g); }; return s; }
 function win(screen, full, desks, normal) { return { normalWindow: normal !== false, output: { name: screen }, fullScreen: full, minimized: false, onAllDesktops: false, desktops: desks || [1], fullScreenChanged: signal(), minimizedChanged: signal(), outputChanged: signal(), desktopsChanged: signal() }; }
-var film = win("DP-1", false), editor = win("DP-1", false), other = win("HDMI-A-1", true, [2]), panel = win("DP-1", false, [1], false);
-var workspace = { currentDesktop: 1, stackingOrder: [editor, film, other, panel], windowAdded: signal(), windowRemoved: signal(), windowActivated: signal(), currentDesktopChanged: signal() };
+var film = win("DP-1", false), editor = win("DP-1", false), other = win("HDMI-A-1", true, [2]), panel = win("DP-1", false, [1], false), edge = win("DP-1", false);
+edge.skipTaskbar = edge.skipPager = edge.skipSwitcher = true;
+var workspace = { currentDesktop: 1, stackingOrder: [editor, film, other, panel, edge], windowAdded: signal(), windowRemoved: signal(), windowActivated: signal(), currentDesktopChanged: signal() };
 """
 class ScriptTest(unittest.TestCase):
     def test_what_it_says(self):
@@ -21,7 +22,7 @@ class ScriptTest(unittest.TestCase):
         run(KWIN); self.assertEqual(said((Path(__file__).resolve().parent.parent / "src/fullscreen.js").read_text().replace("@BUS@", ":1.5")), [":1.5 set "])
         self.assertEqual(said("film.fullScreen = true; film.fullScreenChanged()"), [":1.5 set DP-1"])
         self.assertEqual(said("workspace.windowActivated(film)"), [])  # nothing new
-        self.assertEqual(said("workspace.stackingOrder = [film, editor, other, panel]; workspace.windowActivated(editor)"), [":1.5 set "])
+        self.assertEqual(said("workspace.stackingOrder = [film, editor, other, panel, edge]; workspace.windowActivated(editor)"), [":1.5 set "])
         self.assertEqual(said("workspace.currentDesktop = 2; workspace.currentDesktopChanged()"), [":1.5 set HDMI-A-1"])
         self.assertEqual(said("workspace.windowRemoved(other)"), [":1.5 set "])
         self.assertEqual(said("workspace.stackingOrder = [win('DP-1', true, [2]), other]; workspace.windowAdded(workspace.stackingOrder[0])"), [":1.5 set DP-1+HDMI-A-1"])

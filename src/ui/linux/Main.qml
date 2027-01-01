@@ -5,7 +5,7 @@ import ".."
 Window {
     // As wide as the screen, so the notch can sit anywhere along it. Shape lets clicks through everywhere else.
     width: Screen.width; height: 460; color: "transparent"
-    LayerShell.Window.scope: "cc-notch"
+    LayerShell.Window.scope: "dock" // what KWin calls a panel: anything else disappears with Super+D
     LayerShell.Window.anchors: (Config.values.edge === "bottom" ? LayerShell.Window.AnchorBottom : LayerShell.Window.AnchorTop) | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.layer: Config.values.over_fullscreen || Config.values.over_panels && Shape.clear ? LayerShell.Window.LayerOverlay : LayerShell.Window.LayerTop
     LayerShell.Window.exclusionZone: Config.values.over_panels ? -1 : 0 // -1 is the very edge of the screen, whatever a panel has reserved
