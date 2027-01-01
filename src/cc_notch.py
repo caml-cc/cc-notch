@@ -4,7 +4,7 @@ import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import core, mail
+import core, mail, store
 
 def main():
     core.move_old_settings()
@@ -26,6 +26,7 @@ def main():
     if problem: sys.exit(problem)
     conf, work = core.Config(), core.Worker()
     parts = {"Discord": core.Discord(work, system.discord_paths), **system.build(work, conf), "Focus": core.Focus(conf, system.chime), "Tasks": core.Tasks(), "Config": conf}
+    parts["Store"] = store.Store(work, parts["Tools"].copy)
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)
     engine.load(QUrl.fromLocalFile(str(HERE / "ui" / system.UI / "Main.qml")))

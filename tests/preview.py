@@ -3,7 +3,7 @@
 import os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
-import core, mail, sound
+import core, mail, sound, store
 from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtQuick import QQuickView
@@ -21,7 +21,7 @@ class ShapeStub(QObject):
     def type(self, on): pass
 C = core.Config(); E = mail.MailBase(work, C); E.timer.stop()
 D, M, S, T = Call(work, lambda: []), core.MusicBase(work, False), Messages(), core.ToolsBase(work)
-parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Sound": sound.SoundBase(), "Config": C, "Mail": E, "Focus": core.Focus(C), "Tasks": core.Tasks()}
+parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Sound": sound.SoundBase(), "Config": C, "Mail": E, "Focus": core.Focus(C), "Tasks": core.Tasks(), "Store": store.Store(work, lambda text: None)}
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
 cut = (180, 32) if system == "mac" else (0, 0)
@@ -45,6 +45,9 @@ if S.AVAILABLE: root.setProperty("tab", 1); shot("open-messages")
 root.setProperty("tab", 5); shot("open-mail")
 T._clips = ["git push origin main", "https://example.com/some/long/link"]; T.clipsChanged.emit(); root.setProperty("tab", 2); shot("open-clipboard")
 T.addFiles([(Path(__file__).resolve().parent.parent / "README.md").as_uri(), "file:///nowhere/holiday.png"]); root.setProperty("tab", 3); shot("open-shelf")
+U = parts["Store"]; U._jobs = {T.shelf[0]["url"]: "sending", T.shelf[1]["url"]: "done"}; U._busy = True; U._note = ""; U.changed.emit(); shot("open-shelf-link")
+U._jobs, U._busy, U._status, U._note = {}, False, "missing", store.MISSING; U.changed.emit(); shot("open-shelf-missing"); U._status, U._note = "setup", store.EMPTY; U.changed.emit(); shot("open-shelf-setup"); U._note = ""; U.changed.emit()
+root.setProperty("open", False); U.finished.emit("Link copied", "README.md"); shot("link-peek"); root.setProperty("peek", False); root.setProperty("open", True)
 T._vol, T._wifi, T._ssid = .58, "enabled", "Home"; T.changed.emit(); root.setProperty("tab", 4); shot("open-controls")
 F, K = parts["Focus"], parts["Tasks"]; root.setProperty("tab", 8); shot("open-focus"); F.toggle(); F.ends -= 395; F.tick(); shot("open-focus-running")
 root.setProperty("tab", 9); shot("open-todo-empty"); [K.add(x) for x in ("book the dentist", "gym at 6", "water the plants")]; K.toggle(K.items[0]["id"]); shot("open-todo")

@@ -7,7 +7,7 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland) and macOS 12 or l
 - **WhatsApp and Telegram messages** as they arrive (Linux)
 - **New mail** from any IMAP account
 - A **focus timer** and a **to-do list**
-- **Clipboard history**, a **file shelf**, volume, Wi-Fi, brightness (Linux)
+- **Clipboard history**, a **file shelf** that can also give you a link to a file, volume, Wi-Fi, brightness (Linux)
 
 ## Install
 
@@ -43,6 +43,12 @@ Press + and type; Enter adds it and Esc stops. That's the only time the notch ta
     cc-notch todo gym at 6
 
 The list is kept in `~/.local/state/cc-notch/todo.json`.
+
+## Links to files
+
+Drag a file or folder onto the notch and drop it on **Get a link**, or hover a file on the shelf and press the link button. It's uploaded to your own server and the link is copied. Dropping on **Keep here** uploads nothing.
+
+This runs your [cc-store](https://github.com/caml-cc/cc-store) command, with its settings in `~/.config/caml/cc-store/config.toml`. Without cc-store the notch can't make links; the installer offers to download it. The server at the other end is [fs](https://github.com/caml-cc/fs). Anyone with a link can download the file until the server deletes it.
 
 ## What differs on macOS
 

@@ -57,7 +57,7 @@ Item {
     readonly property bool sung: !!(Music.line || Music.after)
     // The light in the corner: the cover's colour for music, one for each of the other tabs
     readonly property color shade: peek && !open ? noteShade : ({ 0: Music.tint || "#5b5b66", 1: "#1f8f5a", 2: "#a35f26", 3: "#236ea8", 4: "#5f4bb0", 5: "#2563cc", 6: "#555560", 7: calling ? "#5754d4" : "#555560", 8: "#b3472b", 9: "#2c8a57" })[tab]
-    readonly property color noteShade: noteTab === 5 ? "#2f7bf6" : ({ focus: "#d2603c", telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
+    readonly property color noteShade: noteTab === 5 ? "#2f7bf6" : noteTab === 3 ? "#236ea8" : ({ focus: "#d2603c", telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
     function minutesOf(s) { return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0") }
     function dim(c, k) { return Qt.rgba(c.r * k, c.g * k, c.b * k, 1) }
     function hueOf(name) { let n = 0; for (const c of String(name)) n = (n * 31 + c.charCodeAt(0)) % 360; return n / 360 }
@@ -70,18 +70,19 @@ Item {
     readonly property int goalHeight: open ? head + 30 + 14 + bodyHeight + 18 : peek ? cutHeight + 84 : cutHeight || 34
     // Just as tall as what's on the tab
     readonly property int bodyHeight: { const list = (l, n) => n ? Math.max(50, Math.min(230, l.contentHeight)) : 110
-        switch (tab) { case 0: return sung && Config.values.lyrics ? 168 : 108; case 1: return list(messageList, Messages.items.length); case 2: return list(clipList, Tools.clips.length); case 3: return Tools.shelf.length > 5 ? 206 : 110
+        switch (tab) { case 0: return sung && Config.values.lyrics ? 168 : 108; case 1: return list(messageList, Messages.items.length); case 2: return list(clipList, Tools.clips.length); case 3: return (Tools.shelf.length > 5 ? 206 : 110) + (Store.note ? 26 : 0)
         case 4: return controls.implicitHeight; case 5: return list(mailList, Mail.items.length); case 7: return calling ? 130 : 84; case 8: return 76; case 9: return Math.min(230, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
     readonly property rect goal: Qt.rect(Math.round((width - goalWidth) * Config.values.position / 100), low ? height - goalHeight : 0, goalWidth, goalHeight)
     onGoalChanged: Qt.callLater(reshape)
     function reshape() { Shape.set(goal.x, goal.y, goal.width, goal.height) }
     function has(key) { return !Config.values.hidden_tabs.includes(key) && (key !== "messages" || Messages.available) }
     function peekAt(items, page) { if (!items.length) return; note = items[0]; noteTab = page; peek = true; peekEnd.restart() }
-    function show(i) { typing = false; if (i === 9) Tasks.load(); if (!shown.some(t => t.page === i)) i = shown[0].page; tab = i; if (i === 1) Messages.read(); if (i === 5) Mail.read(); if (i === 2) Tools.loadClips(); if (i === 4) Tools.loadControls() }
+    function show(i) { typing = false; if (i === 9) Tasks.load(); if (!shown.some(t => t.page === i)) i = shown[0].page; tab = i; if (i === 1) Messages.read(); if (i === 5) Mail.read(); if (i === 2) Tools.loadClips(); if (i === 3) Store.check(); if (i === 4) Tools.loadControls() }
 
     Connections { target: Messages; function onArrived() { if (win.open && win.tab === 1) Messages.read(); else if (!win.open && win.has("messages") && Config.values.message_peek) win.peekAt(Messages.items, 1) } }
     Connections { target: Mail; function onArrived() { if (win.open && win.tab === 5) Mail.read(); else if (!win.open && win.has("mail") && Config.values.mail_peek) win.peekAt(Mail.items.filter(m => m.new), 5) } }
     Connections { target: Focus; function onFinished() { if (!win.open) win.peekAt([{ app: "Focus", title: "Time's up", text: Config.values.focus_minutes + " minutes done. Take a break." }], 8) } }
+    Connections { target: Store; function onFinished(title, text) { if (!win.open) win.peekAt([{ app: "cc-store", title: title, text: text }], 3) } }
     Connections { target: Config; function onEdited(key) { if (["screen", "edge", "position"].includes(key)) { win.settling = true; settled.restart(); if (!win.pointer) closer.restart() } } }
     Timer { id: settled; interval: 2500; onTriggered: win.settling = false }
     Timer { id: peekEnd; interval: Config.values.peek_seconds * 1000; onTriggered: win.peek = false }
@@ -335,9 +336,10 @@ Item {
         HoverHandler { id: hover }
         DropArea {
             id: files; anchors.fill: parent; keys: ["text/uri-list"]
-            onEntered: d => { if (d.hasUrls) { closer.stop(); win.peek = false; win.open = true; win.tab = 3 } else d.accepted = false }
+            onEntered: d => { if (d.hasUrls) { closer.stop(); win.peek = false; win.open = true; win.tab = 3; Store.check() } else d.accepted = false }
             onExited: closer.start()
-            onDropped: d => { Tools.addFiles(d.urls); d.accept(Qt.CopyAction); closer.start() }
+            readonly property bool link: containsDrag && drag.x > width / 2 // the right half uploads, the left only keeps
+            onDropped: d => { const up = d.x > width / 2; Tools.addFiles(d.urls); if (up) Store.send(d.urls); d.accept(Qt.CopyAction); closer.start() }
         }
 
         // ---- closed
@@ -418,8 +420,8 @@ Item {
         // ---- a message or mail lands
         RowLayout {
             x: 20; y: win.cutHeight; width: 470 - 42; height: 82; spacing: 16; visible: win.peek && !win.open
-            Rectangle { visible: win.noteTab === 8; implicitWidth: 54; implicitHeight: 54; radius: 27; color: win.raised; Glyph { anchors.centerIn: parent; width: 28; height: 28; source: "chronometer"; tint: win.ink } }
-            Face { visible: win.noteTab !== 8; who: ({ name: win.note.title || "?", avatar: "" }); size: 54; ring: Qt.lighter(win.noteShade, 1.15)
+            Rectangle { visible: win.noteTab === 8 || win.noteTab === 3; implicitWidth: 54; implicitHeight: 54; radius: 27; color: win.raised; Glyph { anchors.centerIn: parent; width: 28; height: 28; source: win.noteTab === 3 ? "insert-link" : "chronometer"; tint: win.ink } }
+            Face { visible: win.noteTab !== 8 && win.noteTab !== 3; who: ({ name: win.note.title || "?", avatar: "" }); size: 54; ring: Qt.lighter(win.noteShade, 1.15)
                 Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -3; width: 24; height: 24; radius: 12; color: "black"
                     Rectangle { anchors.fill: parent; anchors.margins: 2; radius: 10; color: win.noteShade; Glyph { anchors.centerIn: parent; width: 12; height: 12; source: win.noteTab === 5 ? "mail-message" : "dialog-messages"; tint: "white" } } } }
             ColumnLayout { Layout.fillWidth: true; spacing: 3
@@ -452,6 +454,9 @@ Item {
                 Btn { visible: win.tab === 1 && Messages.items.length > 0; size: 28; label: "Clear"; onHit: Messages.clear() }
                 Btn { visible: win.tab === 9 && Tasks.done > 0; size: 28; label: "Clear done"; onHit: Tasks.clearDone() }
                 Btn { visible: win.tab === 9; size: 28; glyph: .6; icon: "list-add"; on: win.typing; Accessible.name: "Add a to-do"; onHit: win.typing = !win.typing }
+                Btn { visible: win.tab === 3 && !!Store.note && Store.status === "missing"; size: 28; label: "Get cc-store"; on: true; onHit: Store.get() }
+                Btn { visible: win.tab === 3 && !!Store.note && Store.status === "setup"; size: 28; label: "Open its settings"; on: true; onHit: Store.setUp() }
+                Btn { visible: win.tab === 3 && Store.busy; size: 28; label: "Stop"; onHit: Store.stop() }
                 Btn { visible: win.tab === 5 && !!Mail.address; enabled: !Mail.busy; size: 28; label: Mail.busy ? "Checking…" : "Check now"; onHit: Mail.checkNow() }
             }
             StackLayout {
@@ -499,18 +504,27 @@ Item {
                     }
 
                     Item {
-                        Rectangle { anchors.fill: parent; radius: 16; color: files.containsDrag ? Qt.alpha(win.accent, .18) : win.card; border.width: files.containsDrag ? 2 : 0; border.color: win.accent }
-                        Empty { anchors.fill: parent; visible: !Tools.shelf.length; text: files.containsDrag ? "Let go to keep it here" : "Drop files here\nThen drag them out wherever you need" }
+                        component Half: Rectangle { property string icon; property string label; property bool on; width: (parent.width - 8) / 2; height: parent.height; radius: 16; color: on ? Qt.alpha(win.accent, .18) : win.card; border.width: on ? 2 : 0; border.color: win.accent
+                            Column { anchors.centerIn: parent; spacing: 6
+                                Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 26; height: 26; source: icon; tint: win.ink }
+                                T { text: label; font.weight: Font.DemiBold } } }
+                        T { anchors.bottom: parent.bottom; width: parent.width; horizontalAlignment: Text.AlignHCenter; visible: !!Store.note; text: Store.note; color: win.faint; font.pixelSize: 12 }
+                        Item { visible: files.containsDrag; width: parent.width; height: shelf.height
+                            Half { icon: "folder"; label: "Keep here"; on: !files.link }
+                            Half { x: width + 8; icon: "insert-link"; label: "Get a link"; on: files.link } }
+                        Rectangle { id: shelf; visible: !files.containsDrag; width: parent.width; height: parent.height - (Store.note ? 26 : 0); radius: 16; color: win.card
+                        Empty { anchors.fill: parent; visible: !Tools.shelf.length; text: "Drop files here\nTo drag out later, or to get a link" }
                         GridView { anchors.fill: parent; anchors.margins: 8; clip: true; cellWidth: 104; cellHeight: 92; model: Tools.shelf
-                            delegate: Item { id: cell; required property var modelData; width: 100; height: 88; opacity: modelData.gone ? .4 : 1
+                            delegate: Item { id: cell; required property var modelData; readonly property string job: Store.jobs[modelData.url] || ""; width: 100; height: 88; opacity: modelData.gone ? .4 : 1
                                 Rectangle { anchors.fill: parent; radius: 10; color: fh.hovered ? win.raised : "transparent" }
                                 HoverHandler { id: fh }
                                 Item { id: ghost; Drag.active: dh.active; Drag.dragType: Drag.Automatic; Drag.supportedActions: Qt.CopyAction; Drag.mimeData: ({ "text/uri-list": cell.modelData.url + "\r\n" }) }
                                 DragHandler { id: dh; target: null; enabled: !cell.modelData.gone }
                                 TapHandler { onTapped: Tools.openFile(cell.modelData.url) }
                                 Glyph { anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 42; height: 42; tint: win.ink; source: /\.(png|jpe?g|webp|gif|svg)$/i.test(cell.modelData.name) ? "image-x-generic" : /\.(mp4|mkv|webm|mov)$/i.test(cell.modelData.name) ? "video-x-generic" : /\.(zip|gz|xz|7z|zst)$/i.test(cell.modelData.name) ? "package-x-generic" : "text-x-generic" }
-                                T { x: 6; y: 60; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle; text: cell.modelData.name; font.pixelSize: 11 }
-                                Btn { visible: fh.hovered; anchors.right: parent.right; size: 20; icon: "window-close-symbolic"; onHit: Tools.dropFile(cell.modelData.url) } } }
+                                T { x: 6; y: 60; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle; text: ({ waiting: "Waiting", sending: "Uploading…", done: "Link copied", failed: "Didn't upload" })[cell.job] || cell.modelData.name; color: cell.job === "done" ? win.live : cell.job === "failed" ? win.stop : win.ink; font.pixelSize: 11 }
+                                Btn { visible: fh.hovered; anchors.right: parent.right; size: 20; icon: "window-close-symbolic"; onHit: Tools.dropFile(cell.modelData.url) }
+                                Btn { visible: fh.hovered && !cell.modelData.gone && !["waiting", "sending"].includes(cell.job); size: 20; glyph: .65; icon: "insert-link"; Accessible.name: "Get a link"; onHit: Store.send([cell.modelData.url]) } } } }
                     }
 
                     Item {

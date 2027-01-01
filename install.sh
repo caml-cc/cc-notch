@@ -76,3 +76,11 @@ fi
 echo "The notch is running."
 [[ -f $HOME/.config/caml/cc-notch/discord.json ]] || echo "For Discord, next run:  ~/.local/bin/cc-notch discord-setup"
 [[ -f $HOME/.config/caml/cc-notch/mail.json ]] || echo "For mail, next run:  ~/.local/bin/cc-notch mail-setup"
+# Links to files are made by cc-store, which is a separate program. Only asks when there's someone to answer.
+if ! PATH="$PATH:$B:/usr/local/bin:$HOME/.cargo/bin" command -v cc-store >/dev/null; then
+    a=; [[ -t 0 ]] && read -rp "Getting a link to a file needs cc-store (github.com/caml-cc/cc-store). Download it now? [y/N] " a || true
+    if [[ $a == [yY]* ]]; then
+        t=$(mktemp); { curl -fsSL https://raw.githubusercontent.com/caml-cc/cc-store/refs/heads/main/scripts/install.sh -o "$t" && bash "$t"; } || echo "cc-store wasn't installed. The rest of the notch works without it."
+        rm -f "$t"
+    else echo "Without cc-store the notch can't make links. To get it later: https://github.com/caml-cc/cc-store"; fi
+fi

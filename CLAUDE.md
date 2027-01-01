@@ -17,13 +17,14 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/cc_notch.py` starts up, picks the system, hands the objects to QML.
 - `src/core.py` everything shared: `Config`, `Discord`, `Focus`, `Tasks`, and the bases `MusicBase`, `MessagesBase`, `ToolsBase`.
 - `src/mail.py` mail over IMAP: `mail-setup`, the checking, and `MailBase`.
+- `src/store.py` links to files, by running the user's `cc-store upload`.
 - `src/sound.py` bar heights from what's playing: `Bands` measures, `SoundBase` starts and stops the listening.
 - `packaging/listener` the macOS app that hears other apps and sends the sound to `plat_mac.Sound` over a socket. `install.sh` builds it.
 - `src/plat_linux.py` MPRIS, notification monitoring, Klipper, wpctl, nmcli, PowerDevil.
 - `src/plat_mac.py` Spotify/Music, pasteboard, volume, Wi-Fi, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
-QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Shape`, `Sound`, `Config`.
+QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Store`, `Shape`, `Sound`, `Config`.
 
 ## Rules that aren't obvious
 
@@ -56,9 +57,13 @@ Discord reports voice settings changed by one RPC app as locked to other RPC app
 
 The address and app password are in `~/.config/caml/cc-notch/mail.json`, mode 600. Never print, log or commit them. Open the inbox read-only and fetch with `BODY.PEEK`, so nothing is marked read. After a refused sign-in, don't retry until the user asks: it can lock the account.
 
+## Links
+
+Only through the `cc-store` command and its own settings: don't talk to the server directly, ask for the key, or copy it anywhere. Nothing is uploaded unless the user drops it on "Get a link" or presses the link button. Without cc-store, say so and offer it; never install it unasked.
+
 ## Privacy
 
-Messages, mail and clipboard stay in memory. Sound is captured only while the bars show and music plays, and is never kept. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail server, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
+Messages, mail and clipboard stay in memory. Sound is captured only while the bars show and music plays, and is never kept. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail server, uploads by cc-store to the user's own server, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
 
 ## Status
 
