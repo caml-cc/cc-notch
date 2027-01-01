@@ -344,13 +344,19 @@ class Widgets(QObject):
         if kind in KINDS: self.asked[kind] = time.monotonic(); s.write(self.answer(kind).encode())
         elif d.get("kind") in KINDS: self.desk.do(d["kind"], d.get("do", ""), d.get("arg", "")); s.write(b"{}")
         s.disconnectFromHost()
-    def answer(self, kind): self.has[kind] = t = self.desk.text(kind); return t
+    def answer(self, kind): self.has[kind] = t = self.text(kind); return t
+    def text(self, kind):
+        """What a widget shows, without the lyrics and who's speaking: those change all the time, and each change would cost one of the day's redraws."""
+        d = json.loads(self.desk.text(kind))
+        for k in ("line", "v"): d.pop(k, None)
+        for p in d.get("people", []): p.pop("speaking", None)
+        return json.dumps(d)
     def tell(self, kind):
         self.soon.add(kind)
         if not self.timer.isActive(): self.timer.start(1000)  # after a button on a widget macOS draws it again by itself, and then there's nothing left to say
     def send(self):
         """Passes on what's new, all at once, but not too often for the same one."""
-        self.soon = {k for k in self.soon if self.desk.text(k) != self.has.get(k)}; now = time.monotonic(); left = {k: self.sent.get(k, -1e9) + self.GAPS.get(k, 2) - now for k in self.soon}; go = {k for k, w in left.items() if w <= 0}
+        self.soon = {k for k in self.soon if self.text(k) != self.has.get(k)}; now = time.monotonic(); left = {k: self.sent.get(k, -1e9) + self.GAPS.get(k, 2) - now for k in self.soon}; go = {k for k, w in left.items() if w <= 0}
         if go: self.soon -= go; self.sent.update(dict.fromkeys(go, now)); self.reload(*sorted(go))
         if self.soon: self.timer.start(int(min(left[k] for k in self.soon) * 1000) + 50)
     def reload(self, *kinds): spawn("open", "-g", "-n", str(self.APP), "--args", *kinds)

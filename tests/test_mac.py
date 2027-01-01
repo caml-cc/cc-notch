@@ -1,5 +1,5 @@
 """macOS logic. Uses a fake AppKit, so it runs anywhere; it can't prove how a real Mac draws or places the window."""
-import json, socket, sys, threading, unittest
+import json, re, socket, sys, threading, unittest
 from pathlib import Path
 from types import SimpleNamespace as N
 from test_core import Base, core, until
@@ -68,6 +68,16 @@ class MacTest(Base):
     def test_native_widgets_hear_only_what_is_news(self):
         w, desk, sent = self.native(); sent.clear(); w.answer("todo"); w.tell("todo"); w.timer.stop(); w.send(); self.assertEqual(sent, [])  # it already has that
         desk.now = "two"; w.tell("todo"); w.tell("mail"); w.timer.stop(); w.send(); self.assertEqual(sent, [("mail", "todo")]); desk.now = "three"; w.tell("mail"); w.timer.stop(); w.send(); self.assertEqual(len(sent), 1); self.assertGreater(w.timer.interval(), 200000)  # mail waits
+    def test_lyrics_and_speaking_cost_no_redraw(self):
+        w, desk, sent = self.native(); sent.clear(); now = {"title": "Song", "line": "one", "v": "1", "people": [{"name": "Noor", "speaking": False}]}; desk.text = lambda kind: json.dumps(now)
+        self.assertEqual(json.loads(w.answer("music")), {"title": "Song", "people": [{"name": "Noor"}]}); now |= {"line": "two", "v": "2", "people": [{"name": "Noor", "speaking": True}]}; w.tell("music"); w.timer.stop(); w.send(); self.assertEqual(sent, [])
+        now["title"] = "Other"; w.tell("music"); w.timer.stop(); w.send(); self.assertEqual(sent, [("music",)])
+    def test_native_widgets_have_the_notch_s_drawings(self):
+        import importlib.util
+        here = Path(__file__).parents[1] / "packaging/widgets"; spec = importlib.util.spec_from_file_location("art", here / "art.py"); art = importlib.util.module_from_spec(spec); spec.loader.exec_module(art)
+        self.assertEqual((here / "Art.swift").read_text(), art.icons(), "run packaging/widgets/art.py"); look = (here / "Look.swift").read_text(); self.assertEqual(len(art.digits()), 11)
+        for c, rows in art.digits().items(): self.assertIn(f'"{c}": {rows}', look)
+        for name in re.findall(r'"((?:media|audio|microphone|call|view|mail|dialog)-[a-z-]+|chronometer)"', look + (here / "Widgets.swift").read_text()): self.assertIn(f'"{name}": [', art.icons()) if name != "mail-setup" else None
     def test_widgets_sit_on_the_desktop(self):
         did = {}
         class Ns:

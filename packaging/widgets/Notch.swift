@@ -53,10 +53,10 @@ enum Notch {
 // What the notch says about one widget: look() in widgets.py. Each kind fills in only its own.
 struct Said: Codable {
     struct Item: Codable { var id, text, title, time, place, colour: String?; var done, whole: Bool?; var start, end: Double? }
-    struct Person: Codable { var name: String?; var mute, deaf: Bool? }
-    var accent, status, title, artist, art, tint, line, channel: String?
+    struct Person: Codable { var name, avatar: String?; var mute, deaf: Bool? }
+    var accent, status, title, artist, art, tint, channel, font: String?
     var playing, inCall, mute, deaf, running, started, off: Bool?
-    var length, zero, at, until, left: Double?
+    var length, zero, at, until, left, since: Double?
     var done, unread: Int?
     var items: [Item]?
     var people: [Person]?
