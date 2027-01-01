@@ -63,6 +63,8 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 
 Uses Discord's documented local RPC socket with the user's own application. Creds and tokens are in `~/.config/caml/cc-notch/discord.json`, mode 600. Never print, log or commit them. Don't use user tokens, client mods or another app's client ID.
 
+Discord's RPC has no start time for a call. `Discord.joined()` keeps its own in `call.json` (channel id, when it was joined, when it was last seen) and deletes it when the call ends.
+
 Discord reports voice settings changed by one RPC app as locked to other RPC apps while it stays connected.
 
 ## Mail

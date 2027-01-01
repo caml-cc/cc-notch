@@ -50,6 +50,15 @@ class DiscordTest(Base):
         for c in self.fake.conns: c.shutdown(2)
         until(lambda: self.d.status == "offline"); self.assertFalse(self.d.inCall)
 
+    def test_the_call_keeps_its_time_after_a_restart(self):
+        creds = {"client_id": "1", "client_secret": "s", "access_token": "tok"}; f = core.STATE / "call.json"; now = time.time()
+        core.write_private(f, {"channel": "900", "since": now - 3000, "seen": now - 90}); self.start(creds); until(lambda: self.d.inCall)
+        self.assertAlmostEqual(now - self.d.since / 1000, 3000, delta=2); self.assertEqual(f.stat().st_mode & 0o777, 0o600); self.assertGreaterEqual(json.loads(f.read_text())["seen"], now - 1)
+        self.d.leave(); until(lambda: not self.d.inCall); self.assertFalse(f.exists())  # joining again starts over
+    def test_an_old_or_other_call_starts_over(self):
+        for saved in ({"channel": "900", "since": 1, "seen": 2}, {"channel": "5", "since": time.time() - 50, "seen": time.time()}, {"channel": "900", "since": "x"}, ["junk"]):
+            core.write_private(core.STATE / "call.json", saved); d = core.Discord(core.Worker(), lambda: []); d.retry.stop(); d.joined("900"); self.assertAlmostEqual(d.since / 1000, time.time(), delta=2); d.beat.stop()
+
 class MusicTest(Base):
     def test_lines_follow_the_clock(self):
         self.reply = {"syncedLyrics": "[00:01.00] line one\n[00:05.50] line two"}; m = core.MusicBase(core.Worker(), True)

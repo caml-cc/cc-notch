@@ -184,13 +184,15 @@ class Config(QObject):
 class Discord(QObject):
     changed = Signal()
     SCOPES = ["identify", "rpc", "rpc.voice.read", "rpc.voice.write"]
+    GAP = 600  # seconds the notch may have been away, for a reinstall say, and still go on counting the same call
     CHANNEL_EVENTS = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"]
 
     def __init__(self, work, paths):
         super().__init__()
         self.work, self.paths, self.buf, self.waiting = work, paths, b"", {}
         self._status, self._error, self._channel, self._people, self._mute, self._deaf = "offline", "", "", [], False, False
-        self.channel_id, self.speaking, self.talking = None, set(), False
+        self.channel_id, self.speaking, self.talking, self._since = None, set(), False, 0.0
+        self.beat = QTimer(self, interval=60000); self.beat.timeout.connect(self.remember)
         self.sock = QLocalSocket(self)
         self.sock.connected.connect(self.hello); self.sock.readyRead.connect(self.read); self.sock.disconnected.connect(self.gone)
         self.retry = QTimer(self, interval=4000); self.retry.timeout.connect(self.dial); self.retry.start(); QTimer.singleShot(0, self.dial)
@@ -201,6 +203,7 @@ class Discord(QObject):
     people = prop("QVariantList", "_people", changed)
     mute = prop(bool, "_mute", changed)
     deaf = prop(bool, "_deaf", changed)
+    since = prop(float, "_since", changed)     # when this call was joined, in ms. Discord doesn't say, so it's remembered here
     inCall = Property(bool, lambda s: s.channel_id is not None, notify=changed)
 
     def set(self, status=None, error=""):
@@ -219,9 +222,22 @@ class Discord(QObject):
         self.turn = getattr(self, "turn", -1) + 1  # a dead socket can be left behind, so try the next one each time
         self.sock.connectToServer(paths[self.turn % len(paths)])
     def gone(self):
-        self.buf, self.waiting, self.talking = b"", {}, False; self.leave_state()
+        self.buf, self.waiting, self.talking = b"", {}, False
+        if self.channel_id: self.forget()  # Discord closed, and the call with it
+        self.leave_state()
         if self._status != "setup": self.set("offline", self._error)
-    def leave_state(self): self.channel_id, self._channel, self._people, self.speaking = None, "", [], set()
+    def leave_state(self): self.channel_id, self._channel, self._people, self.speaking, self._since = None, "", [], set(), 0.0; self.beat.stop()
+    def joined(self, cid):
+        """Goes on from the saved time if it's the call the notch was in a moment ago."""
+        now, d = time.time(), read_json(STATE / "call.json", {}); since, seen = (d.get("since"), d.get("seen")) if isinstance(d, dict) and d.get("channel") == cid else (None, None)
+        good = all(isinstance(x, (int, float)) for x in (since, seen)) and since <= seen <= now < seen + self.GAP
+        self._since = (since if good else now) * 1000; self.channel_id = cid; self.remember(); self.beat.start()
+    def remember(self):
+        try: write_private(STATE / "call.json", {"channel": self.channel_id, "since": self._since / 1000, "seen": time.time()})
+        except OSError: pass  # then it just starts over next time
+    def forget(self):
+        try: (STATE / "call.json").unlink(missing_ok=True)
+        except OSError: pass
 
     # --- wire format: little-endian opcode, length, JSON
     def raw(self, op, obj):
@@ -302,11 +318,12 @@ class Discord(QObject):
     def enter(self, cid):
         if self.channel_id and self.channel_id != cid:
             for e in self.CHANNEL_EVENTS: self.cmd("UNSUBSCRIBE", {"channel_id": self.channel_id}, evt=e)
-        if not cid: self.leave_state(); self.changed.emit(); return
+        if not cid: self.forget(); self.leave_state(); self.changed.emit(); return
         self.cmd("GET_SELECTED_VOICE_CHANNEL", cb=lambda d, err: err or self.fill(d))
     def fill(self, d):
-        if not d.get("id"): self.leave_state(); self.changed.emit(); return
+        if not d.get("id"): self.forget(); self.leave_state(); self.changed.emit(); return
         new = d["id"] != self.channel_id
+        if new: self.joined(d["id"])
         self.channel_id, self._channel, self._people = d["id"], d.get("name") or "Call", []
         if new: self.speaking = set()
         for v in d.get("voice_states") or []: self.person(v, False)

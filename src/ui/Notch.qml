@@ -54,11 +54,10 @@ Item {
     readonly property bool listening: Config.values.bars_follow_sound && (pillBars.live || wingBars.live)
     onListeningChanged: Sound.listen(listening)
     readonly property bool calling: Discord.inCall && has("call")
-    property real since: 0
     property int talked: 0 // seconds
     readonly property string timer: { const two = n => String(n).padStart(2, "0"), h = Math.floor(talked / 3600); return (h ? h + ":" : "") + two(Math.floor(talked / 60) % 60) + ":" + two(talked % 60) }
-    onCallingChanged: if (calling) { since = Date.now(); talked = 0; if (!open && opt.call_first) tab = 7 } else if (tab === 7) tab = 0
-    Timer { interval: 1000; repeat: true; running: win.calling; onTriggered: win.talked = Math.round((Date.now() - win.since) / 1000) }
+    onCallingChanged: if (calling) { if (!open && opt.call_first) tab = 7 } else if (tab === 7) tab = 0
+    Timer { interval: 1000; repeat: true; running: win.calling; triggeredOnStart: true; onTriggered: win.talked = Math.max(0, Math.round((Date.now() - Discord.since) / 1000)) }
     // What the closed notch says about the music: the line being sung, or else the title
     readonly property string said: opt.show_lyric && Music.line ? Music.line : opt.song_text === "none" || opt.song_text === "auto" && !Look.titled ? "" : opt.song_text === "both" && Music.artist ? Music.title + " – " + Music.artist : Music.title
     readonly property bool sung: !!(Music.line || Music.after)
