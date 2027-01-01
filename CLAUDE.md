@@ -22,6 +22,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/sound.py` bar heights from what's playing: `Bands` measures, `SoundBase` starts and stops the listening.
 - `packaging/listener` the macOS app that hears other apps and sends the sound to `plat_mac.Sound` over a socket. `install.sh` builds it.
 - `src/plat_linux.py` MPRIS, notification monitoring, Klipper, wpctl, nmcli, PowerDevil.
+- `src/fullscreen.js` runs inside KWin and tells `plat_linux.Fullscreen` which screens have a fullscreen window in front.
 - `src/plat_mac.py` Spotify/Music, pasteboard, volume, Wi-Fi, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
@@ -43,6 +44,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 - Don't name a QML property `on` plus a capital letter. Qt reads it as a signal handler, and on Fedora's Qt it silently comes back empty.
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.
 - The window is bigger than the notch. `Shape.set()` gets the visible rectangle so clicks elsewhere pass through; it's told where the notch is heading (`goal`), once, not on every frame.
+- On Linux the notch covers Plasma's panel from the overlay layer: in the top layer, where the panel is, a click on the panel raises it over the notch. The overlay layer is also over fullscreen apps, so `Shape.clear` moves it back to the top layer while one is in front, and until KWin has answered.
 - On macOS, hover comes from polling the pointer (`Shape.hovered`), because apps that aren't in front don't get hover events. `Shape.point()` passes the position on to Qt, so `HoverHandler` works inside the notch.
 - Players say "nothing" or drop the cover for a moment when pausing. `MusicBase.update()` waits before believing it; `show()` doesn't. For a few seconds after a skip Spotify can also say "stopped" or "paused" while it plays on. `plat_mac.Music` speaks to it one thing at a time (`talk()`) and until `hold` trusts what was asked of it over its answers. `tests/fake_spotify.py` misbehaves the same way; test any change there against it. The pointer's shape has the same limit: `own_pointer()` lifts it with a private call, and `Shape.look()` keeps the arrow while hovering.
 - The notification monitor's D-Bus connection must never send a reply, or the bus disconnects it.

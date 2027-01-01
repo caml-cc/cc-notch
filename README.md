@@ -75,7 +75,7 @@ If you said no, allow it under System Settings > Privacy & Security > Files and 
 
 Hover the notch and press the gear. Changes apply at once:
 
-- **Place:** which screen, top or bottom edge, anywhere along it, and whether it stays above fullscreen apps
+- **Place:** which screen, top or bottom edge, anywhere along it, whether it covers Plasma's panel or sits beside it (Linux), and whether it stays above fullscreen apps
 - **Look:** colour, what the closed notch shows (clock, song, the line being sung), how quickly it opens and closes
 - **Content:** which tabs to show, which apps' messages to show (Linux), lyrics
 - **Alerts:** whether messages and mail drop down, and for how long

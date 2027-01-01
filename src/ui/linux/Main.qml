@@ -7,8 +7,8 @@ Window {
     width: Screen.width; height: 460; color: "transparent"
     LayerShell.Window.scope: "cc-notch"
     LayerShell.Window.anchors: (Config.values.edge === "bottom" ? LayerShell.Window.AnchorBottom : LayerShell.Window.AnchorTop) | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-    LayerShell.Window.layer: Config.values.over_fullscreen ? LayerShell.Window.LayerOverlay : LayerShell.Window.LayerTop
-    LayerShell.Window.exclusionZone: 0
+    LayerShell.Window.layer: Config.values.over_fullscreen || Config.values.over_panels && Shape.clear ? LayerShell.Window.LayerOverlay : LayerShell.Window.LayerTop
+    LayerShell.Window.exclusionZone: Config.values.over_panels ? -1 : 0 // -1 is the very edge of the screen, whatever a panel has reserved
     LayerShell.Window.keyboardInteractivity: view.typing ? LayerShell.Window.KeyboardInteractivityOnDemand : LayerShell.Window.KeyboardInteractivityNone
     function reshape() { view.reshape() }
     Notch { id: view; objectName: "view"; anchors.fill: parent }

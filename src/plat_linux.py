@@ -1,9 +1,11 @@
 """KDE Plasma 6 on Wayland. Talks to Plasma, media players and notifications over D-Bus."""
 import glob, html, os, re, shutil, subprocess, sys, time
-import dbus, dbus.lowlevel
+import dbus, dbus.lowlevel, dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
-from PySide6.QtCore import Property, QObject, QRect, Signal, Slot
+from pathlib import Path
+from PySide6.QtCore import Property, QObject, QRect, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QRegion
+import core
 from core import MessagesBase, MusicBase, ToolsBase, out, put_on, spawn
 from mail import MailBase
 from sound import RATE, SoundBase
@@ -149,14 +151,39 @@ class Tools(ToolsBase):
     def flipWifi(self): self.then("nmcli", "radio", "wifi", "off" if self._wifi == "enabled" else "on")
     def openWifi(self): spawn("kcmshell6", "kcm_networkmanagement")
 
+class Fullscreen(dbus.service.Object):
+    """Which screens have a fullscreen window in front. Wayland doesn't tell, so a small script inside KWin does."""
+    KWIN, NAME = "org.kde.KWin", "cc-notch"
+    def __init__(self, told):
+        self.bus, self.told, self.tries = dbus.SessionBus(), told, 0; super().__init__(self.bus, "/Fullscreen")
+        self.bus.watch_name_owner(self.KWIN, lambda owner: self.load() if owner else told(None))  # now, and again if KWin restarts
+    def ask(self, what, *a, then=lambda *a: None): self.bus.get_object(self.KWIN, "/Scripting", introspect=False).get_dbus_method(what, "org.kde.kwin.Scripting")(*a, reply_handler=then, error_handler=lambda e: then(None))
+    def load(self):
+        f = core.STATE / "fullscreen.js"
+        try: f.parent.mkdir(parents=True, exist_ok=True, mode=0o700); f.write_text((Path(__file__).parent / "fullscreen.js").read_text().replace("@BUS@", self.bus.get_unique_name()))
+        except OSError: return
+        self.ask("unloadScript", self.NAME, then=lambda *_: self.ask("loadScript", str(f), self.NAME, then=self.loaded))  # one from last time may still be there
+    def loaded(self, n=None):
+        if n is not None and n >= 0: self.tries = 0; self.ask("start")
+        elif self.tries < 5: self.tries += 1; QTimer.singleShot(500, self.load)  # the old one takes a moment to go
+    def unload(self):
+        try: self.bus.call_blocking(self.KWIN, "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "s", (self.NAME,), timeout=1)
+        except dbus.DBusException: pass
+    @dbus.service.method("cc.notch.Fullscreen", in_signature="s", out_signature="")
+    def set(self, screens): self.told(str(screens).split("\n"))
+
 class Shape(QObject):
     """Only the visible notch takes the mouse; the rest of the window lets clicks through."""
     changed = Signal()
     screens = Property("QVariantList", lambda s: [x.name() for x in QGuiApplication.screens()], notify=changed)
     def __init__(self, conf):
-        super().__init__(); self.conf, self.win, app = conf, None, QGuiApplication.instance()
+        super().__init__(); self.conf, self.win, app = conf, None, QGuiApplication.instance(); self.full = None
+        self.watch = Fullscreen(self.told); app.aboutToQuit.connect(self.watch.unload)
         for s in (app.screenAdded, app.screenRemoved): s.connect(lambda _: (self.changed.emit(), self.arrange()))
-    def attach(self, win): self.win = win
+    def attach(self, win): self.win = win; win.screenChanged.connect(lambda _: self.changed.emit()); self.changed.emit()
+    def told(self, full): self.full = full; self.changed.emit()
+    # Above Plasma's panel means above everything, so it has to step down for fullscreen apps, and until KWin has said there are none
+    clear = Property(bool, lambda s: s.full is not None and s.win is not None and s.win.screen().name() not in s.full, notify=changed)
     @Slot(bool)
     def type(self, on):  # Main.qml has asked for the keyboard by now
         if on and self.win: self.win.requestActivate()

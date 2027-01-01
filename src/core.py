@@ -23,6 +23,7 @@ DEFAULTS = {
     "edge": "top",             # or "bottom"
     "position": 50,            # along that edge: 0 is the left end, 100 the right
     "over_fullscreen": False,  # true keeps the notch above fullscreen apps and games
+    "over_panels": True,       # Linux: at the very edge, over Plasma's panel; false sits beside it
     "accent": "",              # e.g. "#5fb3d9"; empty is blue on Linux and the system's on macOS; "system" is Plasma's
     "show_clock": True,        # on the closed notch
     "show_song": True,         # on the closed notch
