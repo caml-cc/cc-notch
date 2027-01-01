@@ -29,6 +29,15 @@ Double-click `install.bat`. It installs the notch, starts it, and starts it agai
 
 It needs Python 3.11 or later (`winget install Python.Python.3.13`). Afterwards `cc-notch discord-setup` and `cc-notch mail-setup` work in any new terminal. If something goes wrong, look in `.local\state\cc-notch\cc-notch.log` in your user folder.
 
+### Removing it
+
+| | Linux, macOS | Windows |
+|---|---|---|
+| Keeps your settings and sign-ins | `./install.sh remove` | `.\install.bat remove` |
+| Deletes everything | `./uninstall.sh` | double-click `uninstall.bat` |
+
+The second one also deletes the settings, the Discord and mail sign-ins, the to-do list, the shelf and the log. It shows what it will delete and asks first. It leaves cc-store, your screenshots and the files on your server alone.
+
 ## Linking Discord
 
 1. Create an application at https://discord.com/developers/applications (any name). One works for all your computers.
