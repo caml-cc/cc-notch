@@ -202,11 +202,12 @@ Item {
         Lyric { width: verse.width; text: verse.next; y: verse.low + 12 * (1 - verse.slide); scale: verse.small; opacity: verse.slide - .5 }
     }
     // Follow the sound while music plays. When it can't be heard each bar sways in its own time instead. Nothing runs when paused or out of sight.
-    component Bars: Row {
+    // A fixed size, not a Row: that would be as tall as its tallest bar, and the whole thing would bob as it's centred again.
+    component Bars: Item {
         id: bars
         readonly property bool live: visible && Music.playing
         readonly property bool follow: live && Config.values.bars_follow_sound && Sound.hearing
-        spacing: 2; height: 15
+        implicitWidth: 18; implicitHeight: 16
         Repeater { model: [.6, 1, .9, .7]
             Rectangle {
                 id: bar
@@ -215,7 +216,7 @@ Item {
                 property real level: .1
                 function go(to, ms) { ease.to = to; ease.duration = ms; ease.restart() }
                 function sway() { if (!bars.live) go(.1, 300); else if (!bars.follow) go(modelData * (level > modelData * .55 ? .1 + .35 * Math.random() : .6 + .4 * Math.random()), 260 + 200 * Math.random()) }
-                width: 3; height: 3 + 12 * level; radius: 1.5; anchors.verticalCenter: parent.verticalCenter; anchors.alignWhenCentered: false; color: win.ink; antialiasing: true
+                x: 5 * index; y: (16 - height) / 2; width: 3; height: 3 + 12 * level; radius: 1.5; color: win.ink; antialiasing: true
                 NumberAnimation { id: ease; target: bar; property: "level"; easing.type: bars.follow ? Easing.OutSine : Easing.InOutSine; onFinished: if (bars.live) bar.sway() }
                 Connections { target: bars; function onLiveChanged() { bar.sway() } function onFollowChanged() { bar.sway() } }
                 Connections { target: Sound; enabled: bars.follow; function onLevels(l) { bar.go(l[bar.index], 120) } }
