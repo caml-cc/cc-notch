@@ -89,6 +89,7 @@ Item {
 
     // Core Animation's default curve. One that starts at full speed covers 100 pixels in its first frame, which looks like stutter however steady the frames are.
     component Glide: NumberAnimation { duration: 380; easing.type: Easing.BezierSpline; easing.bezierCurve: [.25, .1, .25, 1, 1, 1] }
+    component Step: NumberAnimation { duration: 560; easing.type: Easing.BezierSpline; easing.bezierCurve: [.4, 0, .15, 1, 1, 1] } // one lyric to the next
     component T: Text { color: win.ink; font.family: Look.font; font.pixelSize: 13; textFormat: Text.PlainText; elide: Text.ElideRight }
     component Btn: Rectangle {
         id: btn
@@ -169,6 +170,31 @@ Item {
         Image { id: art; anchors.fill: parent; source: Music.art; asynchronous: true; visible: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: 192 }
         Rectangle { id: artShape; anchors.fill: parent; radius: cover.radius; visible: false; layer.enabled: true }
         MultiEffect { anchors.fill: parent; source: art; visible: art.status === Image.Ready; maskEnabled: true; maskSource: artShape }
+    }
+    component Lyric: T { font.pixelSize: 17; font.weight: Font.DemiBold; transformOrigin: Item.TopLeft }
+    // The line being sung and the one after it. The next line rises into place and grows, so it's one size of text, scaled.
+    component Verse: Item {
+        id: verse
+        property string old
+        property string line
+        property string next
+        property bool risen // the new line was already showing as the next one
+        property real slide: 1
+        readonly property int low: 25
+        readonly property real small: .82
+        implicitHeight: 43
+        function turn() {
+            const l = Music.line || "…", n = Music.after
+            if (l === line && n === next) return
+            risen = l === next; old = line; line = l; next = n
+            if (visible) climb.restart(); else { climb.stop(); slide = 1 }
+        }
+        Component.onCompleted: turn()
+        Connections { target: Music; function onLyricChanged() { verse.turn() } }
+        Step { id: climb; target: verse; property: "slide"; from: 0; to: 1 }
+        Lyric { width: verse.width; text: verse.old; visible: verse.slide < 1; y: -14 * verse.slide; opacity: 1 - 2.4 * verse.slide }
+        Lyric { width: verse.width; text: verse.line; y: verse.low * (1 - verse.slide); scale: verse.small + (1 - verse.small) * verse.slide; opacity: verse.risen ? .5 + .5 * verse.slide : verse.slide }
+        Lyric { width: verse.width; text: verse.next; y: verse.low + 12 * (1 - verse.slide); scale: verse.small; opacity: verse.slide - .5 }
     }
     // Moves while music plays. In steps, not smoothly: this is on screen all day, and every frame costs battery.
     component Bars: Row {
@@ -290,8 +316,24 @@ Item {
         }
 
         // ---- closed
-        component Said: T { text: win.said; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; elide: implicitWidth > Layout.maximumWidth ? Text.ElideRight : Text.ElideNone
-            Behavior on text { SequentialAnimation { NumberAnimation { property: "opacity"; to: 0; duration: 130 } PropertyAction {} NumberAnimation { property: "opacity"; to: 1; duration: 200 } } } }
+        component Words: T { property Item box: parent; width: Math.min(box.limit, implicitWidth); x: box.centred ? (box.width - width) / 2 : 0; font.weight: Font.Medium; font.pixelSize: box.size }
+        // The old words leave upwards while the new ones come up from below
+        component Said: Item {
+            id: words
+            property string text: win.said
+            property string old
+            property string shown
+            property real slide: 1
+            property int size: 13
+            property real limit: 340
+            property bool centred: true
+            implicitWidth: Math.min(limit, fresh.implicitWidth); implicitHeight: fresh.implicitHeight + 8; clip: true
+            onTextChanged: { old = shown; shown = text; if (visible) rise.restart(); else { rise.stop(); slide = 1 } }
+            Step { id: rise; target: words; property: "slide"; from: 0; to: 1; duration: 420 }
+            Words { text: words.old; visible: words.slide < 1; y: 4 - 11 * words.slide; opacity: 1 - words.slide * 1.7 }
+            Words { id: fresh; text: words.shown; y: 4 + 11 * (1 - words.slide); opacity: words.slide * 3 - 2 } // once the notch is wide enough
+            Accessible.role: Accessible.StaticText; Accessible.name: text
+        }
         component News: Row { spacing: 7; visible: win.messagesNew + win.mailNew > 0
             Glyph { visible: win.messagesNew > 0; width: 15; height: 15; source: "dialog-messages"; tint: win.accent }
             Glyph { visible: win.mailNew > 0; width: 15; height: 15; source: "mail-message"; tint: win.accent } }
@@ -309,7 +351,7 @@ Item {
             Live { visible: win.calling }
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
             Cover { visible: win.song && !win.calling; size: 22 }
-            Said { visible: win.song && !win.calling; Layout.fillWidth: true; Layout.maximumWidth: 340 }
+            Said { visible: win.song && !win.calling; Layout.fillWidth: true }
             Bars { visible: win.song && !win.calling }
             Ring { visible: win.focusing && !win.calling }
             Remaining { visible: win.focusing && !win.calling; Layout.fillWidth: !win.song; horizontalAlignment: Text.AlignRight }
@@ -324,7 +366,7 @@ Item {
             News {}
             Live { visible: win.calling }
             Cover { visible: win.song && !win.calling; size: 20 }
-            Said { visible: win.song && !win.calling; Layout.maximumWidth: 130; horizontalAlignment: Text.AlignLeft; font.pixelSize: 12 }
+            Said { visible: win.song && !win.calling; limit: 130; centred: false; size: 12 }
             Ring { visible: win.focusing && !win.song && !win.calling }
             T { visible: win.calling; Layout.maximumWidth: 90; text: Discord.channel; font.pixelSize: 12 }
         }
@@ -393,9 +435,7 @@ Item {
                             T { Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight; text: win.clockOf(Music.position); color: "#c8ffffff"; font.pixelSize: 12; font.weight: Font.Medium; font.features: { "tnum": 1 } }
                             Track { Layout.fillWidth: true; value: Music.length > 0 ? Music.position / Music.length : 0; onMoved: v => Music.seek(v * Music.length) }
                             T { Layout.preferredWidth: 34; text: win.clockOf(Music.length); color: "#c8ffffff"; font.pixelSize: 12; font.weight: Font.Medium; font.features: { "tnum": 1 } } }
-                        ColumnLayout { visible: win.sung && Config.values.lyrics; spacing: 3; Layout.fillWidth: true; Layout.leftMargin: 3
-                            T { Layout.fillWidth: true; text: Music.line || "…"; font.pixelSize: 17; font.weight: Font.DemiBold }
-                            T { Layout.fillWidth: true; text: Music.after; font.pixelSize: 14; font.weight: Font.Medium; color: "#80ffffff" } }
+                        Verse { visible: win.sung && Config.values.lyrics; Layout.fillWidth: true; Layout.leftMargin: 3 }
                         Item { Layout.fillHeight: true }
                     }
 

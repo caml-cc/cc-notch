@@ -62,6 +62,9 @@ class MusicTest(Base):
         self.pictures = {"https://a/red": picture("#ff2030"), "https://a/bad": b"not a picture"}; m = core.MusicBase(core.Worker(), False)
         m.update("Song", "Artist", "https://a/red", 1, True); until(lambda: m.tint); c = QColor(m.tint); self.assertGreater(c.red(), 2 * c.green()); self.assertLess(c.valueF(), .75)
         m.update("Next", "Artist", "https://a/bad", 1, True); self.assertEqual(m.tint, ""); m.gotTint("https://a/red", "#ffffff"); self.assertEqual(m.tint, ""); until(lambda: threading.active_count() <= before)
+    def test_lines_change_on_time(self):
+        m, seen = core.MusicBase(core.Worker(), False), []; m.update("Song", "Artist", "", 9, True); m.words = [(0, "one"), (core.LEAD + .1, "two")]; m.moved(0); m.tick(); self.assertEqual((m.line, m.after), ("one", "two"))
+        m.lyricChanged.connect(lambda: m.line == "two" and seen.append(m.now())); until(lambda: seen); self.assertGreaterEqual(seen[0], .1); self.assertLess(seen[0], .17)
     def test_lyrics_off_sends_nothing(self): core.MusicBase(core.Worker(), False).update("Song", "Artist", "", 1, True); self.assertEqual(self.http, [])
 
 class FocusTest(Base):

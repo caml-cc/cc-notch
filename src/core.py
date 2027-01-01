@@ -1,5 +1,5 @@
 """Everything that is the same on every system: settings, Discord calls, lyrics timing, the file shelf."""
-import getpass, json, os, re, struct, subprocess, sys, threading, time, uuid
+import getpass, json, math, os, re, struct, subprocess, sys, threading, time, uuid
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
@@ -279,6 +279,7 @@ class Discord(QObject):
     def leave(self):
         if self._status == "ready" and self.channel_id: self.cmd("SELECT_VOICE_CHANNEL", {"channel_id": None}, lambda d, err: self.set(error=str(d.get("message", "Could not leave"))) if err else self.enter(None))
 
+LEAD = .25  # seconds early, so a line has arrived by the time it's sung
 class MusicBase(QObject):
     """Holds what the notch shows and keeps lyrics in time. Systems call update() and moved(), and implement send()."""
     changed = Signal(); lyricChanged = Signal()
@@ -306,8 +307,9 @@ class MusicBase(QObject):
     def now(self): return self.base + (time.monotonic() - self.at if self._playing else 0)
     def tick(self):
         pos = self.now() if self._title else 0
-        past = [w for w in self.words if w[0] <= pos + .15]; line = past[-1][1] if past else ""; after = self.words[len(past)][1] if len(past) < len(self.words) else ""
+        past = [w for w in self.words if w[0] <= pos + LEAD]; line = past[-1][1] if past else ""; after = self.words[len(past)][1] if len(past) < len(self.words) else ""
         if abs(pos - self._pos) > .2 or line != self._line or after != self._after: self._pos, self._line, self._after = pos, line, after; self.lyricChanged.emit()
+        if self._playing and len(past) < len(self.words) and (wait := self.words[len(past)][0] - LEAD - pos) < .25: QTimer.singleShot(math.ceil(wait * 1000) + 1, self.tick)  # on time, not at the next tick
     def fetch(self, key, length):
         if not self.want or not all(key): return
         q = {"track_name": key[0], "artist_name": key[1]}
