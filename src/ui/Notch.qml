@@ -183,7 +183,7 @@ Item {
             T { anchors.centerIn: parent; text: face.who.name.charAt(0).toUpperCase(); font.pixelSize: face.size * .36; font.weight: Font.DemiBold }
             Image { id: pic; anchors.fill: parent; source: face.who.avatar; asynchronous: true; visible: false; sourceSize.width: 64 }
             Rectangle { id: round; anchors.fill: parent; radius: width / 2; visible: false; layer.enabled: true }
-            MultiEffect { anchors.fill: parent; source: pic; visible: pic.status === Image.Ready; maskEnabled: true; maskSource: round }
+            MultiEffect { anchors.fill: parent; source: pic; visible: pic.status === Image.Ready; maskEnabled: true; maskThresholdMin: .5; maskSpreadAtMin: 1; maskSource: round }
         }
         Rectangle { visible: face.quiet; width: face.size * .38; height: width; radius: width / 2; anchors.right: parent.right; anchors.bottom: parent.bottom; color: win.stop
             Glyph { anchors.centerIn: parent; width: parent.width * .7; height: width; source: face.who.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: "white" } }
@@ -200,7 +200,7 @@ Item {
         Art { source: Music.art; onStatusChanged: if (status !== Image.Loading) art.source = status === Image.Ready ? source : "" }
         Art { id: art; anchors.fill: parent }
         Rectangle { id: artShape; anchors.fill: parent; radius: cover.radius; visible: false; layer.enabled: true }
-        MultiEffect { anchors.fill: parent; source: art; visible: art.status === Image.Ready; maskEnabled: true; maskSource: artShape }
+        MultiEffect { anchors.fill: parent; source: art; visible: art.status === Image.Ready; maskEnabled: true; maskThresholdMin: .5; maskSpreadAtMin: 1; maskSource: artShape }
     }
     component Lyric: T { font.pixelSize: win.opt.lyric_size; font.weight: Font.DemiBold; property bool rtl: parent.rtl; horizontalAlignment: rtl ? Text.AlignRight : Text.AlignLeft; transformOrigin: rtl ? Item.TopRight : Item.TopLeft }
     // The line being sung and the one after it. The next line rises into place and grows, so it's one size of text, scaled.

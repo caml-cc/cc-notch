@@ -58,7 +58,7 @@ Item {
         readonly property bool ready: pic.status === Image.Ready
         Image { id: pic; anchors.fill: parent; source: round.source; asynchronous: true; visible: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: 240 }
         Rectangle { id: shape; anchors.fill: parent; radius: round.corner; visible: false; layer.enabled: true }
-        MultiEffect { anchors.fill: parent; source: pic; visible: round.ready; maskEnabled: true; maskSource: shape }
+        MultiEffect { anchors.fill: parent; source: pic; visible: round.ready; maskEnabled: true; maskThresholdMin: .5; maskSpreadAtMin: 1; maskSource: shape }
     }
 
     Rectangle { anchors.fill: parent; radius: 22; color: "#0c0c0e" }

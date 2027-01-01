@@ -42,10 +42,16 @@ Item {
         "package-x-generic": ["M4 8L12 4L20 8V17L12 21L4 17ZM4 8L12 12L20 8M12 12V21", ""],
         "text-x-generic": ["M6 3H14L19 8V21H6ZM14 3V8H19M9 12.5H16M9 16.5H14", ""]
     })[source] || ["M4 4H20V20H4Z", ""]
-    Shape {
-        width: 24; height: 24; anchors.centerIn: parent; scale: Math.min(glyph.width, glyph.height) / 24
-        preferredRendererType: Shape.CurveRenderer
-        ShapePath { strokeColor: glyph.art[0] ? glyph.tint : "transparent"; strokeWidth: 1.7; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathSvg { path: glyph.art[0] || "M0 0" } }
-        ShapePath { strokeColor: "transparent"; fillColor: glyph.art[1] ? glyph.tint : "transparent"; PathSvg { path: glyph.art[1] || "M0 0" } }
+    // Drawn at twice the size and shrunk, which smooths it better than Shape does by itself. In whole pixels, or it comes out lopsided.
+    Item {
+        anchors.centerIn: parent; width: Math.round(Math.min(glyph.width, glyph.height)); height: width
+        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software; layer.smooth: true; layer.mipmap: true // without a graphics card there are no layers
+        layer.textureSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio) * 2, Math.ceil(height * Screen.devicePixelRatio) * 2)
+        Shape {
+            width: 24; height: 24; anchors.centerIn: parent; anchors.alignWhenCentered: false; scale: parent.width / 24
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath { strokeColor: glyph.art[0] ? glyph.tint : "transparent"; strokeWidth: 1.7; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathSvg { path: glyph.art[0] || "M0 0" } }
+            ShapePath { strokeColor: "transparent"; fillColor: glyph.art[1] ? glyph.tint : "transparent"; PathSvg { path: glyph.art[1] || "M0 0" } }
+        }
     }
 }
