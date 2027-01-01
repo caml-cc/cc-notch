@@ -20,7 +20,7 @@ DEFAULTS = {
     "mail_peek": True,
     "peek_seconds": 5,
     "mail_minutes": 2,         # how often to look for new mail
-    "screen": "",              # e.g. "DP-1"; empty means the main one
+    "screen": "",              # e.g. "DP-1"; empty means the main one, "*" every screen
     "edge": "top",             # or "bottom"
     "position": 50,            # along that edge: 0 is the left end, 100 the right
     "over_fullscreen": False,  # true keeps the notch above fullscreen apps and games

@@ -124,6 +124,9 @@ class MacTest(Base):
         m.ask(b); old = work.waiting.pop(); hear("Paused"); old(answer("playing")); self.assertFalse(m.playing)  # an answer from before the pause
         work.waiting.pop()("stopped\n"); self.assertEqual(m.title, "Song"); hear("Paused"); work.waiting.pop()(answer("paused")); self.assertFalse(m.gone.isActive())
         self.assertEqual(set(seen), {("Song", "https://example.com/a.jpg")})
+    def test_one_on_every_screen(self):
+        s = plat_mac.Shape({**core.DEFAULTS, "screen": "*"}); self.assertEqual(s.name(), "Built-in"); t = s.another("Built-in"); self.assertEqual((t.name(), t.cutWidth), ("Built-in", 180))
+        gone = s.another("Studio Display"); self.assertEqual((gone.name(), gone.cutWidth), ("", 0)); gone.leave()
     def test_fullscreen_apps(self):
         import sys; from types import ModuleType; Q = ModuleType("Quartz"); Q.kCGWindowListOptionOnScreenOnly, Q.kCGWindowListExcludeDesktopElements = 1, 16; wins = []; Q.CGWindowListCopyWindowInfo = lambda o, w: wins
         real = plat_mac.Quartz; self.addCleanup(setattr, plat_mac, "Quartz", real); plat_mac.Quartz = Q; self.addCleanup(setattr, AppKit.NSWorkspace, "front", None)

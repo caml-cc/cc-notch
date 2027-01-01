@@ -50,6 +50,10 @@ class WinTest(Base):
     def test_typing_gives_the_keyboard_back(self):
         s = self.shape(); s.type(True); self.assertEqual(self.front, 7); self.assertFalse(self.style & 0x8000000); s.type(False); self.assertEqual(self.front, 99); self.assertTrue(self.style & 0x8000000)
         s.type(True); self.front = 50; s.type(False); self.assertEqual(self.front, 50)  # the user has gone elsewhere
+    def test_one_on_every_screen(self):
+        s = self.shape(); here = plat_win.QGuiApplication.primaryScreen(); self.conf["screen"] = "*"; self.assertEqual(s.name(), here.name())
+        t = s.another(here.name()); self.assertEqual(t.where(), here); t.attach(Win()); t.leave(); self.assertFalse(t.eye.isActive() or t.slow.isActive())
+        gone = s.another("unplugged"); self.assertIsNone(gone.where()); gone.attach(Win()); gone.place(); gone.leave()  # nowhere to go, nothing breaks
     def test_hides_for_fullscreen(self):
         s = self.shape(); s.fills = lambda f: True; s.around(); self.assertFalse(s.qt.shown); s.fills = lambda f: False; s.around(); self.assertTrue(s.qt.shown)
         def desktop(h, b, n): b.value = "WorkerW"; return 7

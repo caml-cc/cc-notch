@@ -71,6 +71,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 - Plasma's widgets must work on Plasma 6.3, whose D-Bus module has no `SignalWatcher`. Plasma keeps old copies of a widget until it starts again; never restart plasmashell for the user.
 - In the sound tab, `setPlayer()` must not change `players`: that makes the rows anew and the slider is lost while it's being dragged. `gotControls()` drops answers that were asked for before the last change.
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.
+- With `screen` "*" each other screen gets its own window, made in `spread()` in `cc_notch.py` from `Main.qml` in a child context whose `Shape` is that screen's (`Shape.another()`). Everything else is shared, so a new part of Shape must work for more than one at a time; on Linux they share one `Fullscreen`.
 - The window is bigger than the notch. `Shape.set()` gets the visible rectangle so clicks elsewhere pass through; it's told where the notch is heading (`goal`), once, not on every frame.
 - On Linux the notch covers Plasma's panel from the overlay layer: in the top layer, where the panel is, a click on the panel raises it over the notch. The overlay layer is also over fullscreen apps, so `Shape.clear` moves it back to the top layer while one is in front, and until KWin has answered.
 - The Linux window's scope has to be `dock`. KWin takes that for a panel and leaves it alone on Super+D; any other name makes it an ordinary window.

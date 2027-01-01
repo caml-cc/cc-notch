@@ -667,7 +667,7 @@ Item {
                                 Card {
                                     Line { label: "Screen"
                                         Flickable { implicitWidth: Math.min(screens.implicitWidth, 420); implicitHeight: 26; contentWidth: screens.implicitWidth; clip: true
-                                            Segments { id: screens; options: [["Main", ""], ...Shape.screens.map(s => [s, s])]; chosen: Config.values.screen; onPick: v => Config.set("screen", v) } } }
+                                            Segments { id: screens; options: [["Main", ""], ...(Shape.screens.length > 1 ? [["Every screen", "*"]] : []), ...Shape.screens.map(s => [s, s])]; chosen: Config.values.screen; onPick: v => Config.set("screen", v) } } }
                                     Pick { label: "Edge"; key: "edge"; options: [["Top", "top"], ["Bottom", "bottom"]] }
                                     Pick { label: "Position"; key: "position"; options: [["Left", 0], ["Centre", 50], ["Right", 100]] }
                                     Line { label: "Fine position" // applied on letting go, or it would slide out from under the pointer

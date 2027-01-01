@@ -253,17 +253,21 @@ class Tools(ToolsBase):
 class Shape(QObject):
     """Places the window, and makes it ignore the mouse except over the visible notch."""
     changed = Signal(); hoverChanged = Signal()
-    def __init__(self, conf):
+    def __init__(self, conf, only=None):  # only: the one screen this one stays on, when there's a notch on every screen
         super().__init__(); self.conf, self.ns, self.qt, self.rect, self._hover, self._w, self._h = conf, None, None, (0, 0, 0, 0), False, 0, 0; self.seen, self.typing, self.spare, self.tried = None, False, None, 0
-        self._screens = []; self._full, self._desk, self.calling = False, True, lambda: False
+        self._screens = []; self.only = only; self._full, self._desk, self.calling = False, True, lambda: False
         self.measure()
     screens = prop("QVariantList", "_screens", changed)
     inFull = prop(bool, "_full", changed); desk = prop(bool, "_desk", changed)  # a fullscreen app in front on this screen; nothing but the desktop (Finder) in front
     def over(self): return self.conf["over_fullscreen"] or self.conf["call_over_fullscreen"] and self.calling()
     def follow(self): self.arrange()
+    def name(self): s = self.screen(); return str(s.localizedName()) if s is not None else ""
+    def another(self, screen): s = Shape(self.conf, screen); s.calling = self.calling; return s
+    def leave(self): self.ns and self.ns.orderOut_(None); self.ns = None; [t.stop() for t in self.findChildren(QTimer)]
     cutWidth = prop(int, "_w", changed); cutHeight = prop(int, "_h", changed); hovered = prop(bool, "_hover", hoverChanged)
     def screen(self):
-        all_ = list(NSScreen.screens()); named = [s for s in all_ if str(s.localizedName()) == self.conf["screen"]]
+        all_ = list(NSScreen.screens()); named = [s for s in all_ if str(s.localizedName()) == (self.only or self.conf["screen"])]
+        if self.only: return (named or [None])[0]
         return (named or [s for s in all_ if s.safeAreaInsets().top > 0] or all_ or [None])[0]
     def measure(self):
         s = self.screen(); w = h = 0

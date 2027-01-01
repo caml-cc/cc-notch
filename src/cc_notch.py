@@ -20,7 +20,8 @@ def main():
     else: import plat_linux as system
     from PySide6.QtCore import QUrl
     from PySide6.QtGui import QGuiApplication
-    from PySide6.QtQml import QQmlApplicationEngine
+    from PySide6.QtCore import QTimer
+    from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent, QQmlContext
 
     signal.signal(signal.SIGINT, signal.SIG_DFL); signal.signal(signal.SIGTERM, signal.SIG_DFL)
     system.prepare()
@@ -36,19 +37,32 @@ def main():
     parts["Desk"] = widgets.Desk(conf, parts, system)
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)
-    engine.load(QUrl.fromLocalFile(str(HERE / "ui" / system.UI / "Main.qml")))
+    main_qml = QUrl.fromLocalFile(str(HERE / "ui" / system.UI / "Main.qml")); engine.load(main_qml)
     if not engine.rootObjects(): sys.exit(1)
     window = engine.rootObjects()[0]
     core.put_on(window, system.pick_screen(app, conf)); window.show()  # a Wayland panel stays on the screen it first appears on
     parts["Shape"].calling = lambda: parts["Discord"].inCall; parts["Discord"].changed.connect(parts["Shape"].follow)
     parts["Shape"].attach(window); window.reshape()
+    copies = {}  # screen: (window, its Shape, what keeps them), for a notch on every screen
+    def spread():
+        main = parts["Shape"]; want = [n for n in main.screens if n != main.name()] if conf["screen"] == "*" else []
+        for n in [n for n in copies if n not in want]: w, s, _ = copies.pop(n); s.leave(); w.hide(); w.deleteLater(); s.deleteLater()
+        for n in want:
+            if n in copies: continue
+            s = main.another(n); s.calling = main.calling; ctx = QQmlContext(engine.rootContext(), engine); ctx.setContextProperty("Shape", s)  # it sees its own Shape, and the rest as the first one does
+            c = QQmlComponent(engine, main_qml); w = c.create(ctx)
+            if w is None: print(c.errorString(), file=sys.stderr); continue
+            where = s.where() if hasattr(s, "where") else None; core.put_on(w, where or app.primaryScreen()); w.show(); s.attach(w); w.reshape(); copies[n] = (w, s, (ctx, c))
+    parts["Discord"].changed.connect(lambda: [s.follow() for _, s, _ in copies.values()])
+    for sig in (app.screenAdded, app.screenRemoved): sig.connect(lambda _: QTimer.singleShot(800, spread))  # once the screen has settled
+    spread()
     if parts["Desk"].drawn: engine.load(QUrl.fromLocalFile(str(HERE / "ui" / "Desktop.qml")))
     elif hasattr(system, "Widgets"): parts["Widgets"] = system.Widgets(parts["Desk"])
     def apply(key):  # the rest is read from Config as it's needed
         if key == "lyrics": parts["Music"].setLyrics(conf[key])
         elif key == "message_apps": parts["Messages"].listenFor(conf[key])
         elif key in ("screenshots", "hidden_tabs"): parts["Shots"].apply()
-        elif key in ("screen", "edge", "position", "over_fullscreen", "call_over_fullscreen"): parts["Shape"].arrange()
+        elif key in ("screen", "edge", "position", "over_fullscreen", "call_over_fullscreen"): parts["Shape"].arrange(); [s.arrange() for _, s, _ in copies.values()]; key == "screen" and spread()
         elif key == "focus_chime": system.chime(conf[key])
         elif key == "focus_minutes" and not parts["Focus"].started: parts["Focus"].reset()
         elif key in ("mail_shown", "gmail_primary"): parts["Mail"].checkNow()

@@ -326,8 +326,8 @@ class Shape(QObject):
     DESKTOP = {"Progman", "WorkerW"}
     def over(self): return self.conf["over_fullscreen"] or self.conf["call_over_fullscreen"] and self.calling()
     def follow(self): self.qt and self.around()
-    def __init__(self, conf):
-        super().__init__(); self.conf, self.qt, self.hwnd, self.rect, self._hover, self.typing, self.before = conf, None, None, (0, 0, 0, 0), False, False, None
+    def __init__(self, conf, only=None):  # only: the one screen this one stays on, when there's a notch on every screen
+        super().__init__(); self.only = only; self.conf, self.qt, self.hwnd, self.rect, self._hover, self.typing, self.before = conf, None, None, (0, 0, 0, 0), False, False, None
         self.front, self.last, self._full, self._desk, self.calling = lambda app: None, None, False, True, lambda: False; app = QGuiApplication.instance()
         for s in (app.screenAdded, app.screenRemoved, app.primaryScreenChanged): s.connect(lambda _: (self.changed.emit(), self.arrange()))
     def attach(self, win):
@@ -340,8 +340,12 @@ class Shape(QObject):
     def raise_(self): setPos(self.hwnd, -1, 0, 0, 0, 0, 0x13)  # topmost, without moving, sizing or taking the keyboard
     def arrange(self):
         if self.qt: self.place()
+    def where(self): return next((s for s in QGuiApplication.screens() if s.name() == self.only), None) if self.only else pick_screen(QGuiApplication.instance(), self.conf)
+    def name(self): s = self.where(); return s.name() if s else ""
+    def another(self, screen): s = Shape(self.conf, screen); s.calling = self.calling; return s
+    def leave(self): self.qt = None; [t.stop() for t in (getattr(self, "eye", None), getattr(self, "slow", None)) if t]
     def place(self):
-        s = pick_screen(QGuiApplication.instance(), self.conf)
+        s = self.where()
         if not s: return
         g, w, h = s.geometry() if self.conf["over_panels"] else s.availableGeometry(), self.qt.width(), self.qt.height()
         x, y = g.x() + round((g.width() - w) * self.conf["position"] / 100), g.y() + (g.height() - h if self.conf["edge"] == "bottom" else 0)

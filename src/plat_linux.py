@@ -189,9 +189,9 @@ class Tools(ToolsBase):
 class Fullscreen(dbus.service.Object):
     """Which screens have a fullscreen window in front, and which app is. Wayland doesn't tell, so a small script inside KWin does."""
     KWIN, NAME = "org.kde.KWin", "cc-notch"
-    def __init__(self, told):
-        self.bus, self.told, self.tries, self.front = dbus.SessionBus(), told, 0, lambda app: None; super().__init__(self.bus, "/Fullscreen")
-        self.bus.watch_name_owner(self.KWIN, lambda owner: self.load() if owner else told(None))  # now, and again if KWin restarts
+    def __init__(self):
+        self.bus, self.shapes, self.tries, self.front = dbus.SessionBus(), [], 0, lambda app: None; super().__init__(self.bus, "/Fullscreen")
+        self.bus.watch_name_owner(self.KWIN, lambda owner: self.load() if owner else self.told(None))  # now, and again if KWin restarts
     def ask(self, what, *a, then=lambda *a: None): self.bus.get_object(self.KWIN, "/Scripting", introspect=False).get_dbus_method(what, "org.kde.kwin.Scripting")(*a, reply_handler=then, error_handler=lambda e: then(None))
     def load(self):
         f = core.STATE / "fullscreen.js"
@@ -206,16 +206,22 @@ class Fullscreen(dbus.service.Object):
         except dbus.DBusException: pass
     @dbus.service.method("cc.notch.Fullscreen", in_signature="s", out_signature="")
     def set(self, screens): self.told(str(screens).split("\n"))
+    def told(self, full):
+        for s in self.shapes: s.told(full)
     @dbus.service.method("cc.notch.Fullscreen", in_signature="s", out_signature="")
-    def app(self, name): self.front(str(name))
+    def app(self, name):
+        for s in self.shapes: s.saw(str(name))
+        self.front(str(name))
 
 class Shape(QObject):
     """Only the visible notch takes the mouse; the rest of the window lets clicks through."""
     changed = Signal()
     screens = Property("QVariantList", lambda s: [x.name() for x in QGuiApplication.screens()], notify=changed)
-    def __init__(self, conf):
-        super().__init__(); self.conf, self.win, app = conf, None, QGuiApplication.instance(); self.full, self._desk, self.calling = None, True, lambda: False
-        self.watch = Fullscreen(self.told); app.aboutToQuit.connect(self.watch.unload)
+    def __init__(self, conf, only=None, watch=None):  # only: the one screen this one stays on, when there's a notch on every screen
+        super().__init__(); self.conf, self.win, self.only, app = conf, None, only, QGuiApplication.instance(); self.full, self._desk, self.calling = None, True, lambda: False
+        if watch: self.watch = watch; self.full, self._desk = watch.shapes[0].full, watch.shapes[0]._desk
+        else: self.watch = Fullscreen(); app.aboutToQuit.connect(self.watch.unload)
+        self.watch.shapes.append(self)
         for s in (app.screenAdded, app.screenRemoved): s.connect(lambda _: (self.changed.emit(), self.arrange()))
     def attach(self, win): self.win = win; win.screenChanged.connect(lambda _: self.changed.emit()); self.changed.emit()
     def told(self, full): self.full = full; self.changed.emit()
@@ -223,6 +229,10 @@ class Shape(QObject):
     clear = Property(bool, lambda s: s.full is not None and s.win is not None and s.win.screen().name() not in s.full, notify=changed)
     inFull = Property(bool, lambda s: s.full is not None and s.win is not None and s.win.screen().name() in s.full, notify=changed)  # a fullscreen app in front here
     desk = Property(bool, lambda s: s._desk, notify=changed)  # nothing but the desktop in front
+    def where(self): return next((s for s in QGuiApplication.screens() if s.name() == self.only), None) if self.only else pick_screen(QGuiApplication.instance(), self.conf)
+    def name(self): s = self.where(); return s.name() if s else ""
+    def another(self, screen): return Shape(self.conf, screen, self.watch)  # for a notch on that screen too
+    def leave(self): self in self.watch.shapes and self.watch.shapes.remove(self)
     def saw(self, app):
         if self._desk != (not app): self._desk = not app; self.changed.emit()
     def follow(self): pass  # Main.qml sees calls itself
@@ -231,7 +241,7 @@ class Shape(QObject):
         if on and self.win: self.win.requestActivate()
     def arrange(self):
         """Moves to the chosen screen. Wayland fixes a panel's screen when it appears, so it has to appear again."""
-        s = pick_screen(QGuiApplication.instance(), self.conf)
+        s = self.where()
         if self.win and s and self.win.screen() != s: self.win.hide(); put_on(self.win, s); self.win.show()
     @Slot(int, int, int, int)
     def set(self, x, y, w, h):
@@ -260,5 +270,5 @@ def explore():
     except dbus.DBusException: pass  # Plasma isn't running
 
 def build(work, conf):
-    messages, shape = Messages(conf["message_apps"]), Shape(conf); shape.watch.front = lambda app: (shape.saw(app), messages.front(app))
+    messages, shape = Messages(conf["message_apps"]), Shape(conf); shape.watch.front = messages.front
     return {"Music": Music(work, conf["lyrics"]), "Messages": messages, "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": shape, "Sound": Sound()}
