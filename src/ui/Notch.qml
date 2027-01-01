@@ -119,6 +119,7 @@ Item {
         property string label: ""
         property bool on: false
         property bool plain: false // no background until the pointer is over it
+        property bool bare: false // never a background: the icon itself gets darker
         property color tint: "white"
         property int size: 34
         property real glyph: .5
@@ -126,12 +127,12 @@ Item {
         signal hit
         implicitWidth: label ? inside.implicitWidth + size * .9 : size; implicitHeight: size; radius: size / 2
         opacity: enabled ? 1 : .35
-        color: on && !plain ? (hov.hovered ? Qt.darker(tint, 1.1) : tint) : hov.hovered ? win.hover : plain ? "transparent" : win.raised
+        color: bare ? "transparent" : on && !plain ? (hov.hovered ? Qt.darker(tint, 1.1) : tint) : hov.hovered ? win.hover : plain ? "transparent" : win.raised
         scale: tap.pressed ? .95 : 1
         Behavior on scale { NumberAnimation { duration: 90 } }
         Behavior on color { ColorAnimation { duration: 130 } }
         Row { id: inside; anchors.centerIn: parent; spacing: 8
-            Glyph { visible: !!btn.icon; anchors.verticalCenter: parent.verticalCenter; width: btn.label ? 17 : btn.size * btn.glyph; height: width; source: btn.icon; tint: btn.fg }
+            Glyph { visible: !!btn.icon; anchors.verticalCenter: parent.verticalCenter; width: btn.label ? 17 : btn.size * btn.glyph; height: width; source: btn.icon; tint: btn.fg; opacity: !btn.bare ? 1 : tap.pressed ? .5 : hov.hovered ? .72 : 1; Behavior on opacity { NumberAnimation { duration: 110 } } }
             T { visible: !!btn.label; anchors.verticalCenter: parent.verticalCenter; text: btn.label; color: btn.fg; font.pixelSize: btn.size < 30 ? 12 : 13; font.weight: Font.DemiBold } }
         HoverHandler { id: hov; cursorShape: Qt.PointingHandCursor }
         TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: btn.hit() } // keeps the click to itself, or what the button lies on gets it too
@@ -531,9 +532,9 @@ Item {
                                 T { Layout.fillWidth: true; text: Music.title || "Nothing playing"; horizontalAlignment: Text.AlignLeft; font.pixelSize: 17; font.weight: Font.DemiBold; color: Music.title ? win.ink : win.faint }
                                 T { Layout.fillWidth: true; visible: !!Music.artist; text: Music.artist; horizontalAlignment: Text.AlignLeft; color: win.faint; font.pixelSize: 14 } }
                             RowLayout { visible: !!Music.title; spacing: 6
-                                Btn { plain: true; size: 44; glyph: .5; icon: "media-skip-backward-symbolic"; onHit: Music.previous() }
-                                Btn { plain: true; size: 44; glyph: .58; icon: Music.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: Music.toggle() }
-                                Btn { plain: true; size: 44; glyph: .5; icon: "media-skip-forward-symbolic"; onHit: Music.next() } } }
+                                Btn { bare: true; size: 44; glyph: .5; icon: "media-skip-backward-symbolic"; onHit: Music.previous() }
+                                Btn { bare: true; size: 44; glyph: .58; icon: Music.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: Music.toggle() }
+                                Btn { bare: true; size: 44; glyph: .5; icon: "media-skip-forward-symbolic"; onHit: Music.next() } } }
                         RowLayout { visible: Music.length > 0; Layout.fillWidth: true; Layout.preferredHeight: 18; spacing: 12
                             T { Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight; text: win.clockOf(scrub.pressed ? scrub.grabbed * Music.length : Music.position); color: "#c8ffffff"; font.pixelSize: 12; font.weight: Font.Medium; font.features: { "tnum": 1 } }
                             Track { id: scrub; late: true; Layout.fillWidth: true; value: Music.length > 0 ? Music.position / Music.length : 0; onMoved: v => Music.seek(v * Music.length) }
