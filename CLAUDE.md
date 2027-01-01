@@ -30,7 +30,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 - A tab's number is its place in the `StackLayout`, not its place in the column of buttons. See `tabs` in `Notch.qml`.
 - On Linux the window is as wide as the screen and the notch moves inside it. On macOS it's 680 wide and `Shape.place()` moves it. Both put `position` percent of the spare room on the left, which comes to the same place.
 - Anything that changes the notch's size moves with `Glide`. Don't use a curve that starts at full speed (`OutQuint`, `OutCubic`) for it.
-- Keep animations cheap, and don't call Python from a property that changes every frame. What's on the closed notch is on screen all day: nothing there may keep moving on every frame (see `Bars`). A short move when something changes, such as the next lyric, is fine.
+- Keep animations cheap, and don't call Python from a property that changes every frame. What's on the closed notch is on screen all day: nothing there may keep moving on every frame, except `Bars` while music plays. A short move when something changes, such as the next lyric, is fine.
 - The preview draws without a GPU: covers and avatars stay blank, and icons can leave ghosts after the notch closes. Neither happens for real.
 - "lintel" is the old name. It stays only in `core.move_old_settings()` and `retire()` in `install.sh`.
 - `Notch.qml` must not import Kirigami, layershell or anything else that exists on one system. Put differences in `Platform/` or behind a property such as `Messages.available`.
@@ -39,7 +39,8 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 - Don't name a QML property `on` plus a capital letter. Qt reads it as a signal handler, and on Fedora's Qt it silently comes back empty.
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.
 - The window is bigger than the notch. `Shape.set()` gets the visible rectangle so clicks elsewhere pass through; it's told where the notch is heading (`goal`), once, not on every frame.
-- On macOS, hover comes from polling the pointer (`Shape.hovered`), because apps that aren't in front don't get hover events. The pointer's shape has the same limit: `own_pointer()` lifts it with a private call, and `Shape.look()` keeps the arrow while hovering.
+- On macOS, hover comes from polling the pointer (`Shape.hovered`), because apps that aren't in front don't get hover events. `Shape.point()` passes the position on to Qt, so `HoverHandler` works inside the notch.
+- Players say "nothing" or drop the cover for a moment when pausing. `MusicBase.update()` waits before believing it; `show()` doesn't. The pointer's shape has the same limit: `own_pointer()` lifts it with a private call, and `Shape.look()` keeps the arrow while hovering.
 - The notification monitor's D-Bus connection must never send a reply, or the bus disconnects it.
 - Discord's approval window may open only when the user presses Connect.
 

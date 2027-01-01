@@ -12,6 +12,7 @@ class Screen:
     def localizedName(s): return "Built-in"
 class NSScreen: screens = staticmethod(lambda: [Screen()])
 class NSEvent:
+    buttons = 0; pressedMouseButtons = classmethod(lambda c: c.buttons)
     at = (0, 0); mouseLocation = classmethod(lambda c: N(x=c.at[0], y=c.at[1]))
 class NSRunningApplication:
     open_apps = set(); runningApplicationsWithBundleIdentifier_ = classmethod(lambda c, b: [1] if b in c.open_apps else [])

@@ -288,21 +288,36 @@ class MusicBase(QObject):
         self._tint = ""; self._title = self._artist = self._art = self._line = self._after = ""; self._playing, self._pos, self._len = False, 0.0, 0.0
         self.base, self.at, self.words, self.key = 0.0, time.monotonic(), [], None
         t = QTimer(self, interval=250); t.timeout.connect(self.tick); t.start()
+        self.gone = QTimer(self, singleShot=True, interval=1500); self.gone.timeout.connect(self.show)
+        self.bare = QTimer(self, singleShot=True, interval=1500); self.bare.timeout.connect(lambda: self.setArt(""))
     title = prop(str, "_title", changed); artist = prop(str, "_artist", changed); art = prop(str, "_art", changed)
     tint = prop(str, "_tint", changed)  # the cover's colour, empty until known
     playing = prop(bool, "_playing", changed); length = prop(float, "_len", changed); position = prop(float, "_pos", lyricChanged)
     line = prop(str, "_line", lyricChanged); after = prop(str, "_after", lyricChanged)
 
     def update(self, title="", artist="", art="", length=0.0, playing=False):
+        """Players often say "nothing", or leave out the cover, for a moment when pausing or changing track. Wait before believing it."""
+        if self._title and not title:
+            if not self.gone.isActive(): self.gone.start()
+            return
+        self.gone.stop(); self.show(title, artist, art, length, playing)
+    def show(self, title="", artist="", art="", length=0.0, playing=False):
         if playing != self._playing: self.moved(self.now())  # freeze or restart the clock where it stands
-        self._title, self._artist, self._len, self._playing = title, artist, length, playing
+        new = title != self._title; self._title, self._artist, self._len, self._playing = title, artist, length, playing
         art = art if art.startswith(("https://", "http://", "file://", "data:image/")) else ""
-        if art != self._art: self._art, self._tint = art, ""; art and self.work.run(lambda: main_colour(http_bytes(art)), lambda c: self.gotTint(art, c))
+        if art or not title: self.bare.stop(); self.setArt(art)
+        elif new and self._art: self.bare.start()  # the last song's cover, until this one's turns up
         key = (title, artist)
         if key != self.key: self.key, self.words = key, []; self.fetch(key, length)
         self.changed.emit(); self.tick()
     def gotTint(self, art, colour):
-        if art == self._art and isinstance(colour, str): self._tint = colour; self.changed.emit()
+        if art == self._art: self._tint = colour if isinstance(colour, str) else ""; self.changed.emit()
+    def setArt(self, art):  # the old colour stays until the new one is known
+        if art == self._art: return
+        self._art = art
+        if art: self.work.run(lambda: main_colour(http_bytes(art)), lambda c: self.gotTint(art, c))
+        else: self._tint = ""
+        self.changed.emit()
     def moved(self, seconds): self.base, self.at = seconds, time.monotonic()
     def now(self): return self.base + (time.monotonic() - self.at if self._playing else 0)
     def tick(self):

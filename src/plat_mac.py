@@ -5,7 +5,8 @@ from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSCur
                     NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorIgnoresCycle,
                     NSWindowCollectionBehaviorStationary, NSWindowStyleMaskNonactivatingPanel)
 from Foundation import NSDistributedNotificationCenter, NSMakeRect, NSNotificationSuspensionBehaviorDeliverImmediately, NSObject
-from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, QPointF, Qt, QTimer, Signal, Slot
+from PySide6.QtGui import QMouseEvent
 from core import MessagesBase, MusicBase, ToolsBase, out, prop, spawn
 from mail import MailBase
 
@@ -42,7 +43,7 @@ class Music(MusicBase):
     APPS = {"com.spotify.client": ("com.spotify.client.PlaybackStateChanged", 1000, "artwork url of current track"),
             "com.apple.Music": ("com.apple.Music.playerInfo", 1, '""')}
     def __init__(self, work, lyrics):
-        super().__init__(work, lyrics); self.players, self.name = {}, None
+        super().__init__(work, lyrics); self.players, self.name, self.asked = {}, None, {}
         self.ear = Ear.alloc().init(); self.ear.tell = self.heard
         for note, _, _ in self.APPS.values():
             NSDistributedNotificationCenter.defaultCenter().addObserver_selector_name_object_suspensionBehavior_(self.ear, "heard:", note, None, NSNotificationSuspensionBehaviorDeliverImmediately)
@@ -68,10 +69,14 @@ class Music(MusicBase):
         if not running(b): self.players.pop(b, None) and self.pick(); return
         unit, art = self.APPS[b][1:]
         text = f'tell application id "{b}"\nset s to player state as text\nif s is "stopped" then return s\nreturn s & linefeed & (name of current track) & linefeed & (artist of current track) & linefeed & (duration of current track) & linefeed & (player position) & linefeed & ({art})\nend tell'
+        turn = self.asked[b] = self.asked.get(b, 0) + 1
         def done(r):
+            if turn != self.asked[b]: return  # something newer was heard or asked since, so this may be out of date
             if isinstance(r, Exception): return  # not allowed, or the player was busy; announcements still work
             v = r.rstrip("\n").split("\n")
-            if len(v) < 5: self.players.pop(b, None); self.pick(); return
+            if len(v) < 5:
+                if self.players.pop(b, None): QTimer.singleShot(700, lambda: self.ask(b))  # Spotify says "stopped" for a moment while it pauses or starts
+                self.pick(); return
             num = lambda x: float(x.replace(",", ".") or 0)
             self.know(b, v[0], v[1], v[2], num(v[3]) / unit, v[5] if len(v) > 5 else "")
             if self.name == b: self.moved(num(v[4])); self.tick()
@@ -132,7 +137,7 @@ class Shape(QObject):
     """Places the window, and makes it ignore the mouse except over the visible notch."""
     changed = Signal(); hoverChanged = Signal()
     def __init__(self, conf):
-        super().__init__(); self.conf, self.ns, self.qt, self.rect, self._hover, self._w, self._h = conf, None, None, (0, 0, 0, 0), False, 0, 0
+        super().__init__(); self.conf, self.ns, self.qt, self.rect, self._hover, self._w, self._h = conf, None, None, (0, 0, 0, 0), False, 0, 0; self.seen = None
         self._screens = []
         self.measure()
     screens = prop("QVariantList", "_screens", changed)
@@ -182,8 +187,14 @@ class Shape(QObject):
         near = x - 150 <= px <= x + w + 150 and y - 150 <= py <= y + h + 150  # look more often when it's about to matter
         if self.eye.interval() != (ms := 12 if near else 50): self.eye.setInterval(ms)
         if over != self._hover: self._hover = over; self.ns.setIgnoresMouseEvents_(not over); self.hoverChanged.emit()
+        self.point((px, py) if over else None)
         # The app behind, such as a terminal, keeps its own pointer and may set it again, so keep asking for the arrow. Once in front, Qt looks after it.
         if over and not NSApplication.sharedApplication().isActive(): NSCursor.arrowCursor().set()
+    def point(self, at):
+        """Tells Qt where the pointer is, so buttons light up and go dark again. macOS only does that for the app in front."""
+        if at == self.seen or NSEvent.pressedMouseButtons(): return  # clicks and drags do arrive by themselves
+        self.seen = at; none = Qt.MouseButton.NoButton
+        QCoreApplication.sendEvent(self.qt, QMouseEvent(QEvent.Type.MouseMove, QPointF(*at), QPointF(*at), none, none, Qt.KeyboardModifier.NoModifier) if at else QEvent(QEvent.Type.Leave))
     @Slot(int, int, int, int)
     def set(self, x, y, w, h): self.rect = (x, y, w, h)
 

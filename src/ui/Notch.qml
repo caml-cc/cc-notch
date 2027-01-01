@@ -162,12 +162,15 @@ Item {
         Rectangle { visible: face.quiet; width: face.size * .38; height: width; radius: width / 2; anchors.right: parent.right; anchors.bottom: parent.bottom; color: win.stop
             Glyph { anchors.centerIn: parent; width: parent.width * .7; height: width; source: face.who.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: "white" } }
     }
+    component Art: Image { asynchronous: true; visible: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: 192 }
     component Cover: Rectangle {
         id: cover
         property int size: 78
         implicitWidth: size; implicitHeight: size; radius: size * .2; color: win.raised
         Glyph { anchors.centerIn: parent; width: cover.size * .45; height: width; source: "view-media-track"; tint: win.faint; visible: art.status !== Image.Ready }
-        Image { id: art; anchors.fill: parent; source: Music.art; asynchronous: true; visible: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: 192 }
+        // The old picture stays until the new one has loaded
+        Art { source: Music.art; onStatusChanged: if (status !== Image.Loading) art.source = status === Image.Ready ? source : "" }
+        Art { id: art; anchors.fill: parent }
         Rectangle { id: artShape; anchors.fill: parent; radius: cover.radius; visible: false; layer.enabled: true }
         MultiEffect { anchors.fill: parent; source: art; visible: art.status === Image.Ready; maskEnabled: true; maskSource: artShape }
     }
@@ -196,13 +199,22 @@ Item {
         Lyric { width: verse.width; text: verse.line; y: verse.low * (1 - verse.slide); scale: verse.small + (1 - verse.small) * verse.slide; opacity: verse.risen ? .5 + .5 * verse.slide : verse.slide }
         Lyric { width: verse.width; text: verse.next; y: verse.low + 12 * (1 - verse.slide); scale: verse.small; opacity: verse.slide - .5 }
     }
-    // Moves while music plays. In steps, not smoothly: this is on screen all day, and every frame costs battery.
+    // Sways while music plays: each bar eases from one height to the next in its own time. Nothing runs when it's paused or out of sight.
     component Bars: Row {
         id: bars
-        property var heights: [.3, .3, .3, .3]
+        readonly property bool live: visible && Music.playing
         spacing: 2; height: 15
-        Repeater { model: 4; Rectangle { required property int index; width: 3; height: Math.round(3 + 12 * bars.heights[index]); radius: 1.5; anchors.verticalCenter: parent.verticalCenter; color: win.ink } }
-        Timer { interval: 140; repeat: true; running: bars.visible && Music.playing; onRunningChanged: if (!running) bars.heights = [.1, .1, .1, .1]; onTriggered: bars.heights = [.15 + .65 * Math.random(), .3 + .7 * Math.random(), .25 + .75 * Math.random(), .1 + .6 * Math.random()] }
+        Repeater { model: [.6, 1, .9, .7]
+            Rectangle {
+                id: bar
+                required property real modelData
+                property real level: .1
+                function sway() { ease.to = bars.live ? modelData * (level > modelData * .55 ? .1 + .35 * Math.random() : .6 + .4 * Math.random()) : .1; ease.duration = 260 + 200 * Math.random(); ease.restart() }
+                width: 3; height: 3 + 12 * level; radius: 1.5; anchors.verticalCenter: parent.verticalCenter; anchors.alignWhenCentered: false; color: win.ink; antialiasing: true
+                NumberAnimation { id: ease; target: bar; property: "level"; easing.type: Easing.InOutSine; onFinished: if (bars.live) bar.sway() }
+                Connections { target: bars; function onLiveChanged() { bar.sway() } }
+                Component.onCompleted: if (bars.live) sway()
+            } }
     }
     // Digits made of dots, five by seven
     component DotClock: Row {

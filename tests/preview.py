@@ -53,5 +53,5 @@ def find(item, test): return next(filter(None, [item if test(item) else None, *(
 setup = find(root, lambda i: i.property("mailWords") is not None); root.setProperty("tab", 6)
 for i, name in enumerate(("place", "look", "content", "alerts", "mail")): setup.setProperty("page", i); shot(f"settings-{name}")
 setup.setProperty("page", 0); C.set("accent", "#f0a04b"); C.set("edge", "bottom"); C.set("position", 0); view.setInitialProperties({}); root.setProperty("cutWidth", 0); root.setProperty("cutHeight", 0); shot("bottom-left-open"); root.setProperty("open", False); shot("bottom-left-closed")
-root.setProperty("open", True); root.setProperty("tab", 9); root.setProperty("typing", True); shot("open-todo-typing"); root.setProperty("typing", False); root.setProperty("open", False); M.update(); D.changed.emit(); shot("closed-focus"); F.finished.emit(); shot("focus-peek")
+root.setProperty("open", True); root.setProperty("tab", 9); root.setProperty("typing", True); shot("open-todo-typing"); root.setProperty("typing", False); root.setProperty("open", False); M.show(); D.changed.emit(); shot("closed-focus"); F.finished.emit(); shot("focus-peek")
 sys.stdout.flush(); os._exit(0)

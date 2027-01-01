@@ -6,6 +6,16 @@ from test_core import Base, core, until
 sys.path.insert(0, str(Path(__file__).parent / "fake_macos"))
 for m in ("AppKit", "Foundation", "objc", "plat_mac"): sys.modules.pop(m, None)
 import AppKit, objc, plat_mac
+from PySide6.QtCore import QObject
+from PySide6.QtQml import QQmlComponent
+from PySide6.QtQuick import QQuickView
+
+class Win(QObject):
+    def __init__(self, **k): super().__init__(); self.__dict__.update(k)
+class Later:
+    """Holds answers back, so a test can choose when they come."""
+    def __init__(self): self.waiting = []
+    def run(self, fn, cb): self.waiting.append(cb)
 
 class MacTest(Base):
     def setUp(self):
@@ -18,29 +28,42 @@ class MacTest(Base):
         plat_mac.out = out; AppKit.NSRunningApplication.open_apps = set()
     def test_wraps_the_housing_and_only_takes_the_mouse_there(self):
         s = plat_mac.Shape(core.DEFAULTS); self.assertEqual((s.cutWidth, s.cutHeight), (180, 32))
-        s.attach(N(winId=lambda: 1, width=lambda: 680, height=lambda: 492)); f = objc.window.frame()
+        s.attach(Win(winId=lambda: 1, width=lambda: 680, height=lambda: 492)); f = objc.window.frame()
         self.assertEqual((f.origin.x, f.origin.y), (395, 464)); s.set(250, 0, 180, 32)
         AppKit.NSEvent.at = (735, 956); s.look(); self.assertTrue(s.hovered); self.assertFalse(objc.window.ignore)
         AppKit.NSEvent.at = (735, 900); s.look(); self.assertFalse(s.hovered); self.assertTrue(objc.window.ignore)
     def test_pointer_becomes_an_arrow_over_the_notch_only(self):
-        s = plat_mac.Shape(core.DEFAULTS); s.attach(N(winId=lambda: 1, width=lambda: 680, height=lambda: 492)); s.set(250, 0, 180, 32); self.addCleanup(setattr, AppKit.App, "active", False)
+        s = plat_mac.Shape(core.DEFAULTS); s.attach(Win(winId=lambda: 1, width=lambda: 680, height=lambda: 492)); s.set(250, 0, 180, 32); self.addCleanup(setattr, AppKit.App, "active", False)
         def at(x, y): AppKit.NSCursor.shape = "text"; AppKit.NSEvent.at = (x, y); s.look(); return AppKit.NSCursor.shape
         self.assertEqual(at(735, 900), "text"); self.assertEqual(at(735, 950), "arrow"); self.assertEqual(at(736, 950), "arrow")  # also when the app behind sets it back
         AppKit.App.active = True; self.assertEqual(at(737, 950), "text")
     def test_keyboard_is_borrowed_and_given_back(self):
-        flags = []; s = plat_mac.Shape(core.DEFAULTS); s.type(True); s.attach(N(winId=lambda: 1, width=lambda: 680, height=lambda: 492, setFlag=lambda f, on: flags.append(on)))
+        flags = []; s = plat_mac.Shape(core.DEFAULTS); s.type(True); s.attach(Win(winId=lambda: 1, width=lambda: 680, height=lambda: 492, setFlag=lambda f, on: flags.append(on)))
         did = []; w = objc.window; self.addCleanup(lambda: [delattr(w, n) for n in ("makeKeyWindow", "orderOut_")]); w.makeKeyWindow = lambda: did.append("take"); w.orderOut_ = lambda x: did.append("give")
         s.type(True); s.type(False); self.assertEqual((flags, did), ([False, True], ["take", "give"]))
     def test_bottom_corner_is_a_plain_pill(self):
         s = plat_mac.Shape({**core.DEFAULTS, "edge": "bottom", "position": 0}); self.assertEqual((s.cutWidth, s.cutHeight, s.screens), (0, 0, ["Built-in"]))
-        s.attach(N(winId=lambda: 1, width=lambda: 680, height=lambda: 460)); f = objc.window.frame(); self.assertEqual((f.origin.x, f.origin.y, f.size.width), (0, 0, 680))
+        s.attach(Win(winId=lambda: 1, width=lambda: 680, height=lambda: 460)); f = objc.window.frame(); self.assertEqual((f.origin.x, f.origin.y, f.size.width), (0, 0, 680))
         s.set(0, 428, 150, 32); AppKit.NSEvent.at = (40, 5); s.look(); self.assertTrue(s.hovered); self.assertEqual(s.eye.interval(), 12); AppKit.NSEvent.at = (40, 400); s.look(); self.assertFalse(s.hovered); self.assertEqual(s.eye.interval(), 50)
     def test_spotify(self):
         m = plat_mac.Music(core.Worker(), False); self.assertEqual(self.ran, [])  # never launches a player that isn't open
         AppKit.NSRunningApplication.open_apps = {"com.spotify.client"}; self.say = {"com.spotify.client": "playing\nSong\nArtist\n200000\n61,5\nhttps://example.com/a.jpg\n"}
         m.heard("com.spotify.client.PlaybackStateChanged", {"Player State": "Playing", "Name": "Song", "Artist": "Artist", "Duration": 200000}); self.assertEqual((m.title, m.playing, m.length), ("Song", True, 200))
         until(lambda: m.art); self.assertAlmostEqual(m.now(), 61.5, delta=1); m.toggle(); until(lambda: any("playpause" in r for r in self.ran))
-        AppKit.NSRunningApplication.open_apps = set(); m.recheck(); self.assertEqual(m.title, "")
+        AppKit.NSRunningApplication.open_apps = set(); m.recheck(); until(lambda: not m.title)
+    def test_pausing_shows_no_gap(self):
+        work = Later(); m = plat_mac.Music(work, False); m.setArt = lambda a: setattr(m, "_art", a); b = "com.spotify.client"; AppKit.NSRunningApplication.open_apps = {b}; seen = []
+        def hear(state): m.heard(f"{b}.PlaybackStateChanged", {"Player State": state, "Name": "Song", "Artist": "Artist", "Duration": 200000})
+        answer = lambda state: f"{state}\nSong\nArtist\n200000\n61\nhttps://example.com/a.jpg\n"
+        hear("Playing"); work.waiting.pop()(answer("playing")); m.changed.connect(lambda: seen.append((m.title, m.art)))
+        m.ask(b); old = work.waiting.pop(); hear("Paused"); old(answer("playing")); self.assertFalse(m.playing)  # an answer from before the pause
+        work.waiting.pop()("stopped\n"); self.assertEqual(m.title, "Song"); hear("Paused"); work.waiting.pop()(answer("paused")); self.assertFalse(m.gone.isActive())
+        self.assertEqual(set(seen), {("Song", "https://example.com/a.jpg")})
+    def test_buttons_light_up_and_go_dark(self):
+        v = QQuickView(); c = QQmlComponent(v.engine()); c.setData(b"import QtQuick; Item { width: 680; height: 492; property bool lit: h.hovered; Item { x: 300; width: 40; height: 30; HoverHandler { id: h } } }", "")
+        r = c.create(); v.resize(680, 492); v.setContent("", c, r); v.show(); s = plat_mac.Shape(core.DEFAULTS); s.attach(v); s.set(250, 0, 180, 32)
+        def at(x): AppKit.NSEvent.at = (395 + x, 946); s.look(); return r.property("lit")
+        self.assertEqual([at(310), at(380), at(311)], [True, False, True]); AppKit.NSEvent.at = (735, 300); s.look(); self.assertFalse(r.property("lit"))
     def test_clipboard_skips_passwords(self):
         t = plat_mac.Tools(core.Worker()); b = AppKit.NSPasteboard.board
         b.put("one"); t.watch(); b.put("hunter2", "org.nspasteboard.ConcealedType"); t.watch(); b.put("two"); t.watch(); b.put("one"); t.watch(); self.assertEqual(t.clips, ["one", "two"])
