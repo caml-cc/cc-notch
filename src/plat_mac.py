@@ -44,8 +44,10 @@ class Music(MusicBase):
     # macOS lets no one read "now playing" from every app, so this covers the two players that announce themselves.
     APPS = {"com.spotify.client": ("com.spotify.client.PlaybackStateChanged", 1000, "artwork url of current track"),
             "com.apple.Music": ("com.apple.Music.playerInfo", 1, '""')}
+    STATES = {"playing": 2, "paused": 1}
     def __init__(self, work, lyrics):
         super().__init__(work, lyrics); self.players, self.name, self.asked = {}, None, {}
+        self.doubts, self.spot, self.seeking, self.goal = {}, {}, False, None  # bad answers in a row, the last position heard, and a seek under way
         self.ear = Ear.alloc().init(); self.ear.tell = self.heard
         for note, _, _ in self.APPS.values():
             NSDistributedNotificationCenter.defaultCenter().addObserver_selector_name_object_suspensionBehavior_(self.ear, "heard:", note, None, NSNotificationSuspensionBehaviorDeliverImmediately)
@@ -54,7 +56,8 @@ class Music(MusicBase):
     def heard(self, note, info):
         b = next(b for b, v in self.APPS.items() if v[0] == note)
         ms = info.get("Duration") or info.get("Total Time") or 0
-        self.know(b, str(info.get("Player State", "")), str(info.get("Name", "")), str(info.get("Artist", "")), float(ms) / 1000)
+        state, title = str(info.get("Player State", "")), str(info.get("Name", ""))
+        if title and state.lower() in self.STATES: self.know(b, state, title, str(info.get("Artist", "")), float(ms) / 1000)  # anything else needs a closer look
         self.ask(b)
     def know(self, b, state, title, artist, length, art=None):
         old = self.players.get(b, {}); same = old.get("title") == title
@@ -62,34 +65,54 @@ class Music(MusicBase):
                            "t": old.get("t", 0) if old.get("state") == state.lower() else time.monotonic()}
         self.pick()
     def pick(self):
-        rank = {"playing": 2, "paused": 1}
-        self.name = max((b for b in self.players if self.players[b]["state"] in rank), key=lambda b: (rank[self.players[b]["state"]], self.players[b]["t"]), default=None)
+        self.name = max(self.players, key=lambda b: (self.STATES[self.players[b]["state"]], self.players[b]["t"]), default=None)
         p = self.players.get(self.name)
         self.update(p["title"], p["artist"], p["art"], p["length"], p["state"] == "playing") if p else self.update()
     def ask(self, b):
         """Position and artwork come from the player itself. macOS asks the user for permission the first time."""
-        if not running(b): self.players.pop(b, None) and self.pick(); return
+        if not running(b): self.drop(b); return
         unit, art = self.APPS[b][1:]
-        text = f'tell application id "{b}"\nset s to player state as text\nif s is "stopped" then return s\nreturn s & linefeed & (name of current track) & linefeed & (artist of current track) & linefeed & (duration of current track) & linefeed & (player position) & linefeed & ({art})\nend tell'
+        text = f'tell application id "{b}"\nset s to player state as text\nreturn s & linefeed & (name of current track) & linefeed & (artist of current track) & linefeed & (duration of current track) & linefeed & (player position) & linefeed & ({art})\nend tell'
         turn = self.asked[b] = self.asked.get(b, 0) + 1
         def done(r):
             if turn != self.asked[b]: return  # something newer was heard or asked since, so this may be out of date
-            if isinstance(r, Exception): return  # not allowed, or the player was busy; announcements still work
+            if isinstance(r, Exception): self.doubt(b); return  # not allowed, nothing loaded, or the player was busy
             v = r.rstrip("\n").split("\n")
-            if len(v) < 5:
-                if self.players.pop(b, None): QTimer.singleShot(700, lambda: self.ask(b))  # Spotify says "stopped" for a moment while it pauses or starts
-                self.pick(); return
+            if len(v) < 5 or not v[1]: self.doubt(b); return
             num = lambda x: float(x.replace(",", ".") or 0)
-            self.know(b, v[0], v[1], v[2], num(v[3]) / unit, v[5] if len(v) > 5 else "")
-            if self.name == b: self.moved(num(v[4])); self.tick()
+            state, pos = v[0].lower(), num(v[4])
+            if state in self.STATES: self.doubts[b] = 0
+            else:  # Spotify can say "stopped" in the middle of a song, for example after a seek. Believe the position: it moves or it doesn't.
+                if not self.doubts.get(b): state = self.players.get(b, {}).get("state", "paused")
+                else: state = "playing" if pos != self.spot.get(b) else "paused"
+                self.doubt(b, False)
+            self.spot[b] = pos; self.know(b, state, v[1], v[2], num(v[3]) / unit, v[5] if len(v) > 5 else "")
+            if self.name == b and not self.seeking: self.moved(pos); self.tick()
         self.work.run(lambda: script(text), done)
     def recheck(self):
-        for b in list(self.players): self.ask(b)
+        for b in set(self.players) | set(self.spot): self.ask(b)  # also one that went quiet, in case that was a mistake
+    def drop(self, b): self.spot.pop(b, None); self.forget(b)
+    def forget(self, b): self.players.pop(b, None) and self.pick()
+    def doubt(self, b, gone=True):
+        """A bad answer: keep what's showing and ask again each second. Only after a few in a row is it really gone."""
+        n = self.doubts[b] = self.doubts.get(b, 0) + 1
+        if n < 5 and b in self.players: QTimer.singleShot(1000, lambda: self.ask(b))
+        elif gone: self.forget(b)
     def send(self, action, seconds=0.0):
         b = self.name
         if not b or not running(b): return
-        do = {"toggle": "playpause", "next": "next track", "previous": "previous track", "seek": f"set player position to {max(0.0, float(seconds)):.1f}"}[action]
+        if action == "seek":  # one at a time, always finishing on the latest
+            self.goal = (b, max(0.0, float(seconds))); self.asked[b] = self.asked.get(b, 0) + 1  # answers on their way are from before
+            if not self.seeking: self.seekOn()
+            return
+        do = {"toggle": "playpause", "next": "next track", "previous": "previous track"}[action]
         self.work.run(lambda: script(f'tell application id "{b}" to {do}'), lambda r: self.ask(b))
+    def seekOn(self):
+        (b, s), self.goal, self.seeking = self.goal, None, True
+        def done(r):
+            if self.goal: self.seekOn()
+            else: self.seeking = False; self.ask(b)
+        self.work.run(lambda: script(f'tell application id "{b}" to set player position to {s:.1f}'), done)
 
 class Line:
     """The helper's end of a socket. Hanging up ends the helper."""

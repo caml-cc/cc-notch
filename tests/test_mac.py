@@ -59,6 +59,23 @@ class MacTest(Base):
         m.ask(b); old = work.waiting.pop(); hear("Paused"); old(answer("playing")); self.assertFalse(m.playing)  # an answer from before the pause
         work.waiting.pop()("stopped\n"); self.assertEqual(m.title, "Song"); hear("Paused"); work.waiting.pop()(answer("paused")); self.assertFalse(m.gone.isActive())
         self.assertEqual(set(seen), {("Song", "https://example.com/a.jpg")})
+    def player(self):
+        """Spotify in the middle of a song, and a way to answer its questions by hand."""
+        work = Later(); m = plat_mac.Music(work, False); m.setArt = lambda a: setattr(m, "_art", a); b = "com.spotify.client"; AppKit.NSRunningApplication.open_apps = {b}; m.gone.setInterval(0)
+        reply = lambda state, pos: f"{state}\nSong\nArtist\n200000\n{pos}\nhttps://example.com/a.jpg\n"
+        m.ask(b); work.waiting.pop()(reply("playing", 5)); self.assertTrue(m.playing); return m, b, work.waiting, reply
+    def test_a_seek_keeps_the_song(self):
+        m, b, waiting, reply = self.player(); m.seek(35); self.assertEqual(len(waiting), 1); m.seek(60); m.seek(90); self.assertEqual(len(waiting), 1)  # one at a time
+        waiting.pop()(""); self.assertEqual(len(waiting), 1); waiting.pop()(""); self.assertEqual(len(waiting), 1)  # the last place asked for, then a question
+        for pos in (90, 91, 92, 93, 94, 95, 96): (waiting.clear() or m.ask(b) or waiting.pop())(reply("stopped", pos)); self.assertEqual((m.title, m.playing), ("Song", True))
+        m.ask(b); waiting.pop()(reply("stopped", 96)); self.assertEqual((m.title, m.playing), ("Song", False))  # it's standing still
+    def test_bad_answers_are_doubted_but_not_for_ever(self):
+        m, b, waiting, reply = self.player()
+        m.heard(f"{b}.PlaybackStateChanged", {"Player State": "Stopped"}); self.assertEqual(m.title, "Song"); waiting.pop()(OSError())
+        for _ in range(3): m.ask(b); waiting.pop()("stopped\n")
+        self.assertEqual((m.title, m.playing), ("Song", True))
+        m.ask(b); waiting.pop()("stopped\n"); until(lambda: not m.title)
+        waiting.clear(); m.recheck(); waiting.pop()(reply("playing", 50)); self.assertEqual((m.title, m.playing), ("Song", True))  # and it comes back by itself
     def test_buttons_light_up_and_go_dark(self):
         v = QQuickView(); c = QQmlComponent(v.engine()); c.setData(b"import QtQuick; Item { width: 680; height: 492; property bool lit: h.hovered; Item { x: 300; width: 40; height: 30; HoverHandler { id: h } } }", "")
         r = c.create(); v.resize(680, 492); v.setContent("", c, r); v.show(); s = plat_mac.Shape(core.DEFAULTS); s.attach(v); s.set(250, 0, 180, 32)

@@ -176,7 +176,7 @@ Item {
         Rectangle { id: artShape; anchors.fill: parent; radius: cover.radius; visible: false; layer.enabled: true }
         MultiEffect { anchors.fill: parent; source: art; visible: art.status === Image.Ready; maskEnabled: true; maskSource: artShape }
     }
-    component Lyric: T { font.pixelSize: 17; font.weight: Font.DemiBold; transformOrigin: Item.TopLeft }
+    component Lyric: T { font.pixelSize: 17; font.weight: Font.DemiBold; property bool rtl: parent.rtl; horizontalAlignment: rtl ? Text.AlignRight : Text.AlignLeft; transformOrigin: rtl ? Item.TopRight : Item.TopLeft }
     // The line being sung and the one after it. The next line rises into place and grows, so it's one size of text, scaled.
     component Verse: Item {
         id: verse
@@ -185,6 +185,7 @@ Item {
         property string next
         property bool risen // the new line was already showing as the next one
         property real slide: 1
+        readonly property bool rtl: /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(line + next) // Arabic, Hebrew and so on read from the right
         readonly property int low: 25
         readonly property real small: .82
         implicitHeight: 43
@@ -247,7 +248,9 @@ Item {
         property real value: 0
         property string icon: ""
         property string label: ""
-        readonly property real part: Math.max(0, Math.min(1, value))
+        property bool late: false // tells where it was let go, not every step on the way
+        property real grabbed: 0
+        readonly property real part: Math.max(0, Math.min(1, late && pressed ? grabbed : value))
         readonly property bool pressed: drag.pressed
         signal moved(real v)
         implicitHeight: label ? 42 : 20
@@ -257,8 +260,8 @@ Item {
             Rectangle { width: track.label ? 42 + (parent.width - 42) * track.part : Math.max(parent.height, parent.width * track.part); height: parent.height; radius: height / 2; color: "white"; clip: !!track.label
                 BarName { icon: track.icon; label: track.label; shade: "#1c1c1e" } } }
         MouseArea { id: drag; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            function go(x) { const pad = track.label ? 21 : 0; track.moved(Math.max(0, Math.min(1, (x - pad) / (width - 2 * pad)))) }
-            onPressed: m => go(m.x); onPositionChanged: m => { if (pressed) go(m.x) } }
+            function go(x) { const pad = track.label ? 21 : 0; const v = Math.max(0, Math.min(1, (x - pad) / (width - 2 * pad))); if (track.late) track.grabbed = v; else track.moved(v) }
+            onPressed: m => go(m.x); onPositionChanged: m => { if (pressed) go(m.x) }; onReleased: if (track.late) track.moved(track.grabbed) }
     }
     // ---- grouped rows, as in System Settings
     component Card: Rectangle {
@@ -335,6 +338,15 @@ Item {
         }
 
         // ---- closed
+        // What's on the closed notch waits for the rest to leave, and goes at once when it opens
+        component Closed: RowLayout {
+            id: shut
+            property bool shown
+            opacity: 0; visible: opacity > 0
+            states: State { name: "shown"; when: shut.shown; PropertyChanges { shut.opacity: 1 } }
+            transitions: [Transition { to: "shown"; SequentialAnimation { PauseAnimation { duration: 190 } NumberAnimation { property: "opacity"; duration: 180 } } },
+                Transition { from: "shown"; NumberAnimation { property: "opacity"; duration: 90 } }]
+        }
         component Words: T { property Item box: parent; width: Math.min(box.limit, implicitWidth); x: box.centred ? (box.width - width) / 2 : 0; font.weight: Font.Medium; font.pixelSize: box.size }
         // The old words leave upwards while the new ones come up from below
         component Said: Item {
@@ -362,10 +374,9 @@ Item {
         component Remaining: T { text: win.minutesOf(Focus.left); font.weight: Font.DemiBold; font.features: { "tnum": 1 }; opacity: Focus.running ? 1 : .5 }
         component Live: Item { implicitWidth: 18; implicitHeight: 18; Rectangle { anchors.fill: parent; radius: 9; color: win.live; opacity: .25 } Rectangle { anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: win.live } }
         component Hushed: Glyph { visible: Discord.mute || Discord.deaf; implicitWidth: 15; implicitHeight: 15; source: Discord.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: win.stop }
-        RowLayout {
-            id: pill
-            x: 13; width: parent.width - 26; height: 34; spacing: 10; opacity: win.open || win.peek || win.cutWidth ? 0 : 1; visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: 120 } }
+        Closed {
+            id: pill; shown: !win.open && !win.peek && !win.cutWidth
+            x: 13; width: parent.width - 26; height: 34; spacing: 10;
             News {}
             Live { visible: win.calling }
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
@@ -379,9 +390,9 @@ Item {
                 Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clock.text = Qt.formatTime(new Date(), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) } }
         }
         // ---- closed, around a camera housing
-        RowLayout {
-            id: leftWing
-            visible: win.cutWidth > 0 && win.busy && !win.open && !win.peek; x: 12; height: win.cutHeight; spacing: 8
+        Closed {
+            id: leftWing; shown: win.cutWidth > 0 && win.busy && !win.open && !win.peek
+            x: 12; height: win.cutHeight; spacing: 8
             News {}
             Live { visible: win.calling }
             Cover { visible: win.song && !win.calling; size: 20 }
@@ -391,7 +402,7 @@ Item {
         }
         RowLayout {
             id: rightWing
-            visible: leftWing.visible; anchors.right: parent.right; anchors.rightMargin: 13; height: win.cutHeight; spacing: 8
+            opacity: leftWing.opacity; visible: leftWing.visible; anchors.right: parent.right; anchors.rightMargin: 13; height: win.cutHeight; spacing: 8
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
             Bars { id: wingBars; visible: win.song && !win.calling }
             Remaining { visible: win.focusing && !win.calling; font.pixelSize: 12 }
@@ -444,15 +455,15 @@ Item {
                         RowLayout { spacing: 16; Layout.fillWidth: true
                             Cover {}
                             ColumnLayout { Layout.fillWidth: true; spacing: 3
-                                T { Layout.fillWidth: true; text: Music.title || "Nothing playing"; font.pixelSize: 17; font.weight: Font.DemiBold; color: Music.title ? win.ink : win.faint }
-                                T { Layout.fillWidth: true; visible: !!Music.artist; text: Music.artist; color: win.faint; font.pixelSize: 14 } }
+                                T { Layout.fillWidth: true; text: Music.title || "Nothing playing"; horizontalAlignment: Text.AlignLeft; font.pixelSize: 17; font.weight: Font.DemiBold; color: Music.title ? win.ink : win.faint }
+                                T { Layout.fillWidth: true; visible: !!Music.artist; text: Music.artist; horizontalAlignment: Text.AlignLeft; color: win.faint; font.pixelSize: 14 } }
                             RowLayout { visible: !!Music.title; spacing: 6
                                 Btn { plain: true; size: 44; glyph: .5; icon: "media-skip-backward-symbolic"; onHit: Music.previous() }
                                 Btn { plain: true; size: 44; glyph: .58; icon: Music.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: Music.toggle() }
                                 Btn { plain: true; size: 44; glyph: .5; icon: "media-skip-forward-symbolic"; onHit: Music.next() } } }
                         RowLayout { visible: Music.length > 0; Layout.fillWidth: true; Layout.preferredHeight: 18; spacing: 12
-                            T { Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight; text: win.clockOf(Music.position); color: "#c8ffffff"; font.pixelSize: 12; font.weight: Font.Medium; font.features: { "tnum": 1 } }
-                            Track { Layout.fillWidth: true; value: Music.length > 0 ? Music.position / Music.length : 0; onMoved: v => Music.seek(v * Music.length) }
+                            T { Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight; text: win.clockOf(scrub.pressed ? scrub.grabbed * Music.length : Music.position); color: "#c8ffffff"; font.pixelSize: 12; font.weight: Font.Medium; font.features: { "tnum": 1 } }
+                            Track { id: scrub; late: true; Layout.fillWidth: true; value: Music.length > 0 ? Music.position / Music.length : 0; onMoved: v => Music.seek(v * Music.length) }
                             T { Layout.preferredWidth: 34; text: win.clockOf(Music.length); color: "#c8ffffff"; font.pixelSize: 12; font.weight: Font.Medium; font.features: { "tnum": 1 } } }
                         Verse { visible: win.sung && Config.values.lyrics; Layout.fillWidth: true; Layout.leftMargin: 3 }
                         Item { Layout.fillHeight: true }
