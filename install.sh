@@ -30,12 +30,17 @@ listener() {
 G="$HOME/Applications/cc-notch Widgets.app"; LS=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 widgets() {
     local t sum v; v=$(sw_vers -productVersion); (( ${v%%.*} >= 14 )) || { echo "macOS's own widgets need macOS 14 or later. Until then the notch draws them itself."; return 0; }
-    sum=$(find packaging/widgets -type f ! -path '*/xcuserdata/*' ! -path '*/project.xcworkspace/*' ! -name .DS_Store -exec shasum {} + | sort | shasum); [[ -d $G && $sum == "$(cat "$D/widgets.built" 2>/dev/null)" ]] && return 0
+    sum=$(find packaging/widgets -type f ! -path '*/xcuserdata/*' ! -path '*/project.xcworkspace/*' ! -name .DS_Store -exec shasum {} + | sort | shasum); [[ -d $G && $sum == "$(cat "$D/widgets.built" 2>/dev/null)" ]] && { echo "The widgets are already the newest."; return 0; }
     xcodebuild -version >/dev/null 2>&1 || { echo "macOS's own widgets need Xcode. Install it from the App Store, open it once, run  sudo xcode-select -s /Applications/Xcode.app  and then ./install.sh again. Until then the notch draws them itself."; return 0; }
-    echo "Building the widgets (a minute or two)..."; t=$(mktemp -d)
-    if xcodebuild -project "packaging/widgets/cc-notch Widgets.xcodeproj" -target "cc-notch Widgets" -configuration Release SYMROOT="$t/made" OBJROOT="$t/work" build > "$t/log" 2>&1 && [[ -d "$t/made/Release/cc-notch Widgets.app/Contents/PlugIns/Widgets.appex" ]]; then
-        mkdir -p "$HOME/Applications"; rm -rf "$G"; ditto "$t/made/Release/cc-notch Widgets.app" "$G"; rm -rf "$t/made"
+    echo "Building the widgets (a minute or two)..."; t=$(cd "$(mktemp -d)" && pwd -P)
+    # A higher version each time, or macOS can keep using the copy it already knows
+    if xcodebuild -project "packaging/widgets/cc-notch Widgets.xcodeproj" -target "cc-notch Widgets" -configuration Release SYMROOT="$t/made" OBJROOT="$t/work" CURRENT_PROJECT_VERSION="$(date +%s)" build > "$t/log" 2>&1 && [[ -d "$t/made/Release/cc-notch Widgets.app/Contents/PlugIns/Widgets.appex" ]]; then
+        mkdir -p "$HOME/Applications"; rm -rf "$G"; ditto "$t/made/Release/cc-notch Widgets.app" "$G"
+        pluginkit -r "$t/made/Release/cc-notch Widgets.app/Contents/PlugIns/Widgets.appex" 2>/dev/null || true; "$LS" -u "$t/made/Release/cc-notch Widgets.app" >/dev/null 2>&1 || true; rm -rf "$t/made"   # Xcode tells macOS about the copy it makes
         "$LS" -f -R "$G" || true; pluginkit -a "$G/Contents/PlugIns/Widgets.appex" || true; echo "$sum" > "$D/widgets.built"
+        # The old one goes on running otherwise. chronod is what draws widgets; macOS starts it again by itself.
+        pkill -U "$UID" -f "cc-notch Widgets.app/Contents/PlugIns/Widgets.appex" || true; killall -u "$(id -un)" chronod 2>/dev/null || true
+        mkdir -p "$HOME/Library/Logs"; { cat "$t/log"; echo "--- what macOS has now"; pluginkit -m -A -D -v -i com.circuitcamel.cc-notch.widgets.extension || true; } > "$HOME/Library/Logs/cc-notch-widgets.log" 2>&1
         echo "The widgets are in: right-click the desktop, Edit Widgets, and search for cc-notch."
     else
         mkdir -p "$HOME/Library/Logs"; cp "$t/log" "$HOME/Library/Logs/cc-notch-widgets.log"; grep -E "error:|requires|license" "$t/log" | sort -u | head -n 15 || true
