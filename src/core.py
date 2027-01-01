@@ -41,7 +41,7 @@ DEFAULTS = {
     "calendar_minutes": 15,    # how often to look at the calendars
     "calendar_remind": 10,     # minutes before an event; 0 is never
     "hidden_calendars": [],
-    "hidden_tabs": [],         # any of: call, music, focus, todo, messages, mail, calendar, clipboard, shelf, controls
+    "hidden_tabs": [],         # any of: call, music, focus, todo, messages, mail, calendar, clipboard, shelf, controls, tools
     "widgets": {},             # macOS and Windows: which are on the desktop, and where. Plasma keeps its own
     **options.DEFAULTS,        # the ones under Advanced
 }

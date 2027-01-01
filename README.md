@@ -118,6 +118,10 @@ The tab shows the next two weeks. **Settings > Calendar** turns single calendars
 
 It can only read: the notch has no way to add, change or delete an event, and refuses to send the server any request that would. Events stay in memory. The sign-in or link is kept in `~/.config/caml/cc-notch/calendar.json`, readable only by you; `cc-notch calendar-remove` takes one out again.
 
+## Tools
+
+The wrench tab. Copy a link, then press **Save the video**, **Only the sound** or **Its pictures**; they go to `Downloads/cc-notch`, and videos onto the shelf too. Videos need [yt-dlp](https://github.com/yt-dlp/yt-dlp): **Get yt-dlp** installs it for you with pip. Hover a video on the shelf and press the film button to make a copy that any video editor takes (needs ffmpeg). **Free up space** empties the apps' caches and the bin, after asking once more. **What fills the drive** shows the biggest folders in your home folder; press one to open it. Only save what you're allowed to.
+
 ## To-do list
 
 Press + and type; Enter adds it and Esc stops. Start with a time and it's a reminder too, which drops down from the notch when it's time: `18:00 call mum`, `at 6pm gym`, `in 20 minutes tea`. That's the only time the notch takes the keyboard. You can also add from a terminal:

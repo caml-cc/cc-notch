@@ -3,7 +3,7 @@
 import json, os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
-import caldav, core, extras, mail, pc, shots, sound, store, update, widgets
+import caldav, core, extras, grab, mail, pc, shots, sound, store, update, widgets
 from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtQuick import QQuickView
@@ -26,7 +26,7 @@ parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub
 shots.Shots.folder = staticmethod(lambda: core.STATE / "nowhere"); parts["Shots"] = shots.Shots(work, C, T, parts["Store"])
 parts["Updates"] = update.Updates(work, core.STATE); G = parts["Calendar"] = caldav.Agenda(work, C); G.timer.stop(); G.tick = lambda: None
 class Here: settle = staticmethod(lambda win: None) if system != "linux" else None
-parts["PC"] = pcs = pc.PC(work, type("Sys", (), {"__name__": "plat_linux", "night": staticmethod(lambda on=None, before=None: False), "turbo": staticmethod(lambda on=None, before=None: True), "record": staticmethod(lambda: True)})()); parts["Things"] = Th = extras.Things(work, C); Th.sky.stop(); Th.folder = lambda: core.CONF / "prints"
+parts["PC"] = pcs = pc.PC(work, type("Sys", (), {"__name__": "plat_linux", "night": staticmethod(lambda on=None, before=None: False), "turbo": staticmethod(lambda on=None, before=None: True), "record": staticmethod(lambda: True)})()); parts["Grab"] = Gr = grab.Grab(work, T); parts["Things"] = Th = extras.Things(work, C); Th.sky.stop(); Th.folder = lambda: core.CONF / "prints"
 parts["Desk"] = widgets.Desk(C, parts, Here)
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
@@ -66,6 +66,8 @@ fixed = system == "mac"; T._players = [{"id": str(i), "name": n, "volume": -1.0 
 panel = next(iter(root.findChildren(QObject, "controls")), None); panel and panel.setProperty("choosing", "Output"); shot("open-controls-choosing"); panel and panel.setProperty("choosing", "")
 F, K = parts["Focus"], parts["Tasks"]; root.setProperty("tab", 8); shot("open-focus"); F.toggle(); F.ends -= 395; F.tick(); shot("open-focus-running")
 root.setProperty("tab", 9); shot("open-todo-empty"); [K.add(x) for x in ("book the dentist", "18:30 gym", "water the plants")]; K.toggle(K.items[0]["id"]); shot("open-todo")
+T._clips = ["https://video.example.com/watch?v=made-up"]; T.clipsChanged.emit(); Gr._junk = {"caches": 2.4e9, "bin": 3.1e8}; Gr._drive = [{"name": "Free", "size": 120e9, "total": 500e9, "path": ""}, {"name": "Videos", "size": 84e9, "path": "/x"}, {"name": "Games", "size": 61e9, "path": "/x"}, {"name": "Downloads", "size": 12e9, "path": "/x"}, {"name": ".cache", "size": 3.2e9, "path": "/x"}]; Gr._note = "Saved to Downloads, and on the shelf"; Gr.changed.emit()
+root.setProperty("tab", 11); shot("open-tools"); Gr.sure = True; Gr.changed.emit(); shot("open-tools-sure"); Gr.sure = False
 root.setProperty("tab", 10); shot("open-calendar-empty"); W = caldav.Account({"name": "you@cloud.example.com", "url": "x", "user": "", "password": ""}); W.status = "ready"; W.calendars = [{"id": i, "name": n, "colour": c} for i, n, c in (("a", "Personal", "#30d158"), ("b", "Work", "#ff9f0a"), ("c", "Birthdays", ""))]
 noon = caldav.window(1)[0]; W.events = [{"uid": t, "start": noon + a * 3600, "end": noon + b * 3600, "whole": w, "title": t, "place": p, "calendar": c} for t, a, b, w, p, c in (("Sami's birthday", 0, 24, True, "", "c"), ("Running late", 0, 23.99, False, "", "a"), ("Dentist", 33, 34, False, "12 Example Street", "a"), ("Planning, with a title that goes on for so long that it can't fit", 38, 39.5, False, "Room 2 on the far side of the building", "b"), ("Trip", 72, 144, True, "", "a"))]
 G.all = [W]; G.show(); G.changed.emit(); shot("open-calendar"); G._news = [{"app": "Calendar", "title": "Dentist", "text": "In 10 minutes · 12 Example Street"}]; G.changed.emit(); root.setProperty("open", False); G.arrived.emit(); shot("calendar-peek"); root.setProperty("peek", False); root.setProperty("open", True)

@@ -8,7 +8,7 @@ def slide(key, default, label, low, high, by=1, unit="", note="", **k): return {
 def pick(key, default, label, options, note="", **k): return {"key": key, "kind": "pick", "default": default, "label": label, "options": options, "note": note, **k}
 def step(key, default, label, options, note="", **k): return {**pick(key, default, label, options, note, **k), "kind": "step"}
 
-TABS = [["Call", "call"], ["Music", "music"], ["Focus", "focus"], ["To-do", "todo"], ["Messages", "messages"], ["Mail", "mail"], ["Calendar", "calendar"], ["Clipboard", "clipboard"], ["Shelf", "shelf"], ["Controls", "controls"]]
+TABS = [["Call", "call"], ["Music", "music"], ["Focus", "focus"], ["To-do", "todo"], ["Messages", "messages"], ["Mail", "mail"], ["Calendar", "calendar"], ["Clipboard", "clipboard"], ["Shelf", "shelf"], ["Controls", "controls"], ["Tools", "tools"]]
 FONTS = [["Default", ""]] + [[f, f] for f in {"mac": ("Helvetica Neue", "Avenir Next", "Futura", "Georgia", "Menlo"), "windows": ("Segoe UI", "Bahnschrift", "Calibri", "Georgia", "Consolas"), "linux": ("Inter", "Noto Sans", "Noto Serif", "Adwaita Sans", "Hack")}[HERE]]
 CHIMES = [[n, n if n != "Default" else ""] for n in {"mac": ("Default", "Ping", "Hero", "Submarine", "Blow", "Funk", "Purr", "Tink"), "windows": ("Default", "chord", "ding", "notify", "tada", "Alarm01", "Alarm05", "Ring03"), "linux": ("Default", "bell", "message", "alarm-clock-elapsed", "service-login", "dialog-information")}[HERE]]
 

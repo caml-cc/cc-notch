@@ -4,7 +4,7 @@ import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import caldav, core, extras, mail, pc, shots, sound, store, update, widgets
+import caldav, core, extras, grab, mail, pc, shots, sound, store, update, widgets
 
 def main():
     core.move_old_settings()
@@ -36,7 +36,7 @@ def main():
     parts["Store"] = store.Store(work, parts["Tools"].copy, parts["Tools"].dropFile)
     parts["Shots"] = shots.Shots(work, conf, parts["Tools"], parts["Store"])
     parts["Updates"] = update.Updates(work, HERE)
-    parts["Things"] = extras.Things(work, conf); parts["PC"] = pc.PC(work, system); parts["Tasks"].chime = lambda: system.chime(conf["focus_chime"])
+    parts["Things"] = extras.Things(work, conf); parts["PC"] = pc.PC(work, system); parts["Grab"] = grab.Grab(work, parts["Tools"]); parts["Tasks"].chime = lambda: system.chime(conf["focus_chime"])
     parts["Desk"] = widgets.Desk(conf, parts, system)
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)

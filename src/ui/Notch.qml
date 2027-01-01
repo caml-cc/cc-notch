@@ -33,7 +33,7 @@ Item {
     readonly property var tabs: [{ page: 7, key: "call", name: "Call", icon: "call-start" }, { page: 0, key: "music", name: "Music", icon: "view-media-track" },
         { page: 8, key: "focus", name: "Focus", icon: "chronometer" }, { page: 9, key: "todo", name: "To-do", icon: "view-task" }, { page: 1, key: "messages", name: "Messages", icon: "dialog-messages" },
         { page: 5, key: "mail", name: "Mail", icon: "mail-message" }, { page: 10, key: "calendar", name: "Calendar", icon: "view-calendar" }, { page: 2, key: "clipboard", name: "Clipboard", icon: "edit-paste" }, { page: 3, key: "shelf", name: "Shelf", icon: "folder" },
-        { page: 4, key: "controls", name: "Controls", icon: "audio-volume-high-symbolic" }, { page: 6, key: "", name: "Settings", icon: "configure" }]
+        { page: 4, key: "controls", name: "Controls", icon: "audio-volume-high-symbolic" }, { page: 11, key: "tools", name: "Tools", icon: "applications-utilities" }, { page: 6, key: "", name: "Settings", icon: "configure" }]
     readonly property var ordered: { const at = t => { const i = opt.tab_order.indexOf(t.key); return !t.key ? 99 : i < 0 ? 50 : i }; return tabs.map((t, i) => [at(t), i, t]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]) }
     readonly property var shown: ordered.filter(t => has(t.key))
     readonly property int messagesNew: has("messages") ? Messages.unread : 0
@@ -59,8 +59,8 @@ Item {
     readonly property string said: opt.show_lyric && Music.line ? Music.line : opt.song_text === "none" || opt.song_text === "auto" && !Look.titled ? "" : opt.song_text === "both" && Music.artist ? Music.title + " – " + Music.artist : Music.title
     readonly property bool sung: !!(Music.line || Music.after)
     // The light in the corner: the cover's colour for music, one for each of the other tabs
-    readonly property color shade: opt.glow_from === "accent" && !(open && tab === 0 && opt.glow_cover && Music.tint) ? accent : peek && !open ? noteShade : ({ 0: opt.glow_cover && Music.tint || "#5b5b66", 1: "#1f8f5a", 2: "#a35f26", 3: "#236ea8", 4: "#5f4bb0", 5: "#2563cc", 6: "#555560", 7: calling ? "#5754d4" : "#555560", 8: "#b3472b", 9: "#2c8a57", 10: "#a83a5b" })[tab]
-    readonly property color noteShade: noteTab === 10 ? "#a83a5b" : noteTab === 9 ? "#2c8a57" : noteTab === 5 ? "#2f7bf6" : noteTab === 3 ? "#236ea8" : ({ focus: "#d2603c", telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
+    readonly property color shade: opt.glow_from === "accent" && !(open && tab === 0 && opt.glow_cover && Music.tint) ? accent : peek && !open ? noteShade : ({ 0: opt.glow_cover && Music.tint || "#5b5b66", 1: "#1f8f5a", 2: "#a35f26", 3: "#236ea8", 4: "#5f4bb0", 5: "#2563cc", 6: "#555560", 7: calling ? "#5754d4" : "#555560", 8: "#b3472b", 9: "#2c8a57", 10: "#a83a5b", 11: "#3f6f86" })[tab]
+    readonly property color noteShade: noteTab === 10 ? "#a83a5b" : noteTab === 9 ? "#2c8a57" : noteTab === 11 ? "#3f6f86" : noteTab === 5 ? "#2f7bf6" : noteTab === 3 ? "#236ea8" : ({ focus: "#d2603c", telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
     function minutesOf(s) { return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0") }
     function dim(c, k) { return Qt.rgba(Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k), 1) }
     function hueOf(name) { let n = 0; for (const c of String(name)) n = (n * 31 + c.charCodeAt(0)) % 360; return n / 360 }
@@ -74,7 +74,7 @@ Item {
     // Just as tall as what's on the tab
     readonly property int bodyHeight: { const list = (l, n) => n ? Math.max(50, Math.min(opt.list_height, l.contentHeight)) : 110
         switch (tab) { case 0: return sung && Config.values.lyrics ? 168 : 108; case 1: return list(messageList, Messages.items.length); case 2: return list(clipList, Tools.clips.length); case 3: return (Tools.shelf.length > 5 ? 206 : 110) + (Store.note ? 26 : 0)
-        case 4: return Math.min(370, controls.implicitHeight); case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 10: return list(agendaList, Calendar.items.length) + (agendaNote.visible ? 24 : 0); case 7: return calling ? people.tall + 56 : 84; case 8: return 76; case 9: return Math.min(opt.list_height, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
+        case 4: return Math.min(370, controls.implicitHeight); case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 10: return list(agendaList, Calendar.items.length) + (agendaNote.visible ? 24 : 0); case 7: return calling ? people.tall + 56 : 84; case 8: return 76; case 11: return Math.min(opt.list_height + 80, toolsPage.implicitHeight); case 9: return Math.min(opt.list_height, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
     readonly property rect goal: Qt.rect(Math.round((width - goalWidth) * Config.values.position / 100), low ? height - goalHeight : 0, goalWidth, goalHeight)
     onGoalChanged: Qt.callLater(reshape)
     function enter() {
@@ -96,6 +96,7 @@ Item {
     Connections { target: Mail; function onArrived() { if (win.open && win.tab === 5) Mail.read(); else if (!win.open && win.has("mail") && Config.values.mail_peek) win.peekAt(Mail.news, 5) } }
     Connections { target: Calendar; function onArrived() { if (!win.open && win.has("calendar")) win.peekAt(Calendar.news, 10) } }
     Connections { target: Focus; function onFinished() { if (!win.open && win.opt.focus_peek) win.peekAt([Config.values.focus_sprints ? (Focus.resting ? { app: "Focus", title: "Break", text: Config.values.sprint_break + " minutes off. Stand up, look away." } : { app: "Focus", title: "Back to it", text: "The next " + Config.values.sprint_minutes + " minutes" }) : { app: "Focus", title: "Time's up", text: Config.values.focus_minutes + " minutes done. Take a break." }], 8) } }
+    Connections { target: Grab; function onFinished(title, text) { if (!win.open) win.peekAt([{ app: "Tools", title: title, text: text }], 11) } }
     Connections { target: Tasks; function onDue(what, when) { if (!win.open) win.peekAt([{ app: "Reminder", title: what, text: when }], 9) } }
     Connections { target: Store; function onFinished(title, text) { if (!win.open && win.opt.link_peek) win.peekAt([{ app: "cc-store", title: title, text: text }], 3) } }
     Connections { target: Shots; function onArrived(name, url) { if (!win.open && Config.values.screenshot_peek) win.peekAt([{ app: "Shelf", title: "Screenshot", text: name, picture: url }], 3) } }
@@ -532,7 +533,7 @@ Item {
             StackLayout {
                     id: pages
                     width: parent.width; height: win.bodyHeight; y: win.low ? 18 : win.head + 44; currentIndex: win.tab
-                    onCurrentIndexChanged: appear.restart()
+                    onCurrentIndexChanged: { appear.restart(); if (currentIndex === 11 && Grab.junkSize.caches === undefined) Grab.measureJunk() }
                     NumberAnimation { id: appear; target: pages; property: "opacity"; from: 0; to: 1; duration: 240 * win.pace }
 
                     ColumnLayout { spacing: 12
@@ -596,6 +597,7 @@ Item {
                                 Thumb { id: thumb; x: 8; y: 7; width: 84; height: 48; source: cell.picture && !cell.modelData.gone && win.opt.shelf_pictures ? cell.modelData.url : "" }
                                 Glyph { visible: thumb.status !== Image.Ready; anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 42; height: 42; tint: win.ink; source: cell.picture ? "image-x-generic" : /\.(mp4|mkv|webm|mov)$/i.test(cell.modelData.name) ? "video-x-generic" : /\.(zip|gz|xz|7z|zst)$/i.test(cell.modelData.name) ? "package-x-generic" : "text-x-generic" }
                                 T { x: 6; y: 60; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle; text: ({ waiting: "Waiting", sending: "Uploading…", deleting: "Deleting…", done: "Link copied", failed: "Didn't upload" })[cell.job] || cell.modelData.name; color: cell.job === "done" ? win.live : cell.job === "failed" ? win.stop : win.ink; font.pixelSize: 11 }
+                                Btn { visible: fh.hovered && !cell.working && /\.(mp4|mkv|webm|mov|avi|m4v)$/i.test(cell.modelData.name) && !cell.modelData.gone; size: 20; glyph: .6; icon: "video-x-generic"; Accessible.name: "Make it ready for editing"; onHit: Grab.forEditing(cell.modelData.url) }
                                 Btn { visible: fh.hovered && !cell.working; anchors.right: parent.right; size: 20; icon: "window-close-symbolic"; Accessible.name: cell.linked ? "Delete its link" : "Take off the shelf"; onHit: Store.remove(cell.modelData.url) }
                                 Btn { visible: (cell.linked || fh.hovered) && !cell.working; enabled: !cell.modelData.gone; on: cell.linked; tint: win.live; size: 20; glyph: .65; icon: "insert-link"; Accessible.name: "Get a link"; onHit: Store.send([cell.modelData.url]) } } } }
                     }
@@ -888,6 +890,35 @@ Item {
                                         T { Layout.fillWidth: true; text: event.modelData.title; font.weight: Font.DemiBold }
                                         T { visible: !!event.modelData.place; Layout.maximumWidth: 170; text: event.modelData.place; color: win.faint; font.pixelSize: 11 }
                                         T { text: event.modelData.when; font.pixelSize: 12; color: event.modelData.now ? win.ink : win.faint } } } } }
+                    }
+
+                    // ---- tools
+                    ColumnLayout { id: toolsPage; spacing: 8
+                        function size(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB" }
+                        Card {
+                            Line { label: "Copied link"; note: Grab.copied ? Grab.copied.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60) : "Copy a link to a video or a page first"
+                                Btn { visible: !Grab.hasTool; size: 24; label: "Get yt-dlp"; Accessible.description: "Installs yt-dlp for you, to save videos"; onHit: Grab.getTool() } }
+                            RowLayout { Layout.fillWidth: true; Layout.bottomMargin: 10; spacing: 8; uniformCellSizes: true
+                                Btn { Layout.fillWidth: true; size: 32; label: "Save the video"; enabled: !!Grab.copied && Grab.hasTool && !Grab.busy; opacity: enabled ? 1 : .45; onHit: Grab.save("video") }
+                                Btn { Layout.fillWidth: true; size: 32; label: "Only the sound"; enabled: !!Grab.copied && Grab.hasTool && !Grab.busy; opacity: enabled ? 1 : .45; onHit: Grab.save("sound") }
+                                Btn { Layout.fillWidth: true; size: 32; label: "Its pictures"; enabled: !!Grab.copied && !Grab.busy; opacity: enabled ? 1 : .45; onHit: Grab.save("pictures") } } }
+                        Card {
+                            Line { label: "Free up space"; note: Grab.junkSize.caches === undefined ? "" : "Caches " + toolsPage.size(Grab.junkSize.caches) + (Grab.junkSize.bin ? "  ·  Bin " + toolsPage.size(Grab.junkSize.bin) : "")
+                                Btn { visible: Grab.confirming; size: 24; label: "Keep them"; onHit: Grab.notSure() }
+                                Btn { size: 24; label: Grab.confirming ? "Delete them" : "Clean up"; on: Grab.confirming; tint: win.stop; enabled: !Grab.busy; onHit: Grab.clean() } }
+                            Line { label: "What fills the drive"; Btn { size: 24; label: Grab.drive.length ? "Again" : "Look"; enabled: !Grab.busy; onHit: Grab.look() } }
+                            Repeater { model: Grab.drive
+                                Item { id: spot; required property var modelData; required property int index; Layout.fillWidth: true; implicitHeight: 26
+                                    readonly property real most: Grab.drive.length > 1 ? Grab.drive[1].size : 1
+                                    T { width: 150; anchors.verticalCenter: parent.verticalCenter; text: spot.modelData.name; font.pixelSize: 12; color: spot.index ? win.ink : win.live }
+                                    Rectangle { x: 160; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 240; height: 6; radius: 3; color: win.raised
+                                        Rectangle { width: Math.max(6, parent.width * Math.min(1, spot.index ? spot.modelData.size / spot.most : spot.modelData.size / spot.modelData.total)); height: 6; radius: 3; color: spot.index ? "white" : win.live } }
+                                    T { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: toolsPage.size(spot.modelData.size); font.pixelSize: 12; color: win.faint }
+                                    HoverHandler { enabled: !!spot.modelData.path; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { enabled: !!spot.modelData.path; onTapped: Grab.openFolder(spot.modelData.path) } } }
+                            Item { visible: Grab.drive.length > 0; implicitHeight: 6 } }
+                        T { Layout.fillWidth: true; visible: !!(Grab.busy || Grab.note); horizontalAlignment: Text.AlignHCenter; text: Grab.busy || Grab.note; color: win.faint; font.pixelSize: 12 }
+                        Item { Layout.fillHeight: true }
                     }
             }
         }
