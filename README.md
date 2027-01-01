@@ -29,6 +29,17 @@ Double-click `install.bat`. It installs the notch, starts it, and starts it agai
 
 It needs Python 3.11 or later (`winget install Python.Python.3.13`). Afterwards `cc-notch discord-setup` and `cc-notch mail-setup` work in any new terminal. If something goes wrong, look in `.local\state\cc-notch\cc-notch.log` in your user folder.
 
+### Updating
+
+Hover the notch, press the gear, and go to **Update**. **Check for Updates** looks on GitHub and lists what's new, and **Update Now** installs it. The notch never looks by itself.
+
+It runs `git fetch` in the folder you installed from and then that folder's installer, so keep the folder, and it has to be a git clone rather than a ZIP. Or do it by hand: `git pull`, then the installer again.
+
+If it says the folder has gone a different way than GitHub, run this there, which throws away your own changes, and install again:
+
+    git fetch
+    git reset --hard origin/main
+
 ### Removing it
 
 | | Linux, macOS | Windows |

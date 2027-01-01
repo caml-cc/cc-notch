@@ -43,20 +43,25 @@ if (-not $py) { Write-Host "First run:  winget install Python.Python.3.13"; Writ
 
 Stop-Notch
 New-Item -ItemType Directory -Force $D, $B, (Split-Path $Log) | Out-Null
-Get-ChildItem $D -Force | Where-Object { $_.Name -ne "venv" } | Remove-Item -Recurse -Force
-Copy-Item src\* $D -Recurse -Force
+function Start-Notch { Start-Process "$D\venv\Scripts\pythonw.exe" -ArgumentList "`"$D\cc_notch.py`"" -WorkingDirectory $HOME }
+# The old one goes on if the new one can't be put together
+function Give-Up($why) { Write-Host $why; if ((Test-Path "$D\cc_notch.py") -and (Test-Path "$D\venv\Scripts\pythonw.exe")) { Start-Notch }; exit 1 }
 $run = "$D\venv\Scripts\python.exe"
-if (-not (Test-Path $run)) { & $py -m venv "$D\venv"; if ($LASTEXITCODE) { Write-Host "Python couldn't make a place for the notch's parts."; exit 1 } }
+if (-not (Test-Path $run)) { & $py -m venv "$D\venv"; if ($LASTEXITCODE) { Give-Up "Python couldn't make a place for the notch's parts." } }
 Write-Host "Getting Qt (a minute or two the first time)..."
 & $run -m pip install -q --disable-pip-version-check -r requirements-windows.txt
-if ($LASTEXITCODE) { Write-Host "That didn't work. The reason is above."; exit 1 }
+if ($LASTEXITCODE) { Give-Up "The notch's parts couldn't be downloaded." }
+Get-ChildItem $D -Force | Where-Object { $_.Name -ne "venv" } | Remove-Item -Recurse -Force
+Copy-Item src\* $D -Recurse -Force
+$v = @(); if (Test-Path .git) { try { $v = @(& git log -1 "--format=%H%n%cs" 2>$null) } catch { } }
+[IO.File]::WriteAllLines("$D\from", [string[]](@("$PSScriptRoot") + $v))   # for Settings > Update
 
 Set-Content "$B\cc-notch.cmd" "@`"%~dp0..\share\cc-notch\venv\Scripts\python.exe`" `"%~dp0..\share\cc-notch\cc_notch.py`" %*" -Encoding ascii
 Add-ToPath $B
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($Link)
 $s.TargetPath = "$D\venv\Scripts\pythonw.exe"; $s.Arguments = "`"$D\cc_notch.py`""; $s.WorkingDirectory = $HOME; $s.Description = "cc-notch"; $s.Save()
 if (Test-Path $Log) { Remove-Item $Log -ErrorAction SilentlyContinue }
-Start-Process "$D\venv\Scripts\pythonw.exe" -ArgumentList "`"$D\cc_notch.py`"" -WorkingDirectory $HOME
+Start-Notch
 Start-Sleep 5
 if (-not (Running)) { if (Test-Path $Log) { Get-Content $Log -Tail 25 }; Write-Host "It did not start. What it said is above."; exit 1 }
 Write-Host "The notch is running."

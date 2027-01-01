@@ -634,7 +634,7 @@ Item {
                         property int page: 0
                         readonly property var mailWords: ({ setup: "Not set up. In a terminal, run: cc-notch mail-setup", checking: "Signing in…", ready: "To add or remove one, in a terminal run: cc-notch mail-setup or mail-remove",
                             refused: "The server refused the sign-in. Run cc-notch mail-setup again.", offline: "Couldn't reach the mail server. Trying again soon." })
-                        Segments { Layout.alignment: Qt.AlignHCenter; options: ["Place", "Look", "Content", "Alerts", "Mail", "Advanced"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
+                        Segments { Layout.alignment: Qt.AlignHCenter; options: ["Place", "Look", "Content", "Alerts", "Mail", "Advanced", "Update"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
                         StackLayout { id: pagesOf; Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: setup.page
                             ColumnLayout {
                                 Card {
@@ -736,6 +736,20 @@ Item {
                                         Line { label: "Reset everything"; note: deep.sure ? "Sign-ins, to-dos and the shelf stay" : ""
                                             Btn { visible: Config.canUndo; size: 24; label: "Undo"; onHit: { Config.undo(); deep.sure = false } }
                                             Btn { visible: !Config.canUndo; size: 24; label: deep.sure ? "Yes, Reset" : "Reset…"; on: deep.sure; tint: win.stop; onHit: if (deep.sure) { Config.reset([]); deep.sure = false } else deep.sure = true } } } }
+                            }
+                            ColumnLayout { spacing: 8
+                                id: fresh; readonly property bool busy: Updates.status === "checking" || Updates.status === "updating"
+                                Card {
+                                    Line { label: "cc-notch"; note: Updates.version
+                                        Btn { visible: Updates.status !== "none"; enabled: !fresh.busy; size: 24; on: Updates.status === "new"
+                                            label: ({ checking: "Checking…", "new": "Update Now", updating: "Updating…" })[Updates.status] || "Check for Updates"
+                                            onHit: Updates.status === "new" ? Updates.install() : Updates.check() }
+                                        Btn { visible: Updates.status === "none"; size: 24; label: "Open GitHub"; onHit: Updates.openPage() } }
+                                    Repeater { model: Updates.news.slice(0, 4); Line { id: title; required property string modelData; T { Layout.fillWidth: true; Layout.preferredWidth: title.width; text: title.modelData } } }
+                                    Line { visible: Updates.news.length > 4; label: "and " + (Updates.news.length - 4) + (Updates.news.length >= 50 ? " or more" : "") + " more" }
+                                }
+                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Updates.note || "Looks on GitHub only when you press the button." }
+                                Item { Layout.fillHeight: true }
                             }
                         }
                     }

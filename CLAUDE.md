@@ -21,6 +21,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/options.py` every setting under Settings > Advanced.
 - `src/mail.py` mail over IMAP: `mail-setup`, `mail-remove`, the checking, and `MailBase`.
 - `src/store.py` links to files, by running the user's `cc-store upload` and `cc-store delete`. Which file has which ids is kept in `links.json`, so × on the shelf can delete them.
+- `src/update.py` Settings > Update: fetches the folder in `from`, which the installers write, and runs the installer. On Linux through `systemd-run`, because systemd ends whatever the notch started together with it.
 - `src/shots.py` puts new screenshots on the shelf: watches the folder the system saves them in, on a worker, because macOS can hold the first look until the user allows it.
 - `src/sound.py` bar heights from what's playing: `Bands` measures, `SoundBase` starts and stops the listening.
 - `packaging/listener` the macOS app that hears other apps and sends the sound to `plat_mac.Sound` over a socket. `install.sh` builds it.
@@ -30,7 +31,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/plat_win.py` Windows' media controls, notification centre, sound (plain COM through ctypes), clipboard, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
-QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Store`, `Shots`, `Shape`, `Sound`, `Config`.
+QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Store`, `Shots`, `Shape`, `Sound`, `Updates`, `Config`.
 
 ## Rules that aren't obvious
 
@@ -76,7 +77,7 @@ Only through the `cc-store` command and its own settings: don't talk to the serv
 
 ## Privacy
 
-Messages, mail and clipboard stay in memory. Sound is captured only while the bars show and music plays, and is never kept. Screenshots are never opened except to draw their small picture, and only their place is saved. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail servers, uploads by cc-store to the user's own server, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
+Messages, mail and clipboard stay in memory. Sound is captured only while the bars show and music plays, and is never kept. Screenshots are never opened except to draw their small picture, and only their place is saved. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail servers, uploads by cc-store to the user's own server, a `git fetch` when the user presses Check for Updates, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
 
 ## Status
 

@@ -50,13 +50,17 @@ else
     if ((${#need[@]})); then echo "First run:  sudo dnf install ${need[*]}"; echo "then run ./install.sh again."; exit 1; fi
 fi
 
-stop; retire
 mkdir -p "$D" "$B"
-find "$D" -mindepth 1 -maxdepth 1 ! -name venv ! -name cc-notch.app -exec rm -rf {} +
-cp -R src/. "$D/"
-if mac; then
+if mac; then   # before stopping the old one, so that it stays if this fails
     [[ -x $D/venv/bin/python ]] || "$py" -m venv "$D/venv"
     echo "Getting Qt (a minute or two the first time)..."; "$D/venv/bin/python" -m pip install -q --disable-pip-version-check -r requirements-mac.txt
+fi
+stop; retire
+find "$D" -mindepth 1 -maxdepth 1 ! -name venv ! -name cc-notch.app -exec rm -rf {} +
+cp -R src/. "$D/"
+v=; [[ -e .git ]] && v=$(git log -1 --format='%H%n%cs' 2>/dev/null) || true
+printf '%s\n' "$PWD" "$v" > "$D/from"   # for Settings > Update
+if mac; then
     run="$D/venv/bin/python"; listener
     mkdir -p "$(dirname "$A")" "$HOME/Library/Logs"; sed "s|@HOME@|$HOME|g" packaging/$L.plist > "$A"
     : > "$HOME/Library/Logs/cc-notch.log"; launchctl bootstrap "gui/$UID" "$A"
