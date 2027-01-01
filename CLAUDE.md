@@ -1,13 +1,14 @@
 # cc-notch
 
-A notch for the edge of the screen: Discord call controls, music with timed lyrics, messages, mail, clipboard, file shelf, quick controls. Python + Qt Quick (PySide6). Two targets: KDE Plasma 6 on Wayland (Fedora) and macOS 12+ (Apple silicon, wraps the camera housing).
+A notch for the edge of the screen: Discord call controls, music with timed lyrics, messages, mail, clipboard, file shelf, quick controls. Python + Qt Quick (PySide6). Three targets: KDE Plasma 6 on Wayland (Fedora), macOS 12+ (Apple silicon, wraps the camera housing) and Windows 11.
 
 ## Commands
 
 - `./dev.sh` runs this checkout in place of the installed copy; Ctrl+C puts the installed one back.
 - `./install.sh` installs or updates for the current user; `./install.sh remove` removes.
-- `python -m unittest discover tests` runs the tests. They need PySide6 and run on any system, without Discord or a Mac.
-- `python tests/preview.py mac|linux preview` draws every state to PNGs. **After any change to the interface, run it and look at the images.** `mac` works anywhere; `linux` needs Kirigami.
+- `install.ps1` and `dev.ps1` do the same on Windows.
+- `python -m unittest discover tests` runs the tests. They need PySide6 and run on any system, without Discord, a Mac or Windows. On Windows itself the ones that use Unix sockets, file modes or shell scripts fail.
+- `python tests/preview.py mac|linux|windows preview` draws every state to PNGs. **After any change to the interface, run it and look at the images.** `mac` and `windows` work anywhere; `linux` needs Kirigami.
 - Logs: `journalctl --user -u cc-notch -f` on Linux, `~/Library/Logs/cc-notch.log` on macOS.
 
 On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plasma's layershell and Kirigami modules. On macOS use `.venv/bin/python`, which `dev.sh` creates.
@@ -25,6 +26,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/plat_linux.py` MPRIS, notification monitoring, Klipper, wpctl, nmcli, PowerDevil.
 - `src/fullscreen.js` runs inside KWin and tells `plat_linux.Fullscreen` which screens have a fullscreen window in front, and which app is in front.
 - `src/plat_mac.py` Spotify/Music, pasteboard, volume, Wi-Fi, window placement.
+- `src/plat_win.py` Windows' media controls, notification centre, sound (plain COM through ctypes), clipboard, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
 QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Store`, `Shots`, `Shape`, `Sound`, `Config`.
@@ -39,6 +41,9 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 - Anything that changes the notch's size moves with `Glide`. Don't use a curve that starts at full speed (`OutQuint`, `OutCubic`) for it.
 - Keep animations cheap, and don't call Python from a property that changes every frame. What's on the closed notch is on screen all day: nothing there may keep moving on every frame, except `Bars` while music plays. A short move when something changes, such as the next lyric, is fine.
 - The preview draws without a GPU: covers and avatars stay blank, and icons can leave ghosts after the notch closes. Neither happens for real.
+- On Windows `Shape.look()` polls the pointer as on macOS and turns `WS_EX_TRANSPARENT` on and off. Don't use `setMask` (it cuts the drawing) or Qt's `WindowTransparentForInput`. Qt sets its own styles again when a window flag changes, so `dress()` follows every change; it must not call `SetLayeredWindowAttributes` on a window that's already layered.
+- On Windows everything through `winrt` runs on `Runtime`'s thread; use `rt.ask(coroutine, callback)`. Open things with `core.launch`, and give every subprocess `**QUIET`, or a terminal window flashes up.
+- PySide6 has to be 6.10 or later: before that `Shape` is undefined in `Main.qml` once `Notch.qml` loads QtQuick.Shapes, so the notch never opens on hover.
 - "lintel" is the old name. It stays only in `core.move_old_settings()` and `retire()` in `install.sh`.
 - `Notch.qml` must not import Kirigami, layershell or anything else that exists on one system. Put differences in `Platform/` or behind a property such as `Messages.available`.
 - The look follows Windrobe's notch (windrobe.yunocreates.pro) on both systems: black at the screen's edge, a light in the far corner (`shade`, the cover's colour for music), tabs along the edge, white pills for what's on, and only as tall as the tab needs (`bodyHeight`). Use our own drawings, not theirs, and no app logos. Don't use the desktop's icon theme; a new icon has to be drawn in `Glyph.qml`.
@@ -75,6 +80,7 @@ Messages, mail and clipboard stay in memory. Sound is captured only while the ba
 ## Status
 
 - Linux: runs on Fedora 44, Plasma 6.
+- Windows: written without Windows to hand. The window, hover, focus, hiding for fullscreen, clipboard and Discord's pipe were run with Windows' Python under Wine (Qt 6.8, no graphics card). Never tried: media controls, notifications, sound, volume, Wi-Fi, brightness, `install.ps1`, and drawing with a graphics card.
 - macOS: `packaging/listener` has never been compiled on a Mac or run; check that it builds, asks for permission and sends sound.
 - macOS: screenshots to the shelf has not been tried on a Mac: the folder permission, the mark (`kMDItemIsScreenCapture`) and noticing new files.
 - macOS: written without a Mac to hand. Logic is tested against `tests/fake_macos`. Check on real hardware first: window sits over the housing and above the menu bar, clicks pass through beside it, hover opens it, file drag in and out, permission prompts.

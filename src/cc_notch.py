@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cc-notch: a notch for KDE Plasma and macOS. Run with no arguments to start it."""
+"""cc-notch: a notch for KDE Plasma, macOS and Windows. Run with no arguments to start it."""
 import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
@@ -14,6 +14,7 @@ def main():
     if sys.argv[1:2] == ["todo"] and sys.argv[2:]: return core.Tasks().add(" ".join(sys.argv[2:]))
     if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | todo <something to do>]")
     if sys.platform == "darwin": import plat_mac as system
+    elif sys.platform == "win32": import plat_win as system
     else: import plat_linux as system
     from PySide6.QtCore import QUrl
     from PySide6.QtGui import QGuiApplication

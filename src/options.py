@@ -2,17 +2,17 @@
 Kinds: flip (on or off), slide (a number), pick (a few choices), step (many choices, one at a time), hue (a colour, saved into another setting), order (the tabs)."""
 import sys
 
-MAC = sys.platform == "darwin"
+HERE = {"darwin": "mac", "win32": "windows"}.get(sys.platform, "linux"); MAC = HERE == "mac"
 def flip(key, default, label, note="", **k): return {"key": key, "kind": "flip", "default": default, "label": label, "note": note, **k}
 def slide(key, default, label, low, high, by=1, unit="", note="", **k): return {"key": key, "kind": "slide", "default": default, "label": label, "low": low, "high": high, "by": by, "unit": unit, "note": note, **k}
 def pick(key, default, label, options, note="", **k): return {"key": key, "kind": "pick", "default": default, "label": label, "options": options, "note": note, **k}
 def step(key, default, label, options, note="", **k): return {**pick(key, default, label, options, note, **k), "kind": "step"}
 
 TABS = [["Call", "call"], ["Music", "music"], ["Focus", "focus"], ["To-do", "todo"], ["Messages", "messages"], ["Mail", "mail"], ["Clipboard", "clipboard"], ["Shelf", "shelf"], ["Controls", "controls"]]
-FONTS = [["Default", ""]] + ([[f, f] for f in ("Helvetica Neue", "Avenir Next", "Futura", "Georgia", "Menlo")] if MAC else [[f, f] for f in ("Inter", "Noto Sans", "Noto Serif", "Adwaita Sans", "Hack")])
-CHIMES = [[n, n if n != "Default" else ""] for n in (("Default", "Ping", "Hero", "Submarine", "Blow", "Funk", "Purr", "Tink") if MAC else ("Default", "bell", "message", "alarm-clock-elapsed", "service-login", "dialog-information"))]
+FONTS = [["Default", ""]] + [[f, f] for f in {"mac": ("Helvetica Neue", "Avenir Next", "Futura", "Georgia", "Menlo"), "windows": ("Segoe UI", "Bahnschrift", "Calibri", "Georgia", "Consolas"), "linux": ("Inter", "Noto Sans", "Noto Serif", "Adwaita Sans", "Hack")}[HERE]]
+CHIMES = [[n, n if n != "Default" else ""] for n in {"mac": ("Default", "Ping", "Hero", "Submarine", "Blow", "Funk", "Purr", "Tink"), "windows": ("Default", "chord", "ding", "notify", "tada", "Alarm01", "Alarm05", "Ring03"), "linux": ("Default", "bell", "message", "alarm-clock-elapsed", "service-login", "dialog-information")}[HERE]]
 
-# only: "mac" or "linux". pill: only for a notch that isn't around a camera housing; wrap: only for one that is.
+# only: the systems it's for. pill: only for a notch that isn't around a camera housing; wrap: only for one that is.
 GROUPS = [
     ("Size", [
         slide("open_width", 580, "Width when open", 560, 640, 5, "px"),
@@ -54,7 +54,7 @@ GROUPS = [
         pick("song_text", "auto", "Song", [["Auto", "auto"], ["Title", "title"], ["+ Artist", "both"], ["None", "none"]], "Auto shows " + ("no title" if MAC else "the title") + ". For lyrics, see Look"),
         flip("show_cover", True, "Album cover"),
         flip("show_bars", True, "Sound bars"),
-        flip("message_icon", True, "Icon for new messages", only="linux"),
+        flip("message_icon", True, "Icon for new messages", only=("linux", "windows")),
         flip("mail_icon", True, "Icon for new mail"),
         flip("call_time", True, "How long a call has lasted"),
         flip("focus_time", True, "Time left to focus", "Off leaves only the ring"),
@@ -70,7 +70,7 @@ GROUPS = [
     ("Alerts", [
         slide("peek_seconds", 5, "Stay down for", 1, 60, 1, "s", shared=True),
         flip("peek_private", False, "Keep the words private", "Messages and mail drop down with only who they're from"),
-        flip("respect_dnd", True, "Respect Do Not Disturb", "Messages and mail don't drop down while it's on", only="linux"),
+        flip("respect_dnd", True, "Respect Do Not Disturb", "Messages and mail don't drop down while it's on", only=("linux",)),
         flip("focus_peek", True, "Drop down when focus ends"),
         step("focus_chime", "", "Sound when focus ends", CHIMES, "Plays as you choose"),
         flip("link_peek", True, "Drop down for links", "When a link is copied or an upload fails"),
@@ -82,9 +82,9 @@ GROUPS = [
         slide("mail_shown", 20, "Mail per account", 5, 50, 5, "", "The newest unread ones"),
         flip("mail_eager", True, "Check more after new mail", "Every 30 seconds for five minutes, so the icon goes once it's read"),
         flip("gmail_primary", False, "Gmail: only Primary", "Leaves out Promotions, Social, Updates and Forums"),
-        slide("message_keep", 30, "Messages kept", 5, 100, 5, only="linux"),
-        slide("message_lines", 3, "Lines per message", 1, 10, 1, only="linux"),
-        slide("clip_keep", 24, "Clipboard entries", 5, 100, 1, "", "In Plasma, up to what Klipper itself keeps" if not MAC else ""),
+        slide("message_keep", 30, "Messages kept", 5, 100, 5, only=("linux", "windows")),
+        slide("message_lines", 3, "Lines per message", 1, 10, 1, only=("linux", "windows")),
+        slide("clip_keep", 24, "Clipboard entries", 5, 100, 1, "", "Up to what Klipper itself keeps" if HERE == "linux" else ""),
         slide("shots_keep", 5, "Screenshots kept", 1, 30, 1, "", "On the shelf. Older ones only leave it, the files stay"),
         flip("shelf_pictures", True, "Show pictures on the shelf", "Off shows an icon instead"),
     ]),
@@ -100,4 +100,4 @@ def fits(r):
 # those marked shared are also on the other pages, and core.py has their defaults and limits
 DEFAULTS = {r["key"]: r["default"] for r in ROWS if not r.get("shared")}
 ALLOWED = {r["key"]: fits(r) for r in ROWS if not r.get("shared")}
-def menu(): return [{"name": n, "rows": [r for r in rows if r.get("only", "mac" if MAC else "linux") == ("mac" if MAC else "linux")]} for n, rows in GROUPS]
+def menu(): return [{"name": n, "rows": [r for r in rows if HERE in r.get("only", (HERE,))]} for n, rows in GROUPS]

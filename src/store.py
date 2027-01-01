@@ -3,7 +3,7 @@ import os, re, shutil, subprocess, sys
 from pathlib import Path
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
 import core
-from core import prop, spawn
+from core import QUIET, launch, prop
 
 PAGE = "https://github.com/caml-cc/cc-store#install"
 MISSING = "Links need cc-store, which isn't on this computer yet."
@@ -13,7 +13,7 @@ def command():
     """Apps started at login don't get the terminal's PATH, so the places it gets installed to are looked at too."""
     home = Path.home(); return shutil.which("cc-store", path=os.pathsep.join([os.environ.get("PATH", ""), str(home / ".local/bin"), "/usr/local/bin", str(home / ".cargo/bin"), "/opt/homebrew/bin"]))
 def value(key):
-    try: m = re.search(rf"""^\s*{key}\s*=\s*(["'])(.*?)\1""", settings().read_text(), re.M)
+    try: m = re.search(rf"""^\s*{key}\s*=\s*(["'])(.*?)\1""", settings().read_text("utf-8-sig"), re.M)
     except (OSError, ValueError): return ""
     return m[2].strip() if m else ""
 def plain(err):
@@ -59,7 +59,7 @@ class Store(QObject):
         if not self.queue: self._busy = False; self.links = []; self.changed.emit(); return
         url = self.queue.pop(0); path = QUrl(url).toLocalFile(); self._busy, self.stopped = True, False; self.mark(url, "sending")
         def go():
-            self.proc = p = subprocess.Popen([command() or "cc-store", "upload", "--", path], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+            self.proc = p = subprocess.Popen([command() or "cc-store", "upload", "--", path], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **QUIET, text=True, encoding="utf-8", errors="replace")
             if self.stopped: p.terminate()
             said, err = p.communicate(); return p.returncode, said, err
         self.work.run(go, lambda r: self.sent(url, r))
@@ -84,7 +84,7 @@ class Store(QObject):
         def go():
             left, why = [], ""
             for i in ids:
-                try: r = subprocess.run([command() or "cc-store", "delete", "--", i], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30); bad = r.stderr if r.returncode and "(404" not in r.stderr else ""  # not found: it had run out already
+                try: r = subprocess.run([command() or "cc-store", "delete", "--", i], stdin=subprocess.DEVNULL, **QUIET, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30); bad = r.stderr if r.returncode and "(404" not in r.stderr else ""  # not found: it had run out already
                 except subprocess.TimeoutExpired: bad = "delete request failed"
                 except OSError as e: bad = str(e)
                 if bad: left.append(i); why = bad
@@ -100,12 +100,12 @@ class Store(QObject):
         self.stopped = True; gone = set(self.queue); self.queue = []; self._jobs = {k: v for k, v in self._jobs.items() if k not in gone}; self.changed.emit()
         if self.proc: self.proc.terminate()
     @Slot()
-    def get(self): spawn("open" if sys.platform == "darwin" else "xdg-open", PAGE)
+    def get(self): launch(PAGE)
     @Slot()
     def setUp(self):
         """Opens cc-store's own settings file. It writes an empty one itself the first time it runs."""
         def make():
-            if not settings().exists(): subprocess.run([command(), "list"], stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+            if not settings().exists(): subprocess.run([command(), "list"], stdin=subprocess.DEVNULL, **QUIET, capture_output=True, timeout=20)
         def show(r):
-            if settings().exists(): spawn(*(["open", "-t"] if sys.platform == "darwin" else ["xdg-open"]), str(settings()))
+            if settings().exists(): launch(str(settings()), text=True)
         self.work.run(make, show)

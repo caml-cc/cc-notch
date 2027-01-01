@@ -24,7 +24,7 @@ DEFAULTS = {
     "edge": "top",             # or "bottom"
     "position": 50,            # along that edge: 0 is the left end, 100 the right
     "over_fullscreen": False,  # true keeps the notch above fullscreen apps and games
-    "over_panels": True,       # Linux: at the very edge, over Plasma's panel; false sits beside it
+    "over_panels": True,       # Linux and Windows: at the very edge, over Plasma's panel or the taskbar; false sits beside it
     "accent": "",              # e.g. "#5fb3d9"; empty is blue on Linux and the system's on macOS; "system" is Plasma's
     "show_clock": True,        # on the closed notch
     "show_song": True,         # on the closed notch
@@ -47,14 +47,18 @@ ALLOWED = {
 }
 
 def read_json(path, default):
-    try: return json.loads(Path(path).read_text())
+    try: return json.loads(Path(path).read_text("utf-8-sig"))
     except (OSError, ValueError): return default
 
 def write_private(path, data):
     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = path.with_suffix(".tmp"); tmp.unlink(missing_ok=True)
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f: json.dump(data, f, indent=2)
-    os.replace(tmp, path)
+    for left in range(20, -1, -1):
+        try: return os.replace(tmp, path)
+        except PermissionError:  # Windows, while something else is reading the old one
+            if sys.platform != "win32" or not left: raise
+            time.sleep(.01)
 
 def move_old_settings():
     """This used to be called lintel. Brings its settings and shelf along the first time."""
@@ -90,8 +94,17 @@ def discord_setup():
     print("\nSaved, readable only by you. Now hover the notch and press Connect; Discord will ask you to approve.")
 
 def put_on(window, screen): window.setScreen(screen); window.setPosition(screen.geometry().topLeft())  # some systems go by one, some by the other
-def spawn(*a): subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-def out(*a): return subprocess.run(a, capture_output=True, text=True, timeout=6, check=True, env={**os.environ, "LC_ALL": "C.UTF-8" if sys.platform != "darwin" else "en_US.UTF-8"}).stdout
+QUIET = {"creationflags": 0x08000000} if sys.platform == "win32" else {}  # or a terminal window would flash up
+def spawn(*a): subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, **QUIET)
+def out(*a): return subprocess.run(a, capture_output=True, text=True, errors="replace", timeout=6, check=True, **QUIET, env={**os.environ, "LC_ALL": "C.UTF-8" if sys.platform != "darwin" else "en_US.UTF-8"}).stdout
+
+def launch(target, text=False):
+    """Opens a file, folder or address with whatever the system uses for it, or as text."""
+    if sys.platform != "win32": spawn(*(["xdg-open"] if sys.platform != "darwin" else ["open", "-t"] if text else ["open"]), target)
+    elif text: spawn("notepad", target)
+    else:
+        try: os.startfile(QUrl(target).toLocalFile() if target.startswith("file:") else target)
+        except OSError: pass  # nothing opens this
 
 class Worker(QObject):
     """Runs slow things off the UI thread and hands the result back on it."""
@@ -153,7 +166,7 @@ class Config(QObject):
     @Slot()
     def openFile(self):
         if not self.file.exists(): self.write()
-        spawn(*(["open", "-t"] if sys.platform == "darwin" else ["xdg-open"]), str(self.file))
+        launch(str(self.file), text=True)
     def watch(self):
         """Notices when the file is edited by hand. A half-typed one is left alone until it reads as JSON again."""
         self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700); self.eye = QFileSystemWatcher([str(self.file.parent)], self)
@@ -444,7 +457,7 @@ class MessagesBase(QObject):
     AVAILABLE, keep = False, 30
     def __init__(self): super().__init__(); self._items = []
     items = prop("QVariantList", "_items", changed); unread = Property(int, lambda s: sum(m.get("new", False) for m in s._items), notify=changed)
-    available = Property(bool, lambda s: s.AVAILABLE, constant=True)
+    available = Property(bool, lambda s: s.AVAILABLE, notify=changed)
     def add(self, item): item["new"] = True; self._items = ([item] + self._items)[:self.keep]; self.changed.emit()
     def seen_where(self, which):
         """Marks the messages which(message) picks as read."""
@@ -463,7 +476,7 @@ class MessagesBase(QObject):
 class ToolsBase(QObject):
     """Clipboard, shelf and controls. Systems fill in the methods at the bottom."""
     clipsChanged = Signal(); shelfChanged = Signal(); changed = Signal()
-    OPEN, BRIGHTNESS_NOTE, clip_keep = "xdg-open", "", 24
+    BRIGHTNESS_NOTE, clip_keep = "", 24
     def __init__(self, work):
         super().__init__(); self.work, self._clips = work, []
         self._shelf = [u for u in read_json(STATE / "shelf.json", []) if isinstance(u, str)]
@@ -489,7 +502,7 @@ class ToolsBase(QObject):
         if u in self._shelf: self._shelf.remove(u); self.save()
     @Slot(str)
     def openFile(self, u):
-        if u in self._shelf: spawn(self.OPEN, u)
+        if u in self._shelf: launch(u)
 
     # sliders: shown at once, sent at most every 60 ms
     def soon(self, what): self.pending[what] = 1; self.changed.emit(); self.flush.isActive() or self.flush.start()

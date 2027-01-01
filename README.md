@@ -1,13 +1,13 @@
 # cc-notch
 
-A notch for the edge of your screen, on KDE Plasma 6 (Wayland) and macOS 12 or later.
+A notch for the edge of your screen, on KDE Plasma 6 (Wayland), macOS 12 or later, and Windows 11.
 
 - **Discord calls:** who's in, who's talking, mute, deafen, leave
 - **Music** with timed lyrics
-- **WhatsApp and Telegram messages** as they arrive (Linux)
+- **WhatsApp and Telegram messages** as they arrive (Linux, and Windows if it allows it)
 - **Unread mail** from any number of IMAP accounts
 - A **focus timer** and a **to-do list**
-- **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, volume, Wi-Fi, brightness (Linux)
+- **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, volume, Wi-Fi, brightness (Linux, and laptops on Windows)
 
 ## Install
 
@@ -19,6 +19,15 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland) and macOS 12 or l
 If you had it as Lintel, this replaces that copy and moves its settings over.
 
 It tells you if a package is missing. On Linux it uses the Inter font if you have it, which is the closest to Apple's (`sudo dnf install rsms-inter-fonts`). On macOS it needs Python 3.10 or later (`brew install python`).
+
+### Windows 11
+
+In a terminal, in this folder:
+
+    powershell -ExecutionPolicy Bypass -File install.ps1           # installs, starts it, and starts it when you sign in
+    powershell -ExecutionPolicy Bypass -File install.ps1 remove
+
+It needs Python 3.11 or later (`winget install Python.Python.3.13`). Afterwards `cc-notch discord-setup` and `cc-notch mail-setup` work in any new terminal. If something goes wrong, look in `.local\state\cc-notch\cc-notch.log` in your user folder.
 
 ## Linking Discord
 
@@ -71,11 +80,20 @@ This runs your [cc-store](https://github.com/caml-cc/cc-store) command, with its
 - The bars beside the song follow the music on macOS 14.2 or later. The installer builds a small app for it with Apple's command line tools, and macOS asks once whether cc-notch may record system audio. Without that they just sway.
 - macOS asks before cc-notch may control Spotify or Music, and may ask about the clipboard.
 
+## What differs on Windows
+
+- Music works with anything that shows up in Windows' own media controls, browsers too.
+- Messages are read from the notification centre. Windows doesn't promise this to apps installed this way, so the tab only appears if it works. If it doesn't, look under Settings > Privacy & security > Notifications.
+- Brightness only works on a laptop's own screen.
+- It hides while an app is fullscreen on its screen, unless you turn on **Stay above fullscreen apps**.
+- cc-store has no ready-made Windows version. The installer offers to build it if you have Rust.
+
 ## Screenshots
 
 A new screenshot goes on the shelf by itself, and the notch drops down for a moment to show it. Hover to drag it into a chat or get a link to it. It isn't copied, moved or uploaded: the shelf only remembers where it is. The newest five stay, and any with a link; older ones leave the shelf but stay on your computer.
 
 - **macOS** asks once whether cc-notch (it may say Python) can see your Desktop, or whichever folder you save screenshots in. The screenshot arrives when the small picture in the corner of the screen is gone; swipe it away to have it at once.
+- **Windows:** Win+Print Screen, and the Snipping Tool while it saves automatically.
 - **KDE:** Spectacle only saves when you press Save, unless you turn on saving automatically in its settings. Screenshots that are only copied don't show up.
 
 If you said no, allow it under System Settings > Privacy & Security > Files and Folders. Turn it off under Content, or only the drop-down under Alerts.
@@ -84,9 +102,9 @@ If you said no, allow it under System Settings > Privacy & Security > Files and 
 
 Hover the notch and press the gear. Changes apply at once:
 
-- **Place:** which screen, top or bottom edge, anywhere along it, whether it covers Plasma's panel or sits beside it (Linux), and whether it stays above fullscreen apps
+- **Place:** which screen, top or bottom edge, anywhere along it, whether it covers Plasma's panel or the taskbar or sits beside it (Linux and Windows), and whether it stays above fullscreen apps
 - **Look:** colour, what the closed notch shows (clock, song, the line being sung), how quickly it opens and closes
-- **Content:** which tabs to show, which apps' messages to show (Linux), lyrics
+- **Content:** which tabs to show, which apps' messages to show (Linux and Windows), lyrics
 - **Alerts:** whether messages and mail drop down, and for how long
 - **Mail:** the accounts' state and how often to check
 - **Advanced:** everything else, in groups: sizes and corners, colours and light, animations, how it opens and the order of the tabs, what the closed notch shows, lyrics timing, alerts, and how much is kept. The round arrow beside a setting puts it back; **Reset These** does a group and **All settings** everything, and both can be undone
@@ -99,4 +117,4 @@ The bars listen to everything the computer plays, but only while they're on scre
 
 ## Working on it
 
-`./dev.sh` runs the checkout. See `CLAUDE.md` for the layout, tests and previews.
+`./dev.sh` (`dev.ps1` on Windows) runs the checkout. See `CLAUDE.md` for the layout, tests and previews.

@@ -30,9 +30,16 @@ def linux_shot(path):
     if not s.get("imageSaveLocation"): return True  # nothing else lives in the usual folder
     return Path(path).name.startswith(s.get("imageFilenameTemplate", "Screenshot").rsplit("/", 1)[-1].split("<")[0])
 
+def windows_folder():
+    """Where Win+Print Screen and the Snipping Tool save, even if it was moved or is in OneDrive."""
+    import uuid; p = ctypes.c_wchar_p(); which = uuid.UUID("b7bede81-df94-4682-a7d8-57a52620b86f").bytes_le
+    if ctypes.WinDLL("shell32").SHGetKnownFolderPath(which, 0, None, ctypes.byref(p)) == 0: return Path(p.value)
+    return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)) / "Screenshots"
+def windows_shot(path): return Path(path).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".jxr")
+
 class Shots(QObject):
     changed = Signal(); arrived = Signal(str, str)  # its name and where it is
-    folder, is_shot = (staticmethod(mac_folder), staticmethod(mac_shot)) if sys.platform == "darwin" else (staticmethod(linux_folder), staticmethod(linux_shot))
+    folder, is_shot = (staticmethod(mac_folder), staticmethod(mac_shot)) if sys.platform == "darwin" else (staticmethod(windows_folder), staticmethod(windows_shot)) if sys.platform == "win32" else (staticmethod(linux_folder), staticmethod(linux_shot))
     def __init__(self, work, conf, tools, store):
         super().__init__(); self.work, self.conf, self.tools, self.store = work, conf, tools, store
         self.mine = [u for u in core.read_json(core.STATE / "shots.json", []) if isinstance(u, str)]
@@ -80,7 +87,7 @@ class Shots(QObject):
         folder, old, fresh, names = r; self.say("")
         if old is None: return
         self.place = folder; self.done.update(old)
-        if self.eye.directories() != [str(folder)]:
+        if [Path(d) for d in self.eye.directories()] != [folder]:
             if self.eye.directories(): self.eye.removePaths(self.eye.directories())
             self.eye.addPath(str(folder))
         now, took = time.monotonic(), []
@@ -99,7 +106,7 @@ class Shots(QObject):
             u = QUrl.fromLocalFile(path).toString(); self.tools.putFirst(u); self.mine = [u] + [x for x in self.mine if x != u]
         self.mine = [u for u in self.mine if u in self.tools._shelf]; count = 0
         for u in list(self.mine):
-            path = QUrl(u).toLocalFile(); count += 1
+            path = os.path.normpath(QUrl(u).toLocalFile()); count += 1
             if u in self.store._linked or self.store._jobs.get(u) in ("waiting", "sending", "deleting"): continue
             if count > self.conf["shots_keep"] or (os.path.dirname(path) == folder and path not in names): self.mine.remove(u); self.tools.dropFile(u)
         if self.mine != was: core.write_private(core.STATE / "shots.json", self.mine)

@@ -69,7 +69,7 @@ class SoundBase(QObject):
                 self.came.emit(turn, bands.feed(array.array("h", b)))
         except (OSError, ValueError): pass
         finally:
-            if src: src.close()
+            if src: src.close(); getattr(src, "free", lambda: None)()
             self.came.emit(turn, None)
     def take(self, turn, levels):
         if turn != self.turn: return

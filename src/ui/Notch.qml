@@ -647,7 +647,7 @@ Item {
                                         Track { id: spot; property real held: -1; Layout.preferredWidth: 200; value: held >= 0 ? held : Config.values.position / 100; onMoved: v => held = v
                                             onPressedChanged: if (!pressed && held >= 0) { const v = Math.round(held * 100); held = -1; Config.set("position", v) } }
                                         T { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; color: win.faint; font.pixelSize: 12; text: Math.round(spot.value * 100) + "%" } }
-                                    Flip { visible: Look.panels; label: "Sit over Plasma's panel"; key: "over_panels" }
+                                    Flip { visible: !!Look.panels; label: "Sit over " + Look.panels; key: "over_panels" }
                                     Flip { label: "Stay above fullscreen apps"; key: "over_fullscreen" }
                                 }
                                 Item { Layout.fillHeight: true }

@@ -1,5 +1,5 @@
 """Draws the notch in each state with made-up content, so a UI change can be looked at without installing.
-   python tests/preview.py [mac|linux] [folder]     mac works anywhere; linux needs KDE's Kirigami"""
+   python tests/preview.py [mac|linux|windows] [folder]     mac and windows work anywhere; linux needs KDE's Kirigami"""
 import os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
@@ -10,7 +10,7 @@ from PySide6.QtQuick import QQuickView
 system = sys.argv[1] if len(sys.argv) > 1 else "mac"; folder = Path(sys.argv[2] if len(sys.argv) > 2 else "preview"); folder.mkdir(parents=True, exist_ok=True)
 core.STATE = core.CONF = Path(tempfile.mkdtemp())
 app = QGuiApplication(sys.argv[:1]); QIcon.setThemeSearchPaths(["/usr/share/icons", *QIcon.themeSearchPaths()]); QIcon.setThemeName("breeze-dark"); work = core.Worker()
-class Messages(core.MessagesBase): AVAILABLE = system == "linux"
+class Messages(core.MessagesBase): AVAILABLE = system != "mac"
 class Call(core.Discord):
     def dial(self): pass  # stay off the real Discord
 class ShapeStub(QObject):

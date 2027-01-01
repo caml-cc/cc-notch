@@ -38,7 +38,7 @@ class StoreTest(Base):
         s = self.start(installed=False); self.assertEqual((s.status, s.note), ("missing", "")); s.send(["file:///tmp/a"]); self.assertEqual((s.note, s.busy, s.jobs), (store.MISSING, False, {}))
         (self.bin / "cc-store").write_text(FAKE); (self.bin / "cc-store").chmod(0o755); s.check(); self.assertEqual((s.status, s.note), ("ready", ""))
     def test_empty_settings(self):
-        opened = []; real = store.spawn; self.addCleanup(setattr, store, "spawn", real); store.spawn = lambda *a: opened.append(a[-1])
+        opened = []; real = store.launch; self.addCleanup(setattr, store, "launch", real); store.launch = lambda target, text=False: opened.append(target)
         s = self.start(None); s.send(["file:///tmp/a"]); self.assertEqual((s.status, s.note, self.ran()), ("setup", store.EMPTY, [])); s.setUp(); until(lambda: opened); self.assertEqual(opened, [str(store.settings())]); s.check(); self.assertEqual(s.status, "setup")  # cc-store wrote it, but it's empty
     def test_trouble_is_explained(self):
         s = self.start(); s.send(["file:///tmp/locked"]); until(lambda: not s.busy); self.assertIn("key", s.note); s.send(["file:///tmp/away"]); until(lambda: not s.busy); self.assertIn("reach", s.note); self.assertEqual((self.copied, s.jobs["file:///tmp/away"]), ([], "failed"))

@@ -1,0 +1,73 @@
+"""Windows logic. Uses a fake Windows, so it runs anywhere; it can't prove how a real one draws or places the window."""
+import array, sys, unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from test_core import Base, core, until
+sys.path.insert(0, str(Path(__file__).parent)); sys.modules.pop("plat_win", None)
+import fake_windows as fake, plat_win
+from PySide6.QtCore import QObject, QPoint
+
+class Win(QObject):
+    def __init__(self): super().__init__(); self.at, self.shown, self.flags = (0, 0), True, []
+    def winId(self): return 7
+    def width(self): return 680
+    def height(self): return 460
+    def x(self): return self.at[0]
+    def y(self): return self.at[1]
+    def setPosition(self, x, y): self.at = (x, y)
+    def isVisible(self): return self.shown
+    def setVisible(self, on): self.shown = on
+    def setFlag(self, f, on): self.flags.append(on)
+    def requestActivate(self): pass
+
+class WinTest(Base):
+    def setUp(self):
+        super().setUp(); self.style = 0x80000; self.front = 99; fake.calls.clear(); fake.Listener.allowed, fake.Listener.toasts = 1, []; fake.Manager.sessions, fake.Manager.current = [], None; self.conf = dict(core.DEFAULTS)
+        def style(h, i, v): self.style = v; return 1
+        def front(h): self.front = h; return 1
+        fake.calls.update(GetWindowLongPtrW=lambda h, i: self.style, SetWindowLongPtrW=style, GetForegroundWindow=lambda: self.front, SetForegroundWindow=front)
+    def shape(self):
+        s = plat_win.Shape(self.conf); s.attach(Win()); s.eye.stop(); s.slow.stop(); s.set(265, 0, 150, 34); return s
+    def point(self, s, x, y):
+        real = plat_win.QCursor; plat_win.QCursor = type("C", (), {"pos": staticmethod(lambda: QPoint(s.qt.x() + x, s.qt.y() + y))})
+        try: s.look()
+        finally: plat_win.QCursor = real
+    def test_only_the_notch_takes_the_mouse(self):
+        s = self.shape(); self.assertTrue(self.style & 0x20); self.point(s, 300, 0); self.assertTrue(s.hovered); self.assertFalse(self.style & 0x20)
+        self.assertTrue(self.style & 0x8000000)  # a click doesn't take the keyboard
+        self.point(s, 300, 90); self.assertFalse(s.hovered); self.assertTrue(self.style & 0x20)
+    def test_typing_gives_the_keyboard_back(self):
+        s = self.shape(); s.type(True); self.assertEqual(self.front, 7); self.assertFalse(self.style & 0x8000000); s.type(False); self.assertEqual(self.front, 99); self.assertTrue(self.style & 0x8000000)
+        s.type(True); self.front = 50; s.type(False); self.assertEqual(self.front, 50)  # the user has gone elsewhere
+    def test_hides_for_fullscreen(self):
+        s = self.shape(); s.fills = lambda f: True; s.around(); self.assertFalse(s.qt.shown); s.fills = lambda f: False; s.around(); self.assertTrue(s.qt.shown)
+        def desktop(h, b, n): b.value = "WorkerW"; return 7
+        s.fills = lambda f: True; fake.calls["GetClassNameW"] = desktop; s.around(); self.assertTrue(s.qt.shown)  # the desktop itself fills the screen too
+        fake.calls.pop("GetClassNameW"); self.conf["over_fullscreen"] = True; s.around(); self.assertTrue(s.qt.shown)
+    def test_music(self):
+        now = datetime.now(timezone.utc); one = fake.Session(stamp=now - timedelta(seconds=5)); other = fake.Session("Paused", 5, stamp=now); fake.Manager.sessions, fake.Manager.current = [other, one], other
+        m = plat_win.Music(plat_win.Runtime(), core.Worker(), False); m.eye.stop(); until(lambda: m.title); self.assertEqual((m.title, m.artist, m.playing, m.length), ("Night Drive", "Example Artist", True, 200)); self.assertAlmostEqual(m.position, 15, delta=1)
+        m.send("seek", 42.5); m.send("toggle"); until(lambda: len(one.asked) == 2); self.assertEqual(one.asked, [425000000, "toggle"])
+    def messages(self): m = plat_win.Messages(plat_win.Runtime(), ["whatsapp", "telegram"]); m.eye.stop(); return m
+    def test_messages(self):
+        fake.Listener.toasts = [fake.toast(1, "WhatsApp", "Old", "from before")]; m = self.messages(); self.assertFalse(m.available); until(lambda: m.available); self.assertEqual(m.items, [])
+        fake.Listener.toasts += [fake.toast(2, "WhatsApp", "Noor", "made-up text"), fake.toast(3, "Shop", "Sale", "x"), fake.toast(4, "Browser", "Sami", "hello", "web.telegram.org")]; m.look(); until(lambda: len(m.items) == 2)
+        self.assertEqual({(i["app"], i["title"], i["text"]) for i in m.items}, {("WhatsApp", "Noor", "made-up text"), ("Telegram", "Sami", "hello")}); self.assertEqual(m.unread, 2)
+        fake.Listener.toasts.pop(); m.look(); until(lambda: m.unread == 1); m.front("WhatsApp.exe"); self.assertEqual(m.unread, 0)
+    def test_messages_not_allowed(self):
+        fake.Listener.allowed = 2; m = self.messages()
+        for i in range(1, 4): until(lambda: m.failed == i); m.look()
+        self.assertFalse(m.available)
+    def test_sound_is_thinned_out(self):
+        l = plat_win.Loopback.__new__(plat_win.Loopback); l.channels, l.step, l.scale, l.at = 2, 6.0, 32767, 0.0
+        got = l.thin(array.array("f", [.5] * 960), 480); self.assertEqual(len(got), 80); self.assertAlmostEqual(got[0], 16383, delta=2); self.assertEqual(list(l.thin(None, 48)), [0] * 8)
+        l.step = 44100 / 8000; l.at = 0.0; self.assertAlmostEqual(sum(len(l.thin(None, 441)) for _ in range(100)), 8000, delta=100)
+    def test_slider_ends_on_the_newest(self):
+        t = plat_win.Tools.__new__(plat_win.Tools); t.want, t.setting, sent, waiting = {}, {}, [], []
+        class Work:
+            def run(self, fn, cb): fn(); waiting.append(cb)
+        t.work = Work()
+        for v in (1, 2, 3): plat_win.Tools.latest(t, "volume", v, sent.append)
+        waiting.pop()(None); waiting.pop()(None); self.assertEqual((sent, waiting), ([1, 3], []))
+
+if __name__ == "__main__": unittest.main()
