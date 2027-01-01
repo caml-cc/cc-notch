@@ -111,7 +111,7 @@ class Music(MusicBase):
         (b, s), self.goal, self.seeking = self.goal, None, True
         def done(r):
             if self.goal: self.seekOn()
-            else: self.seeking = False; self.ask(b)
+            else: self.seeking = False; self.ask(b); QTimer.singleShot(1200, lambda: self.ask(b))  # it may take a moment to get there
         self.work.run(lambda: script(f'tell application id "{b}" to set player position to {s:.1f}'), done)
 
 class Line:
@@ -184,7 +184,7 @@ class Shape(QObject):
     """Places the window, and makes it ignore the mouse except over the visible notch."""
     changed = Signal(); hoverChanged = Signal()
     def __init__(self, conf):
-        super().__init__(); self.conf, self.ns, self.qt, self.rect, self._hover, self._w, self._h = conf, None, None, (0, 0, 0, 0), False, 0, 0; self.seen = None
+        super().__init__(); self.conf, self.ns, self.qt, self.rect, self._hover, self._w, self._h = conf, None, None, (0, 0, 0, 0), False, 0, 0; self.seen, self.typing = None, False
         self._screens = []
         self.measure()
     screens = prop("QVariantList", "_screens", changed)
@@ -208,14 +208,16 @@ class Shape(QObject):
         t = QTimer(self, interval=2000); t.timeout.connect(self.place); t.start()
     def dress(self):  # Qt puts its own choices back whenever the window's flags change
         ns = self.ns; ns.setStyleMask_(ns.styleMask() | NSWindowStyleMaskNonactivatingPanel)
+        ns.setBecomesKeyOnlyIfNeeded_(True)  # a click here mustn't take the keyboard from the app in front
         ns.setLevel_(NSMainMenuWindowLevel + 2); ns.setHidesOnDeactivate_(False); ns.setHasShadow_(False)
     @Slot(bool)
     def type(self, on):
         """Takes the keyboard for a to-do, without bringing this app to the front, and gives it back afterwards."""
         if not self.ns: return
-        self.qt.setFlag(Qt.WindowType.WindowDoesNotAcceptFocus, not on); self.dress(); self.arrange()
+        self.typing = on; self.qt.setFlag(Qt.WindowType.WindowDoesNotAcceptFocus, not on); self.dress(); self.arrange()
         if on: self.ns.makeKeyWindow(); self.ns.makeFirstResponder_(self.ns.contentView())
-        else: self.ns.orderOut_(None); self.ns.orderFrontRegardless()  # macOS hands the keyboard back only when the window leaves
+        else: self.giveBack()
+    def giveBack(self): self.ns.orderOut_(None); self.ns.orderFrontRegardless()  # macOS hands the keyboard back only when the window leaves
     def arrange(self):
         if not self.ns: return
         self.ns.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle
@@ -228,6 +230,7 @@ class Shape(QObject):
         x, y = f.origin.x + (f.size.width - w) * self.conf["position"] / 100, f.origin.y + (f.size.height - h if self.conf["edge"] == "top" else 0); now = self.ns.frame()
         if abs(now.origin.x - x) > .6 or abs(now.origin.y - y) > .6 or now.size.height != h or now.size.width != w: self.ns.setFrame_display_(NSMakeRect(x, y, w, h), True)
     def look(self):
+        if not self.typing and not NSEvent.pressedMouseButtons() and self.ns.isKeyWindow(): self.giveBack()
         m, f = NSEvent.mouseLocation(), self.ns.frame(); x, y, w, h = self.rect
         px, py = m.x - f.origin.x, f.origin.y + f.size.height - m.y
         over = x <= px <= x + w and y - 1 <= py <= y + h + 1

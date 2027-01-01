@@ -63,7 +63,7 @@ Item {
     function hueOf(name) { let n = 0; for (const c of String(name)) n = (n * 31 + c.charCodeAt(0)) % 360; return n / 360 }
     function colourOf(v) { return v === "system" ? Look.system : v || Look.accent }
     function inkOn(c) { return c.r * .299 + c.g * .587 + c.b * .114 > .7 ? "#1c1c1e" : "white" }
-    function clockOf(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") }
+    function clockOf(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") }
     // Where the notch is heading. Shape hears about that once, not about every frame on the way.
     readonly property int goalWidth: Math.ceil(open ? 580 : peek ? 470 : cutWidth ? cutWidth + 2 * wing : Math.max(150, pill.implicitWidth + 26))
     readonly property int head: cutHeight ? cutHeight + 4 : 11 // above the tabs
@@ -136,11 +136,13 @@ Item {
         readonly property Item spotlit: { const n = cells.count; return n ? cells.itemAt(options.findIndex(o => o[1] === chosen)) : null }
         signal pick(var v)
         implicitWidth: strip.implicitWidth + 4; implicitHeight: 26; radius: 13; color: win.card
-        Rectangle { visible: !!seg.spotlit; x: seg.spotlit ? seg.spotlit.x + 2 : 0; y: 2; width: seg.spotlit ? seg.spotlit.width : 0; height: 22; radius: 11; color: "white"; Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } } }
+        Rectangle { visible: !!seg.spotlit; x: seg.spotlit ? seg.spotlit.x + 2 : 0; y: 2; width: seg.spotlit ? seg.spotlit.width : 0; height: 22; radius: 11; color: "white"; z: 1; clip: true; Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            // The same names again in black, seen only through the pill, so they stay readable while it slides
+            Row { x: 2 - parent.x; Repeater { model: seg.options; Item { required property var modelData; implicitWidth: dark.implicitWidth + 22; implicitHeight: 22; T { id: dark; anchors.centerIn: parent; text: parent.modelData[0]; font.pixelSize: 12; font.weight: Font.Medium; color: "#1c1c1e" } } } } }
         Row { id: strip; x: 2; y: 2
             Repeater { id: cells; model: seg.options
                 Item { id: cell; required property var modelData; property string label: modelData[0]; signal hit; implicitWidth: words.implicitWidth + 22; implicitHeight: 22; onHit: seg.pick(modelData[1])
-                    T { id: words; anchors.centerIn: parent; text: cell.label; font.pixelSize: 12; font.weight: Font.Medium; color: seg.spotlit === cell ? "#1c1c1e" : win.ink }
+                    T { id: words; anchors.centerIn: parent; text: cell.label; font.pixelSize: 12; font.weight: Font.Medium }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: cell.hit() }
                     Accessible.role: Accessible.RadioButton; Accessible.name: label; Accessible.checked: seg.spotlit === cell } } }
@@ -184,6 +186,7 @@ Item {
         property string line
         property string next
         property bool risen // the new line was already showing as the next one
+        property bool stays // the next one is still the next one, in a break
         property real slide: 1
         readonly property bool rtl: /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(line + next) // Arabic, Hebrew and so on read from the right
         readonly property int low: 25
@@ -192,7 +195,7 @@ Item {
         function turn() {
             const l = Music.line || "…", n = Music.after
             if (l === line && n === next) return
-            risen = l === next; old = line; line = l; next = n
+            risen = l === next; stays = n === next; old = line; line = l; next = n
             if (visible) climb.restart(); else { climb.stop(); slide = 1 }
         }
         Component.onCompleted: turn()
@@ -200,7 +203,7 @@ Item {
         Step { id: climb; target: verse; property: "slide"; from: 0; to: 1 }
         Lyric { width: verse.width; text: verse.old; visible: verse.slide < 1; y: -14 * verse.slide; opacity: 1 - 2.4 * verse.slide }
         Lyric { width: verse.width; text: verse.line; y: verse.low * (1 - verse.slide); scale: verse.small + (1 - verse.small) * verse.slide; opacity: verse.risen ? .5 + .5 * verse.slide : verse.slide }
-        Lyric { width: verse.width; text: verse.next; y: verse.low + 12 * (1 - verse.slide); scale: verse.small; opacity: verse.slide - .5 }
+        Lyric { width: verse.width; text: verse.next; y: verse.low + (verse.stays ? 0 : 12 * (1 - verse.slide)); scale: verse.small; opacity: verse.stays ? .5 : verse.slide - .5 }
     }
     // Follow the sound while music plays. When it can't be heard each bar sways in its own time instead. Nothing runs when paused or out of sight.
     // A fixed size, not a Row: that would be as tall as its tallest bar, and the whole thing would bob as it's centred again.
@@ -420,9 +423,11 @@ Item {
                 T { Layout.fillWidth: true; text: win.note.text.replace(/\n/g, " "); font.pixelSize: 14; color: "#e6ffffff" } }
         }
         // ---- open
+        Item { // nine in from the sides is just inside the round corners, so nothing pokes out of them while the size changes
+        x: 9; y: win.low ? 9 : 0; width: notch.width - 18; height: notch.height - 9; clip: true
         Item {
             id: opened
-            width: 580 - 40; height: notch.height; x: (notch.width - width) / 2
+            width: 580 - 40; height: notch.height; x: (notch.width - width) / 2 - 9; y: -parent.y
             opacity: win.open ? 1 : 0; visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: win.open ? 260 : 140 } }
 
@@ -611,9 +616,9 @@ Item {
                         ColumnLayout { anchors.fill: parent; visible: win.calling; spacing: 14
                             RowLayout { Layout.fillWidth: true; spacing: 12
                                 ListView { Layout.fillWidth: true; Layout.preferredHeight: 74; orientation: ListView.Horizontal; spacing: 14; clip: true; model: Discord.people; leftMargin: 4
-                                    delegate: Column { required property var modelData; width: 60; topPadding: 4; spacing: 6
+                                    delegate: Column { required property var modelData; width: Math.max(60, Math.min(110, name.implicitWidth)); topPadding: 4; spacing: 6
                                         Face { who: modelData; anchors.horizontalCenter: parent.horizontalCenter }
-                                        T { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: 12; font.weight: Font.Medium; color: modelData.speaking ? win.ink : win.faint } } }
+                                        T { id: name; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: 12; font.weight: Font.Medium; color: modelData.speaking ? win.ink : win.faint } } }
                                 ColumnLayout { spacing: 8
                                     DotClock { Layout.alignment: Qt.AlignRight; time: win.timer; dot: 3.4 }
                                     T { Layout.alignment: Qt.AlignRight; Layout.maximumWidth: 150; text: Discord.error || Discord.channel; color: Discord.error ? "#ffb3ae" : win.faint; font.pixelSize: 12 } } }
@@ -665,6 +670,7 @@ Item {
                                     Accessible.role: Accessible.CheckBox; Accessible.name: modelData.text; Accessible.checked: modelData.done } } }
                     }
             }
+        }
         }
     }
 }

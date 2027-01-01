@@ -69,6 +69,10 @@ class MusicTest(Base):
         self.pictures = {"https://a/1": b""}; m = core.MusicBase(core.Worker(), False); m.gone.setInterval(60); m.bare.setInterval(60); m.update("Song", "Artist", "https://a/1", 9, True)
         m.update(); self.assertEqual(m.title, "Song"); m.update("Song", "Artist", "", 9, False); self.assertEqual((m.art, m.playing, m.gone.isActive()), ("https://a/1", False, False))
         m.update("Next", "Artist", "", 9, True); self.assertEqual((m.title, m.art), ("Next", "https://a/1")); until(lambda: not m.art); m.update(); until(lambda: not m.title)
+    def test_breaks_show_what_comes_next(self):
+        m = core.MusicBase(core.Worker(), False); m.update("Song", "Artist", "", 99, False); m.words = [(0, "one"), (10, ""), (30, "two")]
+        m.moved(5); m.tick(); self.assertEqual((m.line, m.after), ("one", "two")); m.moved(15); m.tick(); self.assertEqual((m.line, m.after), ("", "two"))
+        m.setLyrics(False); self.assertEqual((m.line, m.after), ("", "")); self.http.clear(); m.setLyrics(True); self.assertEqual((m.after, self.http), ("two", []))  # not asked for again
     def test_lyrics_off_sends_nothing(self): core.MusicBase(core.Worker(), False).update("Song", "Artist", "", 1, True); self.assertEqual(self.http, [])
 
 class FocusTest(Base):

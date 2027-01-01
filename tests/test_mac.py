@@ -41,6 +41,10 @@ class MacTest(Base):
         flags = []; s = plat_mac.Shape(core.DEFAULTS); s.type(True); s.attach(Win(winId=lambda: 1, width=lambda: 680, height=lambda: 492, setFlag=lambda f, on: flags.append(on)))
         did = []; w = objc.window; self.addCleanup(lambda: [delattr(w, n) for n in ("makeKeyWindow", "orderOut_")]); w.makeKeyWindow = lambda: did.append("take"); w.orderOut_ = lambda x: did.append("give")
         s.type(True); s.type(False); self.assertEqual((flags, did), ([False, True], ["take", "give"]))
+    def test_a_click_never_keeps_the_keyboard(self):
+        s = plat_mac.Shape(core.DEFAULTS); s.attach(Win(winId=lambda: 1, width=lambda: 680, height=lambda: 492, setFlag=lambda f, on: None)); s.set(250, 0, 180, 32); AppKit.NSEvent.at = (40, 40)
+        did = []; w = objc.window; self.addCleanup(lambda: [delattr(w, n) for n in ("isKeyWindow", "orderOut_")]); w.isKeyWindow = lambda: True; w.orderOut_ = lambda x: did.append("give")
+        s.type(True); s.look(); self.assertEqual(did, []); s.type(False); s.look(); self.assertEqual(did, ["give", "give"])
     def test_bottom_corner_is_a_plain_pill(self):
         s = plat_mac.Shape({**core.DEFAULTS, "edge": "bottom", "position": 0}); self.assertEqual((s.cutWidth, s.cutHeight, s.screens), (0, 0, ["Built-in"]))
         s.attach(Win(winId=lambda: 1, width=lambda: 680, height=lambda: 460)); f = objc.window.frame(); self.assertEqual((f.origin.x, f.origin.y, f.size.width), (0, 0, 680))

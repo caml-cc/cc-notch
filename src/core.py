@@ -285,7 +285,7 @@ class MusicBase(QObject):
     """Holds what the notch shows and keeps lyrics in time. Systems call update() and moved(), and implement send()."""
     changed = Signal(); lyricChanged = Signal()
     def __init__(self, work, lyrics):
-        super().__init__(); self.work, self.want = work, lyrics
+        super().__init__(); self.work, self.want, self.off = work, lyrics, False
         self._tint = ""; self._title = self._artist = self._art = self._line = self._after = ""; self._playing, self._pos, self._len = False, 0.0, 0.0
         self.base, self.at, self.words, self.key = 0.0, time.monotonic(), [], None
         t = QTimer(self, interval=250); t.timeout.connect(self.tick); t.start()
@@ -323,7 +323,8 @@ class MusicBase(QObject):
     def now(self): return self.base + (time.monotonic() - self.at if self._playing else 0)
     def tick(self):
         pos = self.now() if self._title else 0
-        past = [w for w in self.words if w[0] <= pos + LEAD]; line = past[-1][1] if past else ""; after = self.words[len(past)][1] if len(past) < len(self.words) else ""
+        past = [w for w in self.words if w[0] <= pos + LEAD]; line = past[-1][1] if past else ""; after = next((w[1] for w in self.words[len(past):] if w[1]), "")  # empty lines are breaks in the singing
+        if self.off: line = after = ""
         if abs(pos - self._pos) > .2 or line != self._line or after != self._after: self._pos, self._line, self._after = pos, line, after; self.lyricChanged.emit()
         if self._playing and len(past) < len(self.words) and (wait := self.words[len(past)][0] - LEAD - pos) < .25: QTimer.singleShot(math.ceil(wait * 1000) + 1, self.tick)  # on time, not at the next tick
     def fetch(self, key, length):
@@ -335,8 +336,8 @@ class MusicBase(QObject):
             self.words = [(int(m) * 60 + float(s), t.strip()) for m, s, t in re.findall(r"^\[(\d+):(\d+(?:\.\d+)?)\](.*)$", r.get("syncedLyrics") or "", re.M)]
         self.work.run(lambda: http_json(LYRICS_URL + "?" + urllib.parse.urlencode(q)), done)
     def setLyrics(self, on):
-        self.want, self.words = on, []
-        if on and self.key: self.fetch(self.key, self._len)
+        self.want, self.off = on, not on  # lyrics already here are kept, for when it's turned on again
+        if on and self.key and not self.words: self.fetch(self.key, self._len)
         self.tick()
     def send(self, action, seconds=0.0): raise NotImplementedError  # toggle, next, previous, seek
     @Slot()
