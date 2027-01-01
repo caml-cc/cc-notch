@@ -88,9 +88,10 @@ Hover the notch and press the gear. Changes apply at once:
 - **Look:** colour, what the closed notch shows (clock, song, the line being sung), how quickly it opens and closes
 - **Content:** which tabs to show, which apps' messages to show (Linux), lyrics
 - **Alerts:** whether messages and mail drop down, and for how long
-- **Mail:** the account's state and how often to check
+- **Mail:** the accounts' state and how often to check
+- **Advanced:** everything else, in groups: sizes and corners, colours and light, animations, how it opens and the order of the tabs, what the closed notch shows, lyrics timing, alerts, and how much is kept. The round arrow beside a setting puts it back; **Reset These** does a group and **All settings** everything, and both can be undone
 
-They're kept in `~/.config/caml/cc-notch/config.json`. You can edit that too, then restart the notch. `DEFAULTS` in `src/core.py` lists every setting. `message_apps` there takes any app's name, not only the ones in the menu.
+They're kept in `~/.config/caml/cc-notch/config.json`. You can edit that too, and what you save applies at once. `DEFAULTS` in `src/core.py` and `src/options.py` list every setting. `message_apps` there takes any app's name, not only the ones in the menu.
 
 Lyrics send the song title, artist and length to lrclib.net; turn them off to stop that.
 

@@ -16,6 +16,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 
 - `src/cc_notch.py` starts up, picks the system, hands the objects to QML.
 - `src/core.py` everything shared: `Config`, `Discord`, `Focus`, `Tasks`, and the bases `MusicBase`, `MessagesBase`, `ToolsBase`.
+- `src/options.py` every setting under Settings > Advanced.
 - `src/mail.py` mail over IMAP: `mail-setup`, `mail-remove`, the checking, and `MailBase`.
 - `src/store.py` links to files, by running the user's `cc-store upload` and `cc-store delete`. Which file has which ids is kept in `links.json`, so × on the shelf can delete them.
 - `src/shots.py` puts new screenshots on the shelf: watches the folder the system saves them in, on a worker, because macOS can hold the first look until the user allows it.
@@ -30,7 +31,8 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 
 ## Rules that aren't obvious
 
-- A new setting goes in `DEFAULTS` (and `ALLOWED` if it has limits) in `core.py`. QML reads `Config.values.x` and writes `Config.set("x", v)`; if Python has to react, add it to `apply()` in `cc_notch.py`.
+- A new advanced setting is one line in `src/options.py`; the menu, default, limits and reset come from it. In QML it's `win.opt.x`. Parts without the settings get theirs in `tune()` in `cc_notch.py`. `tests/test_options.py` fails if nothing uses it.
+- A new setting for the other pages goes in `DEFAULTS` (and `ALLOWED` if it has limits) in `core.py`. QML reads `Config.values.x` and writes `Config.set("x", v)`; if Python has to react, add it to `apply()` in `cc_notch.py`.
 - The notch has the keyboard only while `typing` is true (adding a to-do); `Shape.type()` borrows it and must give it back, on macOS through an invisible window (`giveBack()`), because hiding the notch itself makes it blink. On macOS a click can make the window key anyway, which greys the app in front; `setBecomesKeyOnlyIfNeeded_` and the check in `Shape.look()` stop that. Everything else is buttons and sliders, and secrets belong in a terminal command such as `mail-setup`.
 - A tab's number is its place in the `StackLayout`, not its place in the column of buttons. See `tabs` in `Notch.qml`.
 - On Linux the window is as wide as the screen and the notch moves inside it. On macOS it's 680 wide and `Shape.place()` moves it. Both put `position` percent of the spare room on the left, which comes to the same place.

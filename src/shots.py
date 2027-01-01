@@ -4,7 +4,6 @@ from pathlib import Path
 from PySide6.QtCore import QFileSystemWatcher, QObject, QStandardPaths, QTimer, QUrl, Signal
 import core
 
-KEEP = 5      # how many stay on the shelf; older ones make room, unless they have a link
 PATIENCE = 10  # seconds a new file gets to turn out to be a screenshot
 MARK = b"com.apple.metadata:kMDItemIsScreenCapture"  # macOS puts this on its screenshots, whatever they're called
 
@@ -94,7 +93,7 @@ class Shots(QObject):
         self.tidy(took, str(folder), names)
         if took: self.arrived.emit(Path(took[-1]).name, QUrl.fromLocalFile(took[-1]).toString())
     def tidy(self, took, folder, names):
-        """Puts the new ones first, and lets go of the oldest and of those that were moved or deleted."""
+        """Puts the new ones first, and lets go of the oldest, unless they have a link, and of those that were moved or deleted."""
         was = list(self.mine)
         for path in took:
             u = QUrl.fromLocalFile(path).toString(); self.tools.putFirst(u); self.mine = [u] + [x for x in self.mine if x != u]
@@ -102,5 +101,5 @@ class Shots(QObject):
         for u in list(self.mine):
             path = QUrl(u).toLocalFile(); count += 1
             if u in self.store._linked or self.store._jobs.get(u) in ("waiting", "sending", "deleting"): continue
-            if count > KEEP or (os.path.dirname(path) == folder and path not in names): self.mine.remove(u); self.tools.dropFile(u)
+            if count > self.conf["shots_keep"] or (os.path.dirname(path) == folder and path not in names): self.mine.remove(u); self.tools.dropFile(u)
         if self.mine != was: core.write_private(core.STATE / "shots.json", self.mine)

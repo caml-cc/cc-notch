@@ -10,6 +10,8 @@ SPAN, QUIET = 10, -50  # decibels: the least a bar spans, so steady sound doesn'
 class Bands:
     """Heights from 0 to 1. Each bar spans its own recent quietest to loudest, so quiet music moves them too.
     Single looks at music jump about by several decibels, so they're averaged a little and the bars ease towards them; without that they vibrate."""
+    MOODS = {"calm": (.3, .1), "normal": (.6, .2), "lively": (.9, .45)}  # how much of the way a bar goes at each look: up, down
+    mood = "normal"
     HANN = [.5 - .5 * math.cos(2 * math.pi * i / N) for i in range(N)]
     ORDER = [int(f"{i:0{N.bit_length() - 1}b}"[::-1], 2) for i in range(N)]
     TURN = [cmath.exp(-2j * math.pi * i / N) for i in range(N // 2)]
@@ -31,7 +33,7 @@ class Bands:
                 low, high = (db, db) if self.low[i] is None else (self.low[i], self.high[i])
                 self.low[i], self.high[i] = low, high = min(db, low + .02 * (db - low)), max(db, high - .02 * (high - db))
                 to = (db - (low + high) / 2) / max(SPAN, high - low) + .5
-            self.now[i] += (to - self.now[i]) * (.6 if to > self.now[i] else .2)  # up quickly, down gently
+            self.now[i] += (to - self.now[i]) * self.MOODS[self.mood][to <= self.now[i]]  # up quickly, down gently
         return list(self.now)
 
 class SoundBase(QObject):

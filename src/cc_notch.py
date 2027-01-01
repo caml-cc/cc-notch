@@ -4,7 +4,7 @@ import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import core, mail, shots, store
+import core, mail, shots, sound, store
 
 def main():
     core.move_old_settings()
@@ -41,7 +41,14 @@ def main():
         elif key == "message_apps": parts["Messages"].listenFor(conf[key])
         elif key in ("screenshots", "hidden_tabs"): parts["Shots"].apply()
         elif key in ("screen", "edge", "position", "over_fullscreen"): parts["Shape"].arrange()
-    conf.edited.connect(apply)
+        elif key == "focus_chime": system.chime(conf[key])
+        elif key == "focus_minutes" and not parts["Focus"].started: parts["Focus"].reset()
+        elif key in ("mail_shown", "gmail_primary"): parts["Mail"].checkNow()
+        tune()
+    def tune():  # for the parts that don't have the settings themselves
+        parts["Music"].lead = conf["lyric_shift"] / 1000; parts["Messages"].keep, parts["Messages"].polite = conf["message_keep"], conf["respect_dnd"]
+        parts["Tools"].clip_keep = conf["clip_keep"]; sound.Bands.mood = conf["bars_mood"]
+    tune(); conf.edited.connect(apply); conf.watch()
     code = app.exec(); del engine  # the interface goes before the objects it reads
     sys.exit(code)
 

@@ -77,7 +77,7 @@ class MusicTest(Base):
 
 class FocusTest(Base):
     def test_counts_down_pauses_and_says_when_it_is_over(self):
-        rang, over = [], []; conf = core.Config(); f = core.Focus(conf, lambda: rang.append(1)); f.finished.connect(lambda: over.append(1))
+        rang, over = [], []; conf = core.Config(); f = core.Focus(conf, lambda name: rang.append(1)); f.finished.connect(lambda: over.append(1))
         f.pick(15); self.assertEqual((f.left, core.Config()["focus_minutes"]), (900, 15)); f.toggle(); f.ends -= 60; f.tick(); self.assertEqual(f.left, 840)
         f.toggle(); self.assertEqual((f.running, f.started), (False, True)); time.sleep(.05); f.toggle(); self.assertAlmostEqual(f.ends - time.time(), 840, delta=1)
         f.ends = 0; f.tick(); self.assertEqual((rang, over, f.running, f.started, f.left), ([1], [1], False, False, 900)); self.assertFalse(f.timer.isActive())

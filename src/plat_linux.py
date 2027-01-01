@@ -18,8 +18,9 @@ PROPS = "org.freedesktop.DBus.Properties"
 def prepare(): DBusGMainLoop(set_as_default=True)
 def check(app): return None if app.platformName() in ("wayland", "offscreen") else "cc-notch needs a Plasma Wayland session."
 def pick_screen(app, conf): return next((s for s in app.screens() if s.name() == conf["screen"]), app.primaryScreen())
-def chime():
-    for player, *rest in (("canberra-gtk-play", "-i", "complete"), ("pw-play", "/usr/share/sounds/freedesktop/stereo/complete.oga"), ("paplay", "/usr/share/sounds/freedesktop/stereo/complete.oga")):
+def chime(name=""):
+    name = name or "complete"
+    for player, *rest in (("canberra-gtk-play", "-i", name), ("pw-play", f"/usr/share/sounds/freedesktop/stereo/{name}.oga"), ("paplay", f"/usr/share/sounds/freedesktop/stereo/{name}.oga")):
         if shutil.which(player): return spawn(player, *rest)
 def unless_quiet(bus, show):
     """Calls show() unless Do Not Disturb is on."""
@@ -86,7 +87,7 @@ class Sound(SoundBase):
 
 class Messages(MessagesBase):
     """Listens to desktop notifications as they are sent. Nothing is stored on disk."""
-    AVAILABLE = True
+    AVAILABLE, polite = True, True
     def __init__(self, apps):
         super().__init__(); self.bus, self.asked = dbus.SessionBus(), {}; self.listenFor(apps)
         self.mon = dbus.SessionBus(private=True); self.mon.add_message_filter(self.seen)
@@ -109,7 +110,7 @@ class Messages(MessagesBase):
         if not kind: return
         text = html.unescape(re.sub(r"<[^>]*>", "", body)); text = re.sub(r"^\s*web\.(whatsapp\.com|telegram\.org)\s*", "", text).strip()
         self.add({"app": {"zapzap": "WhatsApp", "whatsapp": "WhatsApp"}.get(kind, kind.capitalize()), "title": str(title), "text": text[:600], "time": time.strftime("%H:%M"), "entry": entry, "kind": ("zapzap", "whatsapp") if kind in ("zapzap", "whatsapp") else (kind,)})
-        unless_quiet(self.bus, self.arrived.emit); return True
+        unless_quiet(self.bus, self.arrived.emit) if self.polite else self.arrived.emit(); return True
     def front(self, app):
         """An app's window has come to the front. Not every app takes its notifications back, so this counts as having read them."""
         self.seen_where(lambda m: any(k in app.lower() for k in m["kind"]))
@@ -117,7 +118,7 @@ class Messages(MessagesBase):
         if re.fullmatch(r"[\w.\-]+", entry) and shutil.which("kstart"): spawn("kstart", "--application", entry)
 
 class Mail(MailBase):
-    def announce(self): unless_quiet(dbus.SessionBus(), self.arrived.emit)
+    def announce(self): unless_quiet(dbus.SessionBus(), self.arrived.emit) if self.conf["respect_dnd"] else self.arrived.emit()
     def launch(self, mid):
         def go(r):
             app = r.strip().removesuffix(".desktop") if isinstance(r, str) else ""
@@ -130,7 +131,7 @@ class Tools(ToolsBase):
     def __init__(self, work): super().__init__(work); self.bus, self.maxb = dbus.SessionBus(), 0
     def klip(self): return dbus.Interface(self.bus.get_object("org.kde.klipper", "/klipper", introspect=False), "org.kde.klipper.klipper")
     def readClips(self):
-        def ok(v): self._clips = [str(x) for x in v][:24]; self.clipsChanged.emit()
+        def ok(v): self._clips = [str(x) for x in v][:self.clip_keep]; self.clipsChanged.emit()
         try: self.klip().getClipboardHistoryMenu(reply_handler=ok, error_handler=lambda e: ok([]))
         except dbus.DBusException: ok([])
     def writeClip(self, text): self.klip().setClipboardContents(text, reply_handler=lambda *a: self.readClips(), error_handler=lambda e: None)

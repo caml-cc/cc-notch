@@ -2,9 +2,10 @@
 import getpass, json, math, os, re, struct, subprocess, sys, threading, time, uuid
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
-from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QFileSystemWatcher, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtNetwork import QLocalSocket
+import options
 
 CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "caml" / "cc-notch"
 STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "cc-notch"
@@ -36,11 +37,13 @@ DEFAULTS = {
     "focus_minutes": 25,
     "focus_sound": True,       # when the time is up
     "hidden_tabs": [],         # any of: call, music, focus, todo, messages, mail, clipboard, shelf, controls
+    **options.DEFAULTS,        # the ones under Advanced
 }
 ALLOWED = {
     "edge": lambda v: v in ("top", "bottom"), "position": lambda v: 0 <= v <= 100, "accent": lambda v: v in ("", "system") or re.fullmatch(r"#[0-9a-fA-F]{6}", v),
     "peek_seconds": lambda v: 1 <= v <= 60, "focus_minutes": lambda v: 1 <= v <= 600, "mail_minutes": lambda v: 1 <= v <= 1440, "open_delay": lambda v: 0 <= v <= 5000, "close_delay": lambda v: 0 <= v <= 10000,
     "message_apps": lambda v: all(isinstance(a, str) for a in v), "hidden_tabs": lambda v: all(isinstance(a, str) for a in v),
+    **options.ALLOWED,
 }
 
 def read_json(path, default):
@@ -108,7 +111,7 @@ class Config(QObject):
     """config.json. The Settings tab changes it through set(); `edited` carries the name of what changed."""
     changed = Signal(); edited = Signal(str)
     def __init__(self):
-        super().__init__(); self.file = CONF / "config.json"; self.saved = read_json(self.file, {})
+        super().__init__(); self.file, self.before, self.eye = CONF / "config.json", None, None; self.saved = read_json(self.file, {})
         if not isinstance(self.saved, dict): self.saved = {}
         self._values = {k: self.clean(k, self.saved[k], d) if k in self.saved else d for k, d in DEFAULTS.items()}
     values = prop("QVariantMap", "_values", changed)
@@ -128,6 +131,40 @@ class Config(QObject):
         self._values = {**self._values, key: v}; self.saved[key] = v
         if self.file.exists() and not isinstance(read_json(self.file, None), dict): os.replace(self.file, self.file.with_suffix(".broken.json"))  # a typo in it shouldn't cost the rest
         write_private(self.file, self.saved); self.changed.emit(); self.edited.emit(key)
+        self.before = None; self.undoable.emit()
+    undoable = Signal()
+    advanced = Property("QVariantList", lambda s: options.menu(), constant=True)
+    defaults = Property("QVariantMap", lambda s: DEFAULTS, constant=True)
+    canUndo = Property(bool, lambda s: s.before is not None, notify=undoable)
+    def become(self, saved):
+        """Takes on a whole set of settings and tells about each one that's different."""
+        old = self._values; self.saved = saved; self._values = {k: self.clean(k, saved[k], d) if k in saved else d for k, d in DEFAULTS.items()}
+        changed = [k for k in DEFAULTS if self._values[k] != old[k]]
+        if changed: self.changed.emit()
+        for k in changed: self.edited.emit(k)
+    def write(self): write_private(self.file, self.saved)
+    @Slot("QVariantList")
+    def reset(self, keys):
+        """Puts these back to how they come, or everything if there are none. undo() takes it back until something else is changed."""
+        keys = set(keys or DEFAULTS); before = dict(self.saved); self.become({k: v for k, v in self.saved.items() if k not in keys}); self.write(); self.before = before; self.undoable.emit()
+    @Slot()
+    def undo(self):
+        if self.before is not None: self.become(self.before); self.write(); self.before = None; self.undoable.emit()
+    @Slot()
+    def openFile(self):
+        if not self.file.exists(): self.write()
+        spawn(*(["open", "-t"] if sys.platform == "darwin" else ["xdg-open"]), str(self.file))
+    def watch(self):
+        """Notices when the file is edited by hand. A half-typed one is left alone until it reads as JSON again."""
+        self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700); self.eye = QFileSystemWatcher([str(self.file.parent)], self)
+        self.calm = QTimer(self, interval=200, singleShot=True); self.calm.timeout.connect(self.reread)
+        def look():  # some editors write into the same file, which only watching the file itself shows
+            if self.file.exists() and str(self.file) not in self.eye.files(): self.eye.addPath(str(self.file))
+            self.calm.start()
+        self.eye.directoryChanged.connect(look); self.eye.fileChanged.connect(look); look()
+    def reread(self):
+        now = read_json(self.file, None)
+        if isinstance(now, dict) and now != self.saved: self.before = None; self.undoable.emit(); self.become(now)
     @Slot(str, str)
     def toggleIn(self, key, item): self.set(key, [x for x in self[key] if x != item] if item in self[key] else self[key] + [item])
 
@@ -288,7 +325,7 @@ class MusicBase(QObject):
     """Holds what the notch shows and keeps lyrics in time. Systems call update() and moved(), and implement send()."""
     changed = Signal(); lyricChanged = Signal()
     def __init__(self, work, lyrics):
-        super().__init__(); self.work, self.want, self.off = work, lyrics, False
+        super().__init__(); self.work, self.want, self.off, self.lead = work, lyrics, False, LEAD
         self._tint = ""; self._title = self._artist = self._art = self._line = self._after = ""; self._playing, self._pos, self._len = False, 0.0, 0.0
         self.base, self.at, self.words, self.key = 0.0, time.monotonic(), [], None
         t = QTimer(self, interval=250); t.timeout.connect(self.tick); t.start()
@@ -326,10 +363,10 @@ class MusicBase(QObject):
     def now(self): return self.base + (time.monotonic() - self.at if self._playing else 0)
     def tick(self):
         pos = self.now() if self._title else 0
-        past = [w for w in self.words if w[0] <= pos + LEAD]; line = past[-1][1] if past else ""; after = next((w[1] for w in self.words[len(past):] if w[1]), "")  # empty lines are breaks in the singing
+        past = [w for w in self.words if w[0] <= pos + self.lead]; line = past[-1][1] if past else ""; after = next((w[1] for w in self.words[len(past):] if w[1]), "")  # empty lines are breaks in the singing
         if self.off: line = after = ""
         if abs(pos - self._pos) > .2 or line != self._line or after != self._after: self._pos, self._line, self._after = pos, line, after; self.lyricChanged.emit()
-        if self._playing and len(past) < len(self.words) and (wait := self.words[len(past)][0] - LEAD - pos) < .25: QTimer.singleShot(math.ceil(wait * 1000) + 1, self.tick)  # on time, not at the next tick
+        if self._playing and len(past) < len(self.words) and (wait := self.words[len(past)][0] - self.lead - pos) < .25: QTimer.singleShot(math.ceil(wait * 1000) + 1, self.tick)  # on time, not at the next tick
     def fetch(self, key, length):
         if not self.want or not all(key): return
         q = {"track_name": key[0], "artist_name": key[1]}
@@ -355,7 +392,7 @@ class MusicBase(QObject):
 class Focus(QObject):
     """A countdown. It goes by the clock on the wall, so sleeping the computer doesn't stretch it."""
     changed = Signal(); finished = Signal()
-    def __init__(self, conf, chime=lambda: None):
+    def __init__(self, conf, chime=lambda name: None):
         super().__init__(); self.conf, self.chime, self.ends = conf, chime, 0.0
         self._running, self._started, self._left = False, False, conf["focus_minutes"] * 60
         self.timer = QTimer(self, interval=250); self.timer.timeout.connect(self.tick)
@@ -367,7 +404,7 @@ class Focus(QObject):
         if left != self._left: self._left = left; self.changed.emit()
         if not left:
             self.reset(); self.finished.emit()
-            if self.conf["focus_sound"]: self.chime()
+            if self.conf["focus_sound"]: self.chime(self.conf["focus_chime"])
     @Slot()
     def toggle(self):
         self._running = not self._running
@@ -404,11 +441,11 @@ class Tasks(QObject):
 class MessagesBase(QObject):
     """Recent messages, in memory only. `available` hides the tab where a system can't do it."""
     changed = Signal(); arrived = Signal()
-    AVAILABLE = False
+    AVAILABLE, keep = False, 30
     def __init__(self): super().__init__(); self._items = []
     items = prop("QVariantList", "_items", changed); unread = Property(int, lambda s: sum(m.get("new", False) for m in s._items), notify=changed)
     available = Property(bool, lambda s: s.AVAILABLE, constant=True)
-    def add(self, item): item["new"] = True; self._items = ([item] + self._items)[:30]; self.changed.emit()
+    def add(self, item): item["new"] = True; self._items = ([item] + self._items)[:self.keep]; self.changed.emit()
     def seen_where(self, which):
         """Marks the messages which(message) picks as read."""
         found = [m for m in self._items if m.get("new") and which(m)]
@@ -426,7 +463,7 @@ class MessagesBase(QObject):
 class ToolsBase(QObject):
     """Clipboard, shelf and controls. Systems fill in the methods at the bottom."""
     clipsChanged = Signal(); shelfChanged = Signal(); changed = Signal()
-    OPEN, BRIGHTNESS_NOTE = "xdg-open", ""
+    OPEN, BRIGHTNESS_NOTE, clip_keep = "xdg-open", "", 24
     def __init__(self, work):
         super().__init__(); self.work, self._clips = work, []
         self._shelf = [u for u in read_json(STATE / "shelf.json", []) if isinstance(u, str)]

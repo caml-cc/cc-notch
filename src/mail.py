@@ -58,7 +58,7 @@ def connect(host):
     name, _, port = host.partition(":")
     return imaplib.IMAP4_SSL(name, int(port or 993), ssl_context=ssl.create_default_context(), timeout=20)  # without a context, imaplib would accept any certificate
 
-def check(creds):
+def check(creds, shown=SHOWN, primary=False):
     """Runs on a worker thread. Returns the newest unread messages in the inbox, how many there are, the last number given out, and the mailbox's id."""
     box = connect(creds["host"])
     try:
@@ -71,8 +71,8 @@ def check(creds):
         last = (box.response("UIDNEXT")[1] or [None])[0]  # so a mail that's marked unread again isn't taken for a new one
         if last: last = int(last) - 1
         else: m = re.search(rb"\bUID (\d+)", b" ".join(r for r in box.fetch(str(total), "(UID)")[1] if isinstance(r, bytes))) if total else None; last = int(m[1]) if m else 0
-        unread = sorted(int(n) for n in (box.search(None, "UNSEEN")[1][0] or b"").split())
-        rows = box.fetch(",".join(map(str, unread[-SHOWN:])), "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])")[1] if unread else []
+        unread = sorted(int(n) for n in (box.search(None, "UNSEEN", *(("X-GM-RAW", '"category:primary"') if primary and creds["host"] == "imap.gmail.com" else ()))[1][0] or b"").split())
+        rows = box.fetch(",".join(map(str, unread[-shown:])), "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])")[1] if unread else []
         return {"items": [m for m in parse(rows) if m["new"]], "unread": len(unread), "last": last, "box": box_id}
     finally:
         try: box.logout()
@@ -151,11 +151,11 @@ class MailBase(QObject):
             if isinstance(r, Refused): a.status = "refused"
             elif isinstance(r, Exception): a.status = "offline"
             else: new = a.take(r)
-            if a.fresh and time.monotonic() - a.came < SOON: a.due = min(a.due, a.looked + 30)  # likely to be read about now, and then the icon should go
+            if self.conf["mail_eager"] and a.fresh and time.monotonic() - a.came < SOON: a.due = min(a.due, a.looked + 30)  # likely to be read about now, and then the icon should go
             if new: self._news = [{**m, "account": a.address} for m in new]
             self.changed.emit()
             if new: self.announce()
-        self.work.run(lambda: check(a.creds), done)
+        shown, primary = self.conf["mail_shown"], self.conf["gmail_primary"]; self.work.run(lambda: check(a.creds, shown, primary), done)
     @Slot()
     def read(self):
         """The tab is being looked at. What has been read elsewhere since should go, so it looks again."""

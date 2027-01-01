@@ -18,7 +18,7 @@ UI = "mac"
 def prepare(): pass
 def check(app): return None
 def pick_screen(app, conf): return app.primaryScreen()  # Shape puts it on the right one
-def chime(): spawn("afplay", "/System/Library/Sounds/Glass.aiff")
+def chime(name=""): spawn("afplay", f"/System/Library/Sounds/{name or 'Glass'}.aiff")
 def discord_paths():
     tmp = os.environ.get("TMPDIR") or os.confstr(65537) or "/tmp"  # 65537 is _CS_DARWIN_USER_TEMP_DIR
     return sorted(glob.glob(os.path.join(tmp, "discord-ipc-[0-9]")))
@@ -173,7 +173,7 @@ class Tools(ToolsBase):
         self.count = n
         if self.PRIVATE & {str(t) for t in self.board.types() or []}: return
         text = self.board.stringForType_(NSPasteboardTypeString)
-        if text and text.strip(): text = str(text)[:100000]; self._clips = ([text] + [c for c in self._clips if c != text])[:24]; self.clipsChanged.emit()
+        if text and text.strip(): text = str(text)[:100000]; self._clips = ([text] + [c for c in self._clips if c != text])[:self.clip_keep]; self.clipsChanged.emit()
     def writeClip(self, text): self.board.clearContents(); self.board.setString_forType_(text, NSPasteboardTypeString); self.watch()
     def look(self):
         r = {}
