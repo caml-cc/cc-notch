@@ -40,7 +40,12 @@ Item {
     function colourOf(v) { return v === "system" ? Look.system : v || Look.accent }
     function inkOn(c) { return c.r * .299 + c.g * .587 + c.b * .114 > .7 ? "#1c1c1e" : "white" }
     function clockOf(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") }
-    function reshape() { Shape.set(Math.floor(notch.x), Math.floor(notch.y), Math.ceil(notch.width), Math.ceil(notch.height)) }
+    // Where the notch is heading. Shape hears about that once, not about every frame on the way.
+    readonly property int goalWidth: Math.ceil(open ? 640 : peek ? 400 : cutWidth ? cutWidth + 2 * wing : Math.max(Config.values.show_clock ? 150 : 90, pill.implicitWidth + 32))
+    readonly property int goalHeight: open ? cutHeight + (Discord.inCall ? 392 : 302) : peek ? cutHeight + 68 : cutHeight || 32
+    readonly property rect goal: Qt.rect(Math.round((width - goalWidth) * Config.values.position / 100), low ? height - goalHeight : 0, goalWidth, goalHeight)
+    onGoalChanged: Qt.callLater(reshape)
+    function reshape() { Shape.set(goal.x, goal.y, goal.width, goal.height) }
     function has(key) { return !Config.values.hidden_tabs.includes(key) && (key !== "messages" || Messages.available) }
     function peekAt(items, page) { if (!items.length) return; note = items[0]; noteTab = page; peek = true; peekEnd.restart() }
     function show(i) { if (!shown.some(t => t.page === i)) i = shown[0].page; tab = i; if (i === 1) Messages.read(); if (i === 5) Mail.read(); if (i === 2) Tools.loadClips(); if (i === 4) Tools.loadControls() }
@@ -169,31 +174,32 @@ Item {
     }
     component Empty: T { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap; color: win.faint; lineHeight: 1.15 }
 
-    // Black, and flaring out to meet the edge of the screen. Outside `notch`, which clips.
-    Vector.Shape {
-        x: notch.x; y: notch.y; width: notch.width; height: notch.height
+    // Black, and flaring out to meet the edge of the screen. Outside `notch`, which clips. Made of pieces that only move and stretch:
+    // a path that follows the animation would have to be worked out again for every frame.
+    component Flare: Vector.Shape {
+        id: ear
+        property bool mirrored: false
+        width: 14; height: 14; x: mirrored ? notch.x + notch.width : notch.x - 14; y: win.low ? win.height - 14 : 0
         preferredRendererType: Vector.Shape.CurveRenderer
-        transform: Scale { yScale: win.low ? -1 : 1; origin.y: notch.height / 2 }
-        Vector.ShapePath {
-            id: outline
-            readonly property real w: notch.width
-            readonly property real h: notch.height
-            readonly property real e: win.open ? 14 : win.peek ? 10 : 6 // the flare
-            readonly property real r: Math.min(win.open ? 30 : win.peek ? 24 : 12, h / 2)
-            strokeColor: "transparent"; fillColor: "black"
-            PathSvg { path: `M${-outline.e} 0Q0 0 0 ${outline.e}V${outline.h - outline.r}C0 ${outline.h - outline.r * .35} ${outline.r * .35} ${outline.h} ${outline.r} ${outline.h}H${outline.w - outline.r}C${outline.w - outline.r * .35} ${outline.h} ${outline.w} ${outline.h - outline.r * .35} ${outline.w} ${outline.h - outline.r}V${outline.e}Q${outline.w} 0 ${outline.w + outline.e} 0Z` }
-        }
+        transform: Scale { origin.x: ear.mirrored ? 0 : 14; origin.y: win.low ? 14 : 0; xScale: body.flare / 14; yScale: body.flare / 14 }
+        Vector.ShapePath { strokeColor: "transparent"; fillColor: "black"
+            PathSvg { path: ear.mirrored ? (win.low ? "M14 14Q0 14 0 0V14Z" : "M14 0Q0 0 0 14V0Z") : (win.low ? "M0 14Q14 14 14 0V14Z" : "M0 0Q14 0 14 14V0Z") } }
+    }
+    Flare {}
+    Flare { mirrored: true }
+    Rectangle { // its far corners are past the edge of the window
+        id: body
+        property real flare: win.open ? 14 : win.peek ? 10 : 6
+        x: notch.x; y: win.low ? notch.y : -32; width: notch.width; height: notch.height + 32; color: "black"
+        radius: win.open ? 28 : win.peek ? 22 : 11
+        Behavior on radius { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
+        Behavior on flare { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
     }
     Item {
         id: notch
         x: Math.round((parent.width - width) * Config.values.position / 100); y: win.low ? parent.height - height : 0
-        width: win.open ? 640 : win.peek ? 400 : win.cutWidth ? win.cutWidth + 2 * win.wing : Math.max(Config.values.show_clock ? 150 : 90, pill.implicitWidth + 32)
-        height: win.open ? win.cutHeight + (Discord.inCall ? 392 : 302) : win.peek ? win.cutHeight + 68 : win.cutHeight || 32
+        width: win.goalWidth; height: win.goalHeight
         clip: true
-        onXChanged: win.reshape()
-        onYChanged: win.reshape()
-        onWidthChanged: win.reshape()
-        onHeightChanged: win.reshape()
         Behavior on width { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
         Behavior on height { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
         HoverHandler { id: hover }

@@ -28,14 +28,15 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Tools`,
 - A new setting goes in `DEFAULTS` (and `ALLOWED` if it has limits) in `core.py`. QML reads `Config.values.x` and writes `Config.set("x", v)`; if Python has to react, add it to `apply()` in `cc_notch.py`.
 - The notch takes no keyboard input, so settings are buttons and sliders. Anything typed belongs in a terminal command such as `mail-setup`.
 - A tab's number is its place in the `StackLayout`, not its place in the column of buttons. See `tabs` in `Notch.qml`.
-- The window is as wide as the screen and the notch moves inside it. Only the edge and the screen belong to the window.
+- On Linux the window is as wide as the screen and the notch moves inside it. On macOS it's 680 wide and `Shape.place()` moves it. Both put `position` percent of the spare room on the left, which comes to the same place.
+- Keep animations cheap: animate sizes and positions, not vector paths, and don't call Python from a property that changes every frame.
 - "lintel" is the old name. It stays only in `core.move_old_settings()` and `retire()` in `install.sh`.
 - `Notch.qml` must not import Kirigami, layershell or anything else that exists on one system. Put differences in `Platform/` or behind a property such as `Messages.available`.
 - It should look like macOS on both systems: black, system greys, `Segments`, `Toggle` and `Card` rows. Don't use the desktop's icon theme; a new icon has to be drawn in `Glyph.qml`.
 - `Shape` in QML is our own object. Import QtQuick.Shapes under a name (`Vector`), or it hides ours and clicks stop passing through.
 - Don't name a QML property `on` plus a capital letter. Qt reads it as a signal handler, and on Fedora's Qt it silently comes back empty.
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.
-- The window is bigger than the notch. `Shape.set()` gets the visible rectangle so clicks elsewhere pass through; keep `reshape()` firing when its size changes.
+- The window is bigger than the notch. `Shape.set()` gets the visible rectangle so clicks elsewhere pass through; it's told where the notch is heading (`goal`), once, not on every frame.
 - On macOS, hover comes from polling the pointer (`Shape.hovered`), because apps that aren't in front don't get hover events. The pointer's shape has the same limit: `own_pointer()` lifts it with a private call, and `Shape.look()` keeps the arrow while hovering.
 - The notification monitor's D-Bus connection must never send a reply, or the bus disconnects it.
 - Discord's approval window may open only when the user presses Connect.

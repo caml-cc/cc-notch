@@ -28,9 +28,9 @@ class MacTest(Base):
         self.assertEqual(at(735, 900), "text"); self.assertEqual(at(735, 950), "arrow"); self.assertEqual(at(736, 950), "arrow")  # also when the app behind sets it back
         AppKit.App.active = True; self.assertEqual(at(737, 950), "text")
     def test_bottom_corner_is_a_plain_pill(self):
-        s = plat_mac.Shape({**core.DEFAULTS, "edge": "bottom", "position": 0}); self.assertEqual((s.cutWidth, s.cutHeight, s.width, s.screens), (0, 0, 1470, ["Built-in"]))
-        s.attach(N(winId=lambda: 1, width=lambda: 1470, height=lambda: 460)); f = objc.window.frame(); self.assertEqual((f.origin.x, f.origin.y, f.size.width), (0, 0, 1470))
-        s.set(0, 428, 150, 32); AppKit.NSEvent.at = (40, 5); s.look(); self.assertTrue(s.hovered); AppKit.NSEvent.at = (40, 200); s.look(); self.assertFalse(s.hovered)
+        s = plat_mac.Shape({**core.DEFAULTS, "edge": "bottom", "position": 0}); self.assertEqual((s.cutWidth, s.cutHeight, s.screens), (0, 0, ["Built-in"]))
+        s.attach(N(winId=lambda: 1, width=lambda: 680, height=lambda: 460)); f = objc.window.frame(); self.assertEqual((f.origin.x, f.origin.y, f.size.width), (0, 0, 680))
+        s.set(0, 428, 150, 32); AppKit.NSEvent.at = (40, 5); s.look(); self.assertTrue(s.hovered); self.assertEqual(s.eye.interval(), 12); AppKit.NSEvent.at = (40, 400); s.look(); self.assertFalse(s.hovered); self.assertEqual(s.eye.interval(), 50)
     def test_spotify(self):
         m = plat_mac.Music(core.Worker(), False); self.assertEqual(self.ran, [])  # never launches a player that isn't open
         AppKit.NSRunningApplication.open_apps = {"com.spotify.client"}; self.say = {"com.spotify.client": "playing\nSong\nArtist\n200000\n61,5\nhttps://example.com/a.jpg\n"}

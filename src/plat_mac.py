@@ -5,7 +5,7 @@ from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSCur
                     NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorIgnoresCycle,
                     NSWindowCollectionBehaviorStationary, NSWindowStyleMaskNonactivatingPanel)
 from Foundation import NSDistributedNotificationCenter, NSMakeRect, NSNotificationSuspensionBehaviorDeliverImmediately, NSObject
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from core import MessagesBase, MusicBase, ToolsBase, out, prop, spawn
 from mail import MailBase
 
@@ -132,9 +132,9 @@ class Shape(QObject):
     changed = Signal(); hoverChanged = Signal()
     def __init__(self, conf):
         super().__init__(); self.conf, self.ns, self.qt, self.rect, self._hover, self._w, self._h = conf, None, None, (0, 0, 0, 0), False, 0, 0
-        self._wide, self._screens = 0, []
+        self._screens = []
         self.measure()
-    width = prop(int, "_wide", changed); screens = prop("QVariantList", "_screens", changed)
+    screens = prop("QVariantList", "_screens", changed)
     cutWidth = prop(int, "_w", changed); cutHeight = prop(int, "_h", changed); hovered = prop(bool, "_hover", hoverChanged)
     def screen(self):
         all_ = list(NSScreen.screens()); named = [s for s in all_ if str(s.localizedName()) == self.conf["screen"]]
@@ -143,8 +143,8 @@ class Shape(QObject):
         s = self.screen(); w = h = 0
         if s is not None and s.safeAreaInsets().top > 0 and self.conf["edge"] == "top" and self.conf["position"] == 50:  # only wrap the housing when sitting on it
             h = round(s.safeAreaInsets().top); w = round(s.frame().size.width - s.auxiliaryTopLeftArea().size.width - s.auxiliaryTopRightArea().size.width)
-        now = (w, h, round(s.frame().size.width) if s is not None else 0, [str(x.localizedName()) for x in NSScreen.screens()])
-        if now != (self._w, self._h, self._wide, self._screens): self._w, self._h, self._wide, self._screens = now; self.changed.emit()
+        now = (w, h, [str(x.localizedName()) for x in NSScreen.screens()])
+        if now != (self._w, self._h, self._screens): self._w, self._h, self._screens = now; self.changed.emit()
     def attach(self, win):
         NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyAccessory)  # no Dock icon
         own_pointer()
@@ -152,7 +152,8 @@ class Shape(QObject):
         ns.setStyleMask_(ns.styleMask() | NSWindowStyleMaskNonactivatingPanel)
         ns.setLevel_(NSMainMenuWindowLevel + 2); ns.setHidesOnDeactivate_(False); ns.setHasShadow_(False)
         self.arrange(); ns.setIgnoresMouseEvents_(True); ns.orderFrontRegardless()
-        for ms, fn in ((50, self.look), (2000, self.place)): t = QTimer(self, interval=ms); t.timeout.connect(fn); t.start()
+        self.eye = QTimer(self, interval=50); self.eye.setTimerType(Qt.TimerType.PreciseTimer); self.eye.timeout.connect(self.look); self.eye.start()
+        t = QTimer(self, interval=2000); t.timeout.connect(self.place); t.start()
     def arrange(self):
         if not self.ns: return
         self.ns.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle
@@ -162,12 +163,14 @@ class Shape(QObject):
         self.measure(); s = self.screen()
         if s is None: return
         f = s.frame(); w, h = self.qt.width(), self.qt.height()
-        x, y = f.origin.x + (f.size.width - w) / 2, f.origin.y + (f.size.height - h if self.conf["edge"] == "top" else 0); now = self.ns.frame()
+        x, y = f.origin.x + (f.size.width - w) * self.conf["position"] / 100, f.origin.y + (f.size.height - h if self.conf["edge"] == "top" else 0); now = self.ns.frame()
         if abs(now.origin.x - x) > .6 or abs(now.origin.y - y) > .6 or now.size.height != h or now.size.width != w: self.ns.setFrame_display_(NSMakeRect(x, y, w, h), True)
     def look(self):
         m, f = NSEvent.mouseLocation(), self.ns.frame(); x, y, w, h = self.rect
         px, py = m.x - f.origin.x, f.origin.y + f.size.height - m.y
         over = x <= px <= x + w and y - 1 <= py <= y + h + 1
+        near = x - 150 <= px <= x + w + 150 and y - 150 <= py <= y + h + 150  # look more often when it's about to matter
+        if self.eye.interval() != (ms := 12 if near else 50): self.eye.setInterval(ms)
         if over != self._hover: self._hover = over; self.ns.setIgnoresMouseEvents_(not over); self.hoverChanged.emit()
         # The app behind, such as a terminal, keeps its own pointer and may set it again, so keep asking for the arrow. Once in front, Qt looks after it.
         if over and not NSApplication.sharedApplication().isActive(): NSCursor.arrowCursor().set()
