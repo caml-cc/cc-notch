@@ -3,7 +3,7 @@
 import os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
-import core, mail
+import core, mail, sound
 from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtQuick import QQuickView
@@ -21,7 +21,7 @@ class ShapeStub(QObject):
     def type(self, on): pass
 C = core.Config(); E = mail.MailBase(work, C); E.timer.stop()
 D, M, S, T = Call(work, lambda: []), core.MusicBase(work, False), Messages(), core.ToolsBase(work)
-parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Config": C, "Mail": E, "Focus": core.Focus(C), "Tasks": core.Tasks()}
+parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Sound": sound.SoundBase(), "Config": C, "Mail": E, "Focus": core.Focus(C), "Tasks": core.Tasks()}
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
 cut = (180, 32) if system == "mac" else (0, 0)

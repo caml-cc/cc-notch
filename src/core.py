@@ -26,6 +26,7 @@ DEFAULTS = {
     "accent": "",              # e.g. "#5fb3d9"; empty is blue on Linux and the system's on macOS; "system" is Plasma's
     "show_clock": True,        # on the closed notch
     "show_song": True,         # on the closed notch
+    "bars_follow_sound": True,  # or just sway
     "show_lyric": True,        # the line being sung, in place of the title
     "open_delay": 110,         # milliseconds of hovering before it opens
     "close_delay": 380,

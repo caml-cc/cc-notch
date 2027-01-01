@@ -64,6 +64,13 @@ class MacTest(Base):
         r = c.create(); v.resize(680, 492); v.setContent("", c, r); v.show(); s = plat_mac.Shape(core.DEFAULTS); s.attach(v); s.set(250, 0, 180, 32)
         def at(x): AppKit.NSEvent.at = (395 + x, 946); s.look(); return r.property("lit")
         self.assertEqual([at(310), at(380), at(311)], [True, False, True]); AppKit.NSEvent.at = (735, 300); s.look(); self.assertFalse(r.property("lit"))
+    def test_sound_comes_from_the_helper(self):
+        import array, socket, threading
+        s = plat_mac.Sound(); s.can = lambda: True; real = plat_mac.spawn; self.addCleanup(setattr, plat_mac, "spawn", real); ended = []
+        def helper(path):
+            with socket.socket(socket.AF_UNIX) as c: c.connect(path); c.sendall(array.array("h", [9000, -9000] * 128).tobytes()); ended.append(c.recv(1))
+        plat_mac.spawn = lambda *a: threading.Thread(target=helper, args=(a[-1],), daemon=True).start()
+        s.listen(True); until(lambda: s.src); until(lambda: s.turn and s.src); s.stop(); until(lambda: ended); self.assertEqual(ended, [b""])  # hanging up ends it
     def test_clipboard_skips_passwords(self):
         t = plat_mac.Tools(core.Worker()); b = AppKit.NSPasteboard.board
         b.put("one"); t.watch(); b.put("hunter2", "org.nspasteboard.ConcealedType"); t.watch(); b.put("two"); t.watch(); b.put("one"); t.watch(); self.assertEqual(t.clips, ["one", "two"])

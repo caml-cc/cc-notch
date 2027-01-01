@@ -1,11 +1,12 @@
 """KDE Plasma 6 on Wayland. Talks to Plasma, media players and notifications over D-Bus."""
-import glob, html, os, re, shutil, sys, time
+import glob, html, os, re, shutil, subprocess, sys, time
 import dbus, dbus.lowlevel
 from dbus.mainloop.glib import DBusGMainLoop
 from PySide6.QtCore import Property, QObject, QRect, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QRegion
 from core import MessagesBase, MusicBase, ToolsBase, out, put_on, spawn
 from mail import MailBase
+from sound import RATE, SoundBase
 
 UI = "linux"
 RUN = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
@@ -67,6 +68,19 @@ class Music(MusicBase):
         if action != "seek": self.obj().get_dbus_method({"toggle": "PlayPause", "next": "Next", "previous": "Previous"}[action], self.P)(**IGNORE); return
         tid = (self.players[self.name]["p"].get("Metadata") or {}).get("mpris:trackid")
         if tid: self.obj().SetPosition(dbus.ObjectPath(str(tid)), dbus.Int64(int(seconds * 1e6)), dbus_interface=self.P, **IGNORE)
+
+class Recorder:
+    def __init__(self, *a): self.p = subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    def read(self, n): return self.p.stdout.read(n)
+    def close(self): self.p.terminate(); self.p.wait()
+
+class Sound(SoundBase):
+    """What goes to the speakers, whichever they are: PipeWire moves the stream along when the default changes."""
+    def can(self): return bool(shutil.which("pw-record") or shutil.which("parec"))
+    def source(self):
+        if shutil.which("pw-record"):  # don't add stream.monitor=true: PipeWire then sends only the peaks
+            return Recorder("pw-record", "--raw", "--rate", str(RATE), "--channels", "1", "--format", "s16", "--latency", "32ms", "-P", "{ stream.capture.sink=true node.name=cc-notch-bars }", "-")
+        if shutil.which("parec"): return Recorder("parec", "--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=32", "-d", "@DEFAULT_MONITOR@")
 
 class Messages(MessagesBase):
     """Listens to desktop notifications as they are sent. Nothing is stored on disk."""
@@ -154,4 +168,4 @@ class Shape(QObject):
     def set(self, x, y, w, h):
         if self.win: self.win.setMask(QRegion(QRect(x, y, w, h)))
 
-def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(conf["message_apps"]), "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": Shape(conf)}
+def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(conf["message_apps"]), "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": Shape(conf), "Sound": Sound()}

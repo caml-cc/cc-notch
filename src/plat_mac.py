@@ -1,5 +1,6 @@
 """macOS 12 and later. Spotify and Music, clipboard, volume and Wi-Fi, and a window that wraps the camera housing."""
-import ctypes, glob, os, re, subprocess, time, urllib.parse
+import ctypes, glob, os, re, shutil, socket, subprocess, tempfile, time, urllib.parse
+from pathlib import Path
 import objc
 from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSCursor, NSEvent, NSMainMenuWindowLevel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
                     NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorIgnoresCycle,
@@ -9,6 +10,7 @@ from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, QPointF,
 from PySide6.QtGui import QMouseEvent
 from core import MessagesBase, MusicBase, ToolsBase, out, prop, spawn
 from mail import MailBase
+from sound import SoundBase
 
 UI = "mac"
 
@@ -88,6 +90,28 @@ class Music(MusicBase):
         if not b or not running(b): return
         do = {"toggle": "playpause", "next": "next track", "previous": "previous track", "seek": f"set player position to {max(0.0, float(seconds)):.1f}"}[action]
         self.work.run(lambda: script(f'tell application id "{b}" to {do}'), lambda r: self.ask(b))
+
+class Line:
+    """The helper's end of a socket. Hanging up ends the helper."""
+    def __init__(self, s): self.s, self.f = s, s.makefile("rb")
+    def read(self, n): return self.f.read(n)
+    def close(self):
+        try: self.s.shutdown(socket.SHUT_RDWR)  # also wakes a read that's waiting
+        except OSError: pass
+        self.s.close()
+
+class Sound(SoundBase):
+    """macOS only lets an app bundle hear other apps, so install.sh builds a small one (packaging/listener). It sends the sound here."""
+    APP = Path.home() / ".local/share/cc-notch/cc-notch.app"
+    def can(self): return self.APP.exists()
+    def source(self):
+        if not self.can(): return None
+        d = tempfile.mkdtemp(prefix="ccn")  # private to this user
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.bind(d + "/s"); s.listen(1); s.settimeout(15); spawn("open", "-g", "-n", str(self.APP), "--args", d + "/s")
+                c, _ = s.accept(); c.settimeout(None); return Line(c)
+        finally: shutil.rmtree(d, ignore_errors=True)
 
 class Messages(MessagesBase):
     AVAILABLE = False  # macOS has no supported way to read another app's notifications
@@ -198,4 +222,4 @@ class Shape(QObject):
     @Slot(int, int, int, int)
     def set(self, x, y, w, h): self.rect = (x, y, w, h)
 
-def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(), "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": Shape(conf)}
+def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(), "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": Shape(conf), "Sound": Sound()}

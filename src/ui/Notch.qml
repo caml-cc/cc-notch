@@ -44,6 +44,8 @@ Item {
     readonly property bool busy: calling || song || focusing || messagesNew + mailNew > 0
     readonly property int wing: busy ? Math.max(leftWing.implicitWidth, rightWing.implicitWidth) + 22 : 0
     onPointerChanged: if (pointer) { closer.stop(); opener.start() } else { opener.stop(); if (!files.containsDrag) closer.start() }
+    readonly property bool listening: Config.values.bars_follow_sound && (pillBars.live || wingBars.live)
+    onListeningChanged: Sound.listen(listening)
     readonly property bool calling: Discord.inCall && has("call")
     property real since: 0
     property int talked: 0 // seconds
@@ -199,20 +201,24 @@ Item {
         Lyric { width: verse.width; text: verse.line; y: verse.low * (1 - verse.slide); scale: verse.small + (1 - verse.small) * verse.slide; opacity: verse.risen ? .5 + .5 * verse.slide : verse.slide }
         Lyric { width: verse.width; text: verse.next; y: verse.low + 12 * (1 - verse.slide); scale: verse.small; opacity: verse.slide - .5 }
     }
-    // Sways while music plays: each bar eases from one height to the next in its own time. Nothing runs when it's paused or out of sight.
+    // Follow the sound while music plays. When it can't be heard each bar sways in its own time instead. Nothing runs when paused or out of sight.
     component Bars: Row {
         id: bars
         readonly property bool live: visible && Music.playing
+        readonly property bool follow: live && Config.values.bars_follow_sound && Sound.hearing
         spacing: 2; height: 15
         Repeater { model: [.6, 1, .9, .7]
             Rectangle {
                 id: bar
+                required property int index
                 required property real modelData
                 property real level: .1
-                function sway() { ease.to = bars.live ? modelData * (level > modelData * .55 ? .1 + .35 * Math.random() : .6 + .4 * Math.random()) : .1; ease.duration = 260 + 200 * Math.random(); ease.restart() }
+                function go(to, ms) { ease.to = to; ease.duration = ms; ease.restart() }
+                function sway() { if (!bars.live) go(.1, 300); else if (!bars.follow) go(modelData * (level > modelData * .55 ? .1 + .35 * Math.random() : .6 + .4 * Math.random()), 260 + 200 * Math.random()) }
                 width: 3; height: 3 + 12 * level; radius: 1.5; anchors.verticalCenter: parent.verticalCenter; anchors.alignWhenCentered: false; color: win.ink; antialiasing: true
-                NumberAnimation { id: ease; target: bar; property: "level"; easing.type: Easing.InOutSine; onFinished: if (bars.live) bar.sway() }
-                Connections { target: bars; function onLiveChanged() { bar.sway() } }
+                NumberAnimation { id: ease; target: bar; property: "level"; easing.type: bars.follow ? Easing.OutSine : Easing.InOutSine; onFinished: if (bars.live) bar.sway() }
+                Connections { target: bars; function onLiveChanged() { bar.sway() } function onFollowChanged() { bar.sway() } }
+                Connections { target: Sound; enabled: bars.follow; function onLevels(l) { bar.go(l[bar.index], 70) } }
                 Component.onCompleted: if (bars.live) sway()
             } }
     }
@@ -364,7 +370,7 @@ Item {
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
             Cover { visible: win.song && !win.calling; size: 22 }
             Said { visible: win.song && !win.calling; Layout.fillWidth: true }
-            Bars { visible: win.song && !win.calling }
+            Bars { id: pillBars; visible: win.song && !win.calling }
             Ring { visible: win.focusing && !win.calling }
             Remaining { visible: win.focusing && !win.calling; Layout.fillWidth: !win.song; horizontalAlignment: Text.AlignRight }
             T { visible: win.calling; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; text: win.timer; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
@@ -386,7 +392,7 @@ Item {
             id: rightWing
             visible: leftWing.visible; anchors.right: parent.right; anchors.rightMargin: 13; height: win.cutHeight; spacing: 8
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
-            Bars { visible: win.song && !win.calling }
+            Bars { id: wingBars; visible: win.song && !win.calling }
             Remaining { visible: win.focusing && !win.calling; font.pixelSize: 12 }
             T { visible: win.calling; text: win.timer; font.pixelSize: 12; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
         }
@@ -547,6 +553,7 @@ Item {
                                                 Accessible.role: Accessible.Button; Accessible.name: modelData || "Default colour" } } }
                                     Flip { label: "Clock when nothing is on"; key: "show_clock"; visible: !win.cutWidth }
                                     Flip { label: "Music when closed"; key: "show_song" }
+                                    Flip { visible: Sound.available; label: "Bars follow the sound"; key: "bars_follow_sound" }
                                     Flip { label: "Sing along when closed"; note: "The lyric in place of the title"; key: "show_lyric" }
                                     Pick { label: "Opens after hovering"; key: "open_delay"; options: [["At once", 0], ["Briefly", 110], ["A moment", 350], ["Longer", 700]] }
                                     Pick { label: "Closes after leaving"; key: "close_delay"; options: [["At once", 100], ["Briefly", 380], ["A moment", 900], ["Longer", 2000]] }

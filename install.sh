@@ -16,6 +16,16 @@ retire() {
     fi
     rm -rf "$HOME/.local/share/lintel"; rm -f "$B/lintel"
 }
+# A small app that hears what the Mac is playing, for the bars. Built here with Apple's own tools. Rebuilt only when it changes, because macOS would ask for permission again.
+listener() {
+    local a="$D/cc-notch.app" v; IFS=. read -ra v <<< "$(sw_vers -productVersion)"
+    (( v[0] > 14 || (v[0] == 14 && ${v[1]:-0} >= 2) )) || { echo "The bars can follow the music on macOS 14.2 or later. Here they just sway."; return 0; }
+    cmp -s packaging/listener/main.m "$a/Contents/Resources/main.m" && cmp -s packaging/listener/Info.plist "$a/Contents/Info.plist" && return 0
+    rm -rf "$a"
+    xcode-select -p >/dev/null 2>&1 && mkdir -p "$a/Contents/MacOS" "$a/Contents/Resources" && cp packaging/listener/Info.plist "$a/Contents/" && cp packaging/listener/main.m "$a/Contents/Resources/" &&
+        clang -fobjc-arc -O2 -mmacosx-version-min=14.2 -framework Foundation -framework CoreAudio packaging/listener/main.m -o "$a/Contents/MacOS/listener" && codesign --force --sign - "$a" && return 0
+    rm -rf "$a"; echo "The bars will just sway, because the part that hears the music couldn't be built. To have them follow it, run:  xcode-select --install   then ./install.sh again."
+}
 stop() { if mac; then launchctl bootout "gui/$UID/$L" 2>/dev/null || true; else systemctl --user stop cc-notch.service 2>/dev/null || true; fi; }
 
 if [[ ${1:-} == remove ]]; then
@@ -42,12 +52,12 @@ fi
 
 stop; retire
 mkdir -p "$D" "$B"
-find "$D" -mindepth 1 -maxdepth 1 ! -name venv -exec rm -rf {} +
+find "$D" -mindepth 1 -maxdepth 1 ! -name venv ! -name cc-notch.app -exec rm -rf {} +
 cp -R src/. "$D/"
 if mac; then
     [[ -x $D/venv/bin/python ]] || "$py" -m venv "$D/venv"
     echo "Getting Qt (a minute or two the first time)..."; "$D/venv/bin/python" -m pip install -q --disable-pip-version-check -r requirements-mac.txt
-    run="$D/venv/bin/python"
+    run="$D/venv/bin/python"; listener
     mkdir -p "$(dirname "$A")" "$HOME/Library/Logs"; sed "s|@HOME@|$HOME|g" packaging/$L.plist > "$A"
     : > "$HOME/Library/Logs/cc-notch.log"; launchctl bootstrap "gui/$UID" "$A"
 else

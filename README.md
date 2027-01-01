@@ -50,6 +50,7 @@ The list is kept in `~/.local/state/cc-notch/todo.json`.
 - No messages: macOS has no supported way to read another app's notifications.
 - No brightness slider, and the Wi-Fi network's name isn't shown.
 - The notch wraps the camera housing when it's at the top centre, and is a plain pill anywhere else.
+- The bars beside the song follow the music on macOS 14.2 or later. The installer builds a small app for it with Apple's command line tools, and macOS asks once whether cc-notch may record system audio. Without that they just sway.
 - macOS asks before cc-notch may control Spotify or Music, and may ask about the clipboard.
 
 ## Settings
@@ -65,6 +66,8 @@ Hover the notch and press the gear. Changes apply at once:
 They're kept in `~/.config/caml/cc-notch/config.json`. You can edit that too, then restart the notch. `DEFAULTS` in `src/core.py` lists every setting. `message_apps` there takes any app's name, not only the ones in the menu.
 
 Lyrics send the song title, artist and length to lrclib.net; turn them off to stop that.
+
+The bars listen to everything the computer plays, but only while they're on screen and music is playing. The sound is measured and forgotten, never saved or sent. Turn it off under Look > Bars follow the sound.
 
 ## Working on it
 
