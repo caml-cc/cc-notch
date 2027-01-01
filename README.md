@@ -22,10 +22,10 @@ It tells you if a package is missing. On Linux it uses the Inter font if you hav
 
 ### Windows 11
 
-In a terminal, in this folder:
+Double-click `install.bat`. It installs the notch, starts it, and starts it again when you sign in. Or in a terminal, in this folder:
 
-    powershell -ExecutionPolicy Bypass -File install.ps1           # installs, starts it, and starts it when you sign in
-    powershell -ExecutionPolicy Bypass -File install.ps1 remove
+    .\install.bat
+    .\install.bat remove
 
 It needs Python 3.11 or later (`winget install Python.Python.3.13`). Afterwards `cc-notch discord-setup` and `cc-notch mail-setup` work in any new terminal. If something goes wrong, look in `.local\state\cc-notch\cc-notch.log` in your user folder.
 

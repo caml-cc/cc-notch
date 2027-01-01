@@ -6,7 +6,7 @@ A notch for the edge of the screen: Discord call controls, music with timed lyri
 
 - `./dev.sh` runs this checkout in place of the installed copy; Ctrl+C puts the installed one back.
 - `./install.sh` installs or updates for the current user; `./install.sh remove` removes.
-- `install.ps1` and `dev.ps1` do the same on Windows.
+- `install.ps1` and `dev.ps1` do the same on Windows. `install.bat` only runs `install.ps1`, so it can be double-clicked.
 - `python -m unittest discover tests` runs the tests. They need PySide6 and run on any system, without Discord, a Mac or Windows. On Windows itself the ones that use Unix sockets, file modes or shell scripts fail.
 - `python tests/preview.py mac|linux|windows preview` draws every state to PNGs. **After any change to the interface, run it and look at the images.** `mac` and `windows` work anywhere; `linux` needs Kirigami.
 - Logs: `journalctl --user -u cc-notch -f` on Linux, `~/Library/Logs/cc-notch.log` on macOS.
