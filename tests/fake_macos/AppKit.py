@@ -24,7 +24,10 @@ class Board:
     def clearContents(s): s.n += 1
     def setString_forType_(s, text, t): s.put(text)
 class NSPasteboard: board = Board(); generalPasteboard = classmethod(lambda c: c.board)
-class App: setActivationPolicy_ = lambda s, p: None
+class App: active = False; setActivationPolicy_ = lambda s, p: None; isActive = lambda s: s.active
+class NSCursor:
+    shape = "text"; arrowCursor = classmethod(lambda c: c())
+    def set(s): NSCursor.shape = "arrow"
 class NSApplication: sharedApplication = staticmethod(App)
 class Window:
     def __init__(s): s.f, s.ignore = rect(5, 5, 680, 492), None

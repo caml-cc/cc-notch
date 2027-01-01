@@ -1,7 +1,7 @@
 """macOS 12 and later. Spotify and Music, clipboard, volume and Wi-Fi, and a window that wraps the camera housing."""
 import ctypes, glob, os, re, subprocess, time, urllib.parse
 import objc
-from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSEvent, NSMainMenuWindowLevel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
+from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSCursor, NSEvent, NSMainMenuWindowLevel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
                     NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorIgnoresCycle,
                     NSWindowCollectionBehaviorStationary, NSWindowStyleMaskNonactivatingPanel)
 from Foundation import NSDistributedNotificationCenter, NSMakeRect, NSNotificationSuspensionBehaviorDeliverImmediately, NSObject
@@ -20,6 +20,17 @@ def discord_paths():
 
 def script(text): return out("osascript", "-e", text)
 def running(bundle): return len(NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle) or []) > 0
+
+def own_pointer():
+    """Lets this app set the pointer's shape while another app is in front. macOS has no public way to do it, so if this one goes away the pointer just stays as it was."""
+    try:
+        cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"); cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        cf.CFStringCreateWithCString.restype = ctypes.c_void_p; cf.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+        cg.CGSMainConnectionID.restype = ctypes.c_int; cg.CGSMainConnectionID.argtypes = []
+        cg.CGSSetConnectionProperty.restype = ctypes.c_int; cg.CGSSetConnectionProperty.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]
+        me, key = cg.CGSMainConnectionID(), cf.CFStringCreateWithCString(None, b"SetsCursorInBackground", 0x08000100)  # UTF-8
+        return cg.CGSSetConnectionProperty(me, me, key, ctypes.c_void_p.in_dll(cf, "kCFBooleanTrue")) == 0
+    except (OSError, AttributeError, ValueError): return False
 
 class Ear(NSObject):
     """Forwards the announcements players make when the track or state changes."""
@@ -136,6 +147,7 @@ class Shape(QObject):
         if now != (self._w, self._h, self._wide, self._screens): self._w, self._h, self._wide, self._screens = now; self.changed.emit()
     def attach(self, win):
         NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyAccessory)  # no Dock icon
+        own_pointer()
         self.qt = win; self.ns = ns = objc.objc_object(c_void_p=ctypes.c_void_p(int(win.winId()))).window()
         ns.setStyleMask_(ns.styleMask() | NSWindowStyleMaskNonactivatingPanel)
         ns.setLevel_(NSMainMenuWindowLevel + 2); ns.setHidesOnDeactivate_(False); ns.setHasShadow_(False)
@@ -157,6 +169,8 @@ class Shape(QObject):
         px, py = m.x - f.origin.x, f.origin.y + f.size.height - m.y
         over = x <= px <= x + w and y - 1 <= py <= y + h + 1
         if over != self._hover: self._hover = over; self.ns.setIgnoresMouseEvents_(not over); self.hoverChanged.emit()
+        # The app behind, such as a terminal, keeps its own pointer and may set it again, so keep asking for the arrow. Once in front, Qt looks after it.
+        if over and not NSApplication.sharedApplication().isActive(): NSCursor.arrowCursor().set()
     @Slot(int, int, int, int)
     def set(self, x, y, w, h): self.rect = (x, y, w, h)
 

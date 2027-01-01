@@ -35,7 +35,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Tools`,
 - Don't name a QML property `on` plus a capital letter. Qt reads it as a signal handler, and on Fedora's Qt it silently comes back empty.
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.
 - The window is bigger than the notch. `Shape.set()` gets the visible rectangle so clicks elsewhere pass through; keep `reshape()` firing when its size changes.
-- On macOS, hover comes from polling the pointer (`Shape.hovered`), because apps that aren't in front don't get hover events.
+- On macOS, hover comes from polling the pointer (`Shape.hovered`), because apps that aren't in front don't get hover events. The pointer's shape has the same limit: `own_pointer()` lifts it with a private call, and `Shape.look()` keeps the arrow while hovering.
 - The notification monitor's D-Bus connection must never send a reply, or the bus disconnects it.
 - Discord's approval window may open only when the user presses Connect.
 

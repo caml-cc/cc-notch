@@ -22,6 +22,11 @@ class MacTest(Base):
         self.assertEqual((f.origin.x, f.origin.y), (395, 464)); s.set(250, 0, 180, 32)
         AppKit.NSEvent.at = (735, 956); s.look(); self.assertTrue(s.hovered); self.assertFalse(objc.window.ignore)
         AppKit.NSEvent.at = (735, 900); s.look(); self.assertFalse(s.hovered); self.assertTrue(objc.window.ignore)
+    def test_pointer_becomes_an_arrow_over_the_notch_only(self):
+        s = plat_mac.Shape(core.DEFAULTS); s.attach(N(winId=lambda: 1, width=lambda: 680, height=lambda: 492)); s.set(250, 0, 180, 32); self.addCleanup(setattr, AppKit.App, "active", False)
+        def at(x, y): AppKit.NSCursor.shape = "text"; AppKit.NSEvent.at = (x, y); s.look(); return AppKit.NSCursor.shape
+        self.assertEqual(at(735, 900), "text"); self.assertEqual(at(735, 950), "arrow"); self.assertEqual(at(736, 950), "arrow")  # also when the app behind sets it back
+        AppKit.App.active = True; self.assertEqual(at(737, 950), "text")
     def test_bottom_corner_is_a_plain_pill(self):
         s = plat_mac.Shape({**core.DEFAULTS, "edge": "bottom", "position": 0}); self.assertEqual((s.cutWidth, s.cutHeight, s.width, s.screens), (0, 0, 1470, ["Built-in"]))
         s.attach(N(winId=lambda: 1, width=lambda: 1470, height=lambda: 460)); f = objc.window.frame(); self.assertEqual((f.origin.x, f.origin.y, f.size.width), (0, 0, 1470))
