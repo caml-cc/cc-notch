@@ -59,6 +59,8 @@ Item {
     Timer { id: closer; interval: win.settling ? 2500 : Config.values.close_delay; onTriggered: win.open = false }
     Timer { interval: 2500; running: win.open && win.tab === 4; repeat: true; onTriggered: if (!vol.pressed && !sun.pressed) Tools.loadControls() }
 
+    // Core Animation's default curve. One that starts at full speed covers 100 pixels in its first frame, which looks like stutter however steady the frames are.
+    component Glide: NumberAnimation { duration: 380; easing.type: Easing.BezierSpline; easing.bezierCurve: [.25, .1, .25, 1, 1, 1] }
     component T: Text { color: win.ink; font.family: Look.font; font.pixelSize: 13; textFormat: Text.PlainText; elide: Text.ElideRight }
     component Btn: Rectangle {
         id: btn
@@ -192,16 +194,16 @@ Item {
         property real flare: win.open ? 14 : win.peek ? 10 : 6
         x: notch.x; y: win.low ? notch.y : -32; width: notch.width; height: notch.height + 32; color: "black"
         radius: win.open ? 28 : win.peek ? 22 : 11
-        Behavior on radius { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
-        Behavior on flare { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
+        Behavior on radius { Glide {} }
+        Behavior on flare { Glide {} }
     }
     Item {
         id: notch
         x: Math.round((parent.width - width) * Config.values.position / 100); y: win.low ? parent.height - height : 0
         width: win.goalWidth; height: win.goalHeight
         clip: true
-        Behavior on width { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
-        Behavior on height { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
+        Behavior on width { Glide {} }
+        Behavior on height { Glide {} }
         HoverHandler { id: hover }
         DropArea {
             id: files; anchors.fill: parent; keys: ["text/uri-list"]
@@ -253,7 +255,7 @@ Item {
         ColumnLayout {
             width: 640 - 36; height: (Discord.inCall ? 392 : 302) - 28; x: (notch.width - width) / 2; y: win.cutHeight + (win.cutHeight ? 4 : 14); spacing: 12
             opacity: win.open ? 1 : 0; visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: 180 } }
+            Behavior on opacity { NumberAnimation { duration: win.open ? 260 : 140 } }
 
             Rectangle { // the call stays put whichever tab you are on
                 visible: Discord.inCall; Layout.fillWidth: true; Layout.preferredHeight: 78; radius: 18; color: win.card

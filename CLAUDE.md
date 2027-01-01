@@ -29,6 +29,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Tools`,
 - The notch takes no keyboard input, so settings are buttons and sliders. Anything typed belongs in a terminal command such as `mail-setup`.
 - A tab's number is its place in the `StackLayout`, not its place in the column of buttons. See `tabs` in `Notch.qml`.
 - On Linux the window is as wide as the screen and the notch moves inside it. On macOS it's 680 wide and `Shape.place()` moves it. Both put `position` percent of the spare room on the left, which comes to the same place.
+- Anything that changes the notch's size moves with `Glide`. Don't use a curve that starts at full speed (`OutQuint`, `OutCubic`) for it.
 - Keep animations cheap: animate sizes and positions, not vector paths, and don't call Python from a property that changes every frame.
 - "lintel" is the old name. It stays only in `core.move_old_settings()` and `retire()` in `install.sh`.
 - `Notch.qml` must not import Kirigami, layershell or anything else that exists on one system. Put differences in `Platform/` or behind a property such as `Messages.available`.
