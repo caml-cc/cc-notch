@@ -35,5 +35,9 @@ class UpdateTest(Base):
     def test_when_it_cannot(self):
         u = self.updates(); self.hub.rename(self.hub.with_name("away")); self.check(u); self.assertEqual(u.status, "idle"); self.assertIn("connection", u.note); self.copy.rename(self.copy.with_name("moved")); self.check(u); self.assertIn("is gone", u.note)
         (self.here / "from").write_text("/x\n\n"); u = self.updates(); self.assertEqual((u.status, u.version), ("none", "")); u.check(); self.assertEqual(u.status, "none"); (self.here / "from").unlink(); self.assertIn("git pull", self.updates().note)
+    def test_the_mac_installer_uses_the_python_it_has(self):
+        """The Update button starts it without the terminal's PATH."""
+        text = (Path(__file__).parents[1] / "install.sh").read_text(); pick = text[text.index("    py=; for p in"):text.index("[[ -n $py ]]")]; d = Path(self.dir.name) / "share"; own = d / "venv/bin/python"; own.parent.mkdir(parents=True); own.symlink_to(sys.executable)
+        r = subprocess.run(["/bin/bash", "-c", f"set -euo pipefail; D={str(d)!r}\n{pick}\necho $py"], capture_output=True, text=True, env={"PATH": "/nowhere"}); self.assertEqual(r.stdout.strip(), str(own), r.stderr)
 
 if __name__ == "__main__": unittest.main()

@@ -43,7 +43,12 @@ widgets() {
     fi
     rm -rf "$t"
 }
-stop() { if mac; then launchctl bootout "gui/$UID/$L" 2>/dev/null || true; else systemctl --user stop cc-notch.service 2>/dev/null || true; fi; }
+stop() {
+    if mac; then
+        launchctl bootout "gui/$UID/$L" 2>/dev/null || true
+        for _ in {1..100}; do launchctl print "gui/$UID/$L" >/dev/null 2>&1 || break; sleep .1; done   # it can't be started again until it's really gone
+    else systemctl --user stop cc-notch.service 2>/dev/null || true; fi
+}
 
 if [[ ${1:-} == remove ]]; then
     stop; retire
@@ -53,9 +58,10 @@ if [[ ${1:-} == remove ]]; then
 fi
 
 if mac; then
-    py=; for p in python3.14 python3.13 python3.12 python3.11 python3.10 python3; do
-        command -v $p >/dev/null && $p -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null && { py=$p; break; }; done
-    [[ -n $py ]] || { echo "First run:  brew install python"; echo "then run ./install.sh again."; exit 1; }
+    # The one it already has comes first: started from the notch's Update button, this has no PATH that leads to another
+    py=; for p in "$D/venv/bin/python" python3.14 python3.13 python3.12 python3.11 python3.10 python3 /opt/homebrew/bin/python3 /usr/local/bin/python3 /Library/Frameworks/Python.framework/Versions/Current/bin/python3; do
+        command -v "$p" >/dev/null && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null && { py=$p; break; }; done
+    [[ -n $py ]] || { echo "It needs Python. In a terminal, run  brew install python  and then ./install.sh again."; exit 1; }
 else
     # true if the QML module exists in any one of the usual places (Fedora: lib64, Debian: lib/<arch>)
     qml() { local d; for d in /usr/lib*/qt6/qml/org/kde/"$1" /usr/lib/*/qt6/qml/org/kde/"$1"; do [[ -d $d ]] && return 0; done; return 1; }
@@ -64,7 +70,7 @@ else
     /usr/bin/python3 -c 'import dbus' 2>/dev/null || need+=(python3-dbus)
     qml layershell || need+=(layer-shell-qt)
     qml kirigami || need+=(kf6-kirigami)
-    if ((${#need[@]})); then echo "First run:  sudo dnf install ${need[*]}"; echo "then run ./install.sh again."; exit 1; fi
+    if ((${#need[@]})); then echo "In a terminal, run  sudo dnf install ${need[*]}  and then ./install.sh again."; exit 1; fi
 fi
 
 mkdir -p "$D" "$B"
