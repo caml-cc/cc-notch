@@ -55,7 +55,7 @@ Item {
     onListeningChanged: Sound.listen(listening)
     readonly property bool calling: Discord.inCall && has("call")
     property real joined: 0
-    readonly property real since: Discord.began || joined // Discord's own time for the call if it gives one, or since the notch saw it
+    readonly property real since: Discord.began || joined // 0 from Discord means it isn't known yet
     onSinceChanged: count()
     function count() { talked = Math.max(0, Math.round((Date.now() - since) / 1000)) }
     property int talked: 0 // seconds

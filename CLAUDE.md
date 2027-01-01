@@ -26,7 +26,6 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 
 - `src/cc_notch.py` starts up, picks the system, hands the objects to QML.
 - `src/core.py` everything shared: `Config`, `Discord`, `Focus`, `Tasks`, and the bases `MusicBase`, `MessagesBase`, `ToolsBase`.
-- `src/calltime.py` `discord-time`, which looks for a call's start time in what Discord's app sends.
 - `src/options.py` every setting under Settings > Advanced.
 - `src/mail.py` mail over IMAP: `mail-setup`, `mail-remove`, the checking, and `MailBase`.
 - `src/caldav.py` calendars: `calendar-setup`, `calendar-remove`, `Reader` (the requests) and `Agenda` (the QML object `Calendar`). `src/ical.py` reads the files and works out repeating events.
@@ -84,7 +83,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 
 Uses Discord's documented local RPC socket with the user's own application. Creds and tokens are in `~/.config/caml/cc-notch/discord.json`, mode 600. Never print, log or commit them. Don't use user tokens, client mods or another app's client ID.
 
-`Discord.began` is the call's start time if Discord's app gives one. Its documentation lists none for RPC (only for bots), so it may always be 0, and then the timer counts from when the notch saw the call. `cc-notch discord-time` (`src/calltime.py`) prints the names of the fields it really sends; it must never print names, channels or tokens, or renew the sign-in.
+RPC gives no start time for a call: tried on 2027-01-02, also with `voice_start_time` and the events that bots get, which it refuses. When the notch starts during a call, `Discord.pinged()` takes the oldest ping in `VOICE_CONNECTION_STATUS` as when the user joined. That list was complete after 13 minutes; whether it has a limit isn't known.
 
 Discord reports voice settings changed by one RPC app as locked to other RPC apps while it stays connected.
 

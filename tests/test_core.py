@@ -50,20 +50,13 @@ class DiscordTest(Base):
         self.d.toggleMute(); until(lambda: self.d.mute); self.d.toggleDeaf(); until(lambda: self.d.deaf)
         self.fake.event("VOICE_STATE_DELETE", self.fake.person("333", "Sami")); until(lambda: len(self.d.people) == 2)
         self.d.leave(); until(lambda: not self.d.inCall); self.assertFalse(self.fake.in_call)
-    def test_start_time_if_discord_gives_one(self):
-        now = time.time(); self.assertEqual([core.start_of({"voice_start_time": v}) for v in (None, True, "x", 0, now + 9999, 5)] + [core.start_of(None)], [0.0] * 7)
-        self.start({"client_id": "1", "client_secret": "s", "access_token": "tok"}); until(lambda: self.d.inCall); until(lambda: "GET_CHANNEL" in self.cmds()); self.assertEqual((self.d.began, self.d.error), (0.0, ""))
-        t = int(now) - 600; self.fake.event("VOICE_CHANNEL_START_TIME_UPDATE", {"id": "900", "voice_start_time": t}); until(lambda: self.d.began); self.assertEqual(self.d.began, t * 1000); self.d.leave(); until(lambda: not self.d.inCall); self.assertEqual(self.d.began, 0)
-        self.fake.in_call, self.fake.more = True, {"voice_start_time": t - 60}; self.fake.event("VOICE_CHANNEL_SELECT", {"channel_id": "900"}); until(lambda: self.d.began); self.assertEqual(self.d.began, (t - 60) * 1000)
-    def test_looking_for_the_start_time(self):
-        import calltime, contextlib, io
-        self.start({"client_id": "1", "client_secret": "s", "access_token": "tok"}); self.d.retry.stop(); until(lambda: self.d.inCall); self.fake.log.clear(); self.fake.more = {"made_up_since": int(time.time()) - 300, "guild_id": "123456789012345678"}
-        with contextlib.redirect_stdout(io.StringIO()) as o: calltime.main(lambda: [self.fake.path], 900)
-        said = o.getvalue(); self.assertIn("made_up_since: int   <-- could be a time", said); self.assertIn("5 min ago", said); self.assertIn("REQUEST_CHANNEL_INFO: refused (code 4002)", said)
-        for private in ("circuit", "Noor", "Late night", "123456789", "tok"): self.assertNotIn(private, said)
-        self.assertFalse({"AUTHORIZE", "SET_VOICE_SETTINGS", "SELECT_VOICE_CHANNEL"} & set(self.cmds())); self.fake.accept_token = False
-        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as e: calltime.main(lambda: [self.fake.path], 900)
-        self.assertIn("sign-in", str(e.exception)); self.assertEqual(self.http, [])
+    def test_timer_counts_from_when_you_joined(self):
+        self.start({"client_id": "1", "client_secret": "s", "access_token": "tok"}); until(lambda: self.d.inCall); asked = lambda c: (c, "VOICE_CONNECTION_STATUS", {}) in self.fake.log; until(lambda: asked("SUBSCRIBE")); self.assertEqual(self.d.began, 0)
+        now = int(time.time() * 1000); pings = lambda *ago: self.fake.event("VOICE_CONNECTION_STATUS", {"state": "VOICE_CONNECTED", "pings": [{"time": now - a, "value": 20} for a in ago]})
+        pings(); pings(now, -99999999); pings(600000, 595000, 590000); until(lambda: self.d.began); self.assertEqual(self.d.began, now - 600000); until(lambda: asked("UNSUBSCRIBE"))
+        pings(900000); self.fake.event("VOICE_CHANNEL_SELECT", {"channel_id": "900"}); until(lambda: self.cmds().count("GET_SELECTED_VOICE_CHANNEL") == 2 and not self.d.waiting); self.assertEqual(self.d.began, now - 600000)  # the same call
+        self.fake.in_call = False; self.fake.event("VOICE_CHANNEL_SELECT", {"channel_id": None}); until(lambda: not self.d.inCall); self.assertEqual(self.d.began, 0)
+        self.fake.in_call = True; self.fake.event("VOICE_CHANNEL_SELECT", {"channel_id": "900"}); until(lambda: self.d.inCall); self.assertGreaterEqual(self.d.began, now); self.fake.log.clear(); pings(600000); until(lambda: asked("UNSUBSCRIBE")); self.assertGreaterEqual(self.d.began, now)  # seen joining, so no need to ask
     def test_expired_sign_in_is_refreshed(self):
         self.start({"client_id": "1", "client_secret": "s", "access_token": "old", "refresh_token": "ref"}); self.fake.accept_token = False
         until(lambda: self.http); self.assertEqual(self.http[0][1]["grant_type"], "refresh_token")

@@ -186,17 +186,10 @@ class Config(QObject):
     @Slot(str, str)
     def toggleIn(self, key, item): self.set(key, [x for x in self[key] if x != item] if item in self[key] else self[key] + [item])
 
-def start_of(d):
-    """When a call began, in ms, or 0 if Discord doesn't say. Documented for bots only (Channel Info); this is in case its app tells us too."""
-    v = d.get("voice_start_time") if isinstance(d, dict) else None
-    if isinstance(v, bool) or not isinstance(v, (int, float)): return 0.0
-    v = float(v) if v > 1e11 else v * 1000.0
-    return v if 1.4e12 < v < time.time() * 1000 + 60000 else 0.0
-
 class Discord(QObject):
     changed = Signal()
     SCOPES = ["identify", "rpc", "rpc.voice.read", "rpc.voice.write"]
-    CHANNEL_EVENTS = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP", "VOICE_CHANNEL_START_TIME_UPDATE"]  # the last one isn't documented here; refusing it does no harm
+    CHANNEL_EVENTS = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"]
 
     def __init__(self, work, paths):
         super().__init__()
@@ -214,7 +207,7 @@ class Discord(QObject):
     mute = prop(bool, "_mute", changed)
     deaf = prop(bool, "_deaf", changed)
     inCall = Property(bool, lambda s: s.channel_id is not None, notify=changed)
-    began = prop(float, "_began", changed)      # ms, 0 if Discord doesn't say
+    began = prop(float, "_began", changed)      # when you joined, in ms; 0 while it isn't known
 
     def set(self, status=None, error=""):
         if status: self._status = status
@@ -268,8 +261,7 @@ class Discord(QObject):
         elif evt in ("VOICE_STATE_CREATE", "VOICE_STATE_UPDATE"): self.person(data)
         elif evt == "VOICE_STATE_DELETE":
             uid = (data.get("user") or {}).get("id"); self._people = [p for p in self._people if p["id"] != uid]; self.changed.emit()
-        elif evt == "VOICE_CHANNEL_START_TIME_UPDATE":
-            if data.get("id", data.get("channel_id")) == self.channel_id: self._began = start_of(data); self.changed.emit()
+        elif evt == "VOICE_CONNECTION_STATUS": self.pinged(data)
         elif evt in ("SPEAKING_START", "SPEAKING_STOP"):
             (self.speaking.add if evt.endswith("START") else self.speaking.discard)(data.get("user_id"))
             self._people = [{**p, "speaking": p["id"] in self.speaking} for p in self._people]; self.changed.emit()
@@ -307,7 +299,7 @@ class Discord(QObject):
         self.set("ready")
         for e in ("VOICE_SETTINGS_UPDATE", "VOICE_CHANNEL_SELECT"): self.cmd("SUBSCRIBE", evt=e)
         self.cmd("GET_VOICE_SETTINGS", cb=lambda d, err: err or self.settings(d))
-        self.cmd("GET_SELECTED_VOICE_CHANNEL", cb=lambda d, err: err or self.fill(d))
+        self.cmd("GET_SELECTED_VOICE_CHANNEL", cb=lambda d, err: err or self.fill(d, False))
 
     # --- call state
     def settings(self, d):
@@ -319,19 +311,23 @@ class Discord(QObject):
             for e in self.CHANNEL_EVENTS: self.cmd("UNSUBSCRIBE", {"channel_id": self.channel_id}, evt=e)
         if not cid: self.leave_state(); self.changed.emit(); return
         self.cmd("GET_SELECTED_VOICE_CHANNEL", cb=lambda d, err: err or self.fill(d))
-    def fill(self, d):
+    def fill(self, d, joined=True):
+        """joined: you joined just now. Otherwise the call was already going when the notch started."""
         if not d.get("id"): self.leave_state(); self.changed.emit(); return
         new = d["id"] != self.channel_id
         self.channel_id, self._channel, self._people = d["id"], d.get("name") or "Call", []
-        if new: self.speaking = set()
-        self._began = start_of(d) or (0.0 if new else self._began)
+        if new:
+            self.speaking, self._began = set(), time.time() * 1000 if joined else 0.0
+            if not joined: self.cmd("SUBSCRIBE", evt="VOICE_CONNECTION_STATUS")
         for v in d.get("voice_states") or []: self.person(v, False)
         if new:
             for e in self.CHANNEL_EVENTS: self.cmd("SUBSCRIBE", {"channel_id": d["id"]}, evt=e)
-            if not self._began: self.cmd("GET_CHANNEL", {"channel_id": d["id"]}, lambda c, err: err or self.begin(d["id"], c))
         self.changed.emit()
-    def begin(self, cid, c):
-        if cid == self.channel_id and start_of(c): self._began = start_of(c); self.changed.emit()
+    def pinged(self, d):
+        """Discord doesn't say when you joined, but lists its pings since then, one every five seconds. The list gets long, so this stops listening after the first."""
+        if not self.channel_id or self._began: self.cmd("UNSUBSCRIBE", evt="VOICE_CONNECTION_STATUS"); return
+        times = [p["time"] for p in d.get("pings") or [] if isinstance(p, dict) and type(p.get("time")) in (int, float) and 1.4e12 < p["time"] <= time.time() * 1000]
+        if times: self._began = float(min(times)); self.cmd("UNSUBSCRIBE", evt="VOICE_CONNECTION_STATUS"); self.changed.emit()
     def person(self, v, emit=True):
         u, s = v.get("user") or {}, v.get("voice_state") or {}
         if not u.get("id"): return
