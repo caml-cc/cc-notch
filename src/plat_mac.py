@@ -50,12 +50,13 @@ class Music(MusicBase):
     APPS = {"com.spotify.client": ("com.spotify.client.PlaybackStateChanged", 1000, "artwork url of current track"),
             "com.apple.Music": ("com.apple.Music.playerInfo", 1, '""')}
     STATES = {"playing": 2, "paused": 1}
+    STILL = 1.5  # seconds without questions after a player says it paused or stopped: it says so when it quits too, and a question then opens it again
     HOLD, GIVE_UP, GAP = 4, 5, 800  # seconds after a command before an answer that disagrees with it is believed, seconds of bad answers before it's really gone, ms between questions
     def __init__(self, work, lyrics):
         super().__init__(work, lyrics); self.players, self.name = {}, None
         # Each player is spoken to one thing at a time. `todo` holds commands, `ask` a question; `turn` moves on when something happens that makes an answer on its way out of date.
-        # Until `hold`, `want` is how it should be after the last command; `goal` is where a seek should have got to, and when; `bad` is since when answers made no sense; `spot` is where the song last was, and when.
-        self.talks = {b: SimpleNamespace(busy=False, todo=[], ask=False, soon=False, turn=0, hold=0.0, want=None, goal=None, bad=None, spot=None, met=False) for b in self.APPS}
+        # Until `hold`, `want` is how it should be after the last command; `goal` is where a seek should have got to, and when; `bad` is since when answers made no sense; `spot` is where the song last was, and when; no questions before `still`.
+        self.talks = {b: SimpleNamespace(busy=False, todo=[], ask=False, soon=False, turn=0, hold=0.0, still=0.0, want=None, goal=None, bad=None, spot=None, met=False) for b in self.APPS}
         self.ear = Ear.alloc().init(); self.ear.tell = self.heard
         for note, _, _ in self.APPS.values():
             NSDistributedNotificationCenter.defaultCenter().addObserver_selector_name_object_suspensionBehavior_(self.ear, "heard:", note, None, NSNotificationSuspensionBehaviorDeliverImmediately)
@@ -66,6 +67,7 @@ class Music(MusicBase):
         ms = info.get("Duration") or info.get("Total Time") or 0
         state, title = str(info.get("Player State", "")).lower(), str(info.get("Name", ""))
         if title and state in self.STATES: self.know(b, self.expected(b, state), title, str(info.get("Artist", "")), float(ms) / 1000)  # anything else needs a closer look
+        q.still = 0.0 if state == "playing" else time.monotonic() + self.STILL
         self.ask(b)
     def expected(self, b, state):
         """For a few seconds after a skip Spotify says "paused" or "stopped" while it plays on, so what was asked of it counts for more."""
@@ -96,6 +98,7 @@ class Music(MusicBase):
     def talk(self, b):
         q = self.talks[b]
         if q.busy or not (q.todo or q.ask): return
+        if not q.todo and time.monotonic() < q.still: self.again(b); return  # by then ask() sees whether it's still open
         unit, art = self.APPS[b][1:]; turn, asking = q.turn, not q.todo
         if asking:
             q.ask = False; do = f'\nset s to player state as text\nreturn s & linefeed & (name of current track) & linefeed & (artist of current track) & linefeed & (duration of current track) & linefeed & (player position) & linefeed & ({art})\nend tell'
@@ -104,8 +107,10 @@ class Music(MusicBase):
             q.busy = False
             if not asking or turn != q.turn: q.ask = True  # see what came of it, or ask afresh
             else: self.answer(b, r, unit)
-            self.talk(b)
-        q.busy = True; self.work.run(lambda: script(f'tell application id "{b}"{do}'), done)
+            if q.ask: self.ask(b)
+            else: self.talk(b)
+        # `tell` opens an app that isn't running, so the script looks for itself right before
+        q.busy = True; self.work.run(lambda: script(f'if application id "{b}" is running then\ntell application id "{b}"{do}\nend if'), done)
     def answer(self, b, r, unit):
         q, now, old = self.talks[b], time.monotonic(), self.players.get(b)
         v = [] if isinstance(r, Exception) else r.rstrip("\n").split("\n")

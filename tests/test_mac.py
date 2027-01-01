@@ -120,7 +120,7 @@ class MacTest(Base):
         work = Later(); m = plat_mac.Music(work, False); m.setArt = lambda a: setattr(m, "_art", a); b = "com.spotify.client"; AppKit.NSRunningApplication.open_apps = {b}; seen = []
         def hear(state): m.heard(f"{b}.PlaybackStateChanged", {"Player State": state, "Name": "Song", "Artist": "Artist", "Duration": 200000})
         answer = lambda state: f"{state}\nSong\nArtist\n200000\n61\nhttps://example.com/a.jpg\n"
-        hear("Playing"); work.waiting.pop()(answer("playing")); m.changed.connect(lambda: seen.append((m.title, m.art)))
+        m.STILL = 0; hear("Playing"); work.waiting.pop()(answer("playing")); m.changed.connect(lambda: seen.append((m.title, m.art)))
         m.ask(b); old = work.waiting.pop(); hear("Paused"); old(answer("playing")); self.assertFalse(m.playing)  # an answer from before the pause
         work.waiting.pop()("stopped\n"); self.assertEqual(m.title, "Song"); hear("Paused"); work.waiting.pop()(answer("paused")); self.assertFalse(m.gone.isActive())
         self.assertEqual(set(seen), {("Song", "https://example.com/a.jpg")})
@@ -134,14 +134,21 @@ class MacTest(Base):
         self.assertEqual(len(waiting), 1); self.assertEqual(m.talks[b].todo, []); waiting.pop()("")  # the seek to 60 was skipped; this was the one to 90
         waiting.pop()(reply("stopped", 5)); self.assertEqual((m.title, m.playing), ("Song", True)); self.assertAlmostEqual(m.now(), 90, delta=1)  # it hasn't got there yet, so the bar stays put
     def test_bad_answers_are_doubted_but_not_for_ever(self):
-        m, b, waiting, reply = self.player(); m.heard(f"{b}.PlaybackStateChanged", {"Player State": "Stopped"}); waiting.pop()(OSError())
+        m, b, waiting, reply = self.player(); m.STILL = 0; m.heard(f"{b}.PlaybackStateChanged", {"Player State": "Stopped"}); waiting.pop()(OSError())
         for _ in range(20): m.ask(b); waiting.pop()("stopped\n")  # many, but all at once
         self.assertEqual((m.title, m.playing), ("Song", True)); m.talks[b].bad -= 9; m.ask(b); waiting.pop()("stopped\n"); until(lambda: not m.title)
         m.recheck(); waiting.pop()(reply("playing", 50)); self.assertEqual((m.title, m.playing), ("Song", True))  # and it comes back by itself
+    def test_quitting_the_player_does_not_open_it_again(self):
+        for says in ("Stopped", "Paused"):  # it says so on its way out, while macOS still counts it as open
+            m, b, waiting, reply = self.player(); m.STILL, m.GAP = .2, 50; m.heard(f"{b}.PlaybackStateChanged", {"Player State": says, "Name": "Song"}); m.recheck(); pause(100); self.assertEqual(waiting, []); AppKit.NSRunningApplication.open_apps = set(); until(lambda: not m.title); pause(300); self.assertEqual(waiting, [])
+            m, b, waiting, reply = self.player(); m.ask(b); m.heard(f"{b}.PlaybackStateChanged", {"Player State": says}); AppKit.NSRunningApplication.open_apps = set(); waiting.pop()(OSError()); pause(100); self.assertEqual(waiting, [])  # it was being asked something just then
+        m, b, waiting, reply = self.player(); m.STILL, m.GAP = .2, 50; m.heard(f"{b}.PlaybackStateChanged", {"Player State": "Paused", "Name": "Song"}); self.assertFalse(m.playing); until(lambda: waiting); waiting.pop()(reply("paused", 7)); self.assertAlmostEqual(m.now(), 7, delta=.5)  # a pause is shown at once and asked about a little later
+        said = []; real = plat_mac.script; self.addCleanup(setattr, plat_mac, "script", real); plat_mac.script = lambda text: said.append(text) or reply("playing", 5); m = plat_mac.Music(core.Worker(), False); m.GAP = 50; until(lambda: m.playing); m.next(); until(lambda: len(said) > 2); AppKit.NSRunningApplication.open_apps = set(); until(lambda: not m.title); pause(100)
+        for text in said: self.assertTrue(text.startswith(f'if application id "{b}" is running then\ntell ') and text.endswith("\nend if"), text)
     def test_skipping_fast_never_looks_stopped(self):
         b = "com.spotify.client"; AppKit.NSRunningApplication.open_apps = {b}; real = plat_mac.script; self.addCleanup(setattr, plat_mac, "script", real)
         for seed in range(2):
-            fake = Spotify(seed); plat_mac.script = fake.run; m = plat_mac.Music(core.Worker(), False); m.HOLD, m.GIVE_UP, m.GAP = .5, .6, 40; m.gone.setInterval(50); until(lambda: m.playing)
+            fake = Spotify(seed); plat_mac.script = fake.run; m = plat_mac.Music(core.Worker(), False); m.HOLD, m.GIVE_UP, m.GAP, m.STILL = .5, .6, 40, .15; m.gone.setInterval(50); until(lambda: m.playing)
             wrong = []; m.changed.connect(lambda: (m.playing and m.title) or wrong.append((m.title, m.playing)))
             for _ in range(14):
                 if fake.rnd.random() < .75: m.seek(fake.rnd.uniform(10, 250))
