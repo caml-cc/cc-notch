@@ -44,7 +44,7 @@ class MacTest(Base):
     def native(self):
         sent = []; real = plat_mac.spawn; self.addCleanup(setattr, plat_mac, "spawn", real); plat_mac.spawn = lambda *a: sent.append(a[5:])
         class Desk(QObject):
-            told = Signal(str)
+            told = Signal(str); themed = Signal()
             def __init__(s): super().__init__(); s.did, s.now = [], "one"
             def text(s, kind): return json.dumps({"kind": kind, "title": s.now})
             def do(s, *a): s.did.append(a)
@@ -68,6 +68,7 @@ class MacTest(Base):
     def test_native_widgets_hear_only_what_is_news(self):
         w, desk, sent = self.native(); sent.clear(); w.answer("todo"); w.tell("todo"); w.timer.stop(); w.send(); self.assertEqual(sent, [])  # it already has that
         desk.now = "two"; w.tell("todo"); w.tell("mail"); w.timer.stop(); w.send(); self.assertEqual(sent, [("mail", "todo")]); desk.now = "three"; w.tell("mail"); w.timer.stop(); w.send(); self.assertEqual(len(sent), 1); self.assertGreater(w.timer.interval(), 200000)  # mail waits
+        desk.themed.emit(); w.send(); self.assertEqual(sent[1:], [("mail",)])  # but not for a new look
     def test_lyrics_and_speaking_cost_no_redraw(self):
         w, desk, sent = self.native(); sent.clear(); now = {"title": "Song", "line": "one", "v": "1", "people": [{"name": "Noor", "speaking": False}]}; desk.text = lambda kind: json.dumps(now)
         self.assertEqual(json.loads(w.answer("music")), {"title": "Song", "people": [{"name": "Noor"}]}); now |= {"line": "two", "v": "2", "people": [{"name": "Noor", "speaking": True}]}; w.tell("music"); w.timer.stop(); w.send(); self.assertEqual(sent, [])

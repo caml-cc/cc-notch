@@ -19,7 +19,7 @@ Instantiator {
             Component.onCompleted: { sync(); card.now = JSON.parse(Desk.text(kind)); visible = true; Desk.settle(win) }
             Connections { target: Desk; function onChanged() { win.sync() } function onTold(kind) { if (kind === win.kind) card.now = JSON.parse(Desk.text(kind)) } }
             Card { id: card; anchors.fill: parent; kind: win.kind; movable: true
-                accent: !now || !now.accent ? Look.accent : now.accent === "system" ? Look.system : now.accent; font: now && now.font || Look.font
+                accent: !now || !now.accent ? Look.accent : now.accent === "system" ? Look.system : now.accent; system: Look.system; font: now && now.font || Look.font
                 onAct: (what, arg) => Desk.do(win.kind, what, arg)
                 onGrabbed: { win.from = Desk.pointer(); win.from.x -= win.x; win.from.y -= win.y; win.moving = true }
                 onDragged: if (win.moving) { const p = Desk.pointer(); win.x = p.x - win.from.x; win.y = p.y - win.from.y }

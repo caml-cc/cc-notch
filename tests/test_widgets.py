@@ -1,5 +1,5 @@
 """The widgets on the desktop: what they're told, what they can do, and the folders Plasma gets."""
-import json, os, tempfile, time, unittest
+import json, os, re, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace as N
 from test_core import Base, core, until
@@ -27,6 +27,15 @@ class DeskTest(Base):
         d.do("focus", "pick", "50"); self.assertEqual(self.conf["focus_minutes"], 50); d.do("focus", "toggle", ""); d.do("focus", "pick", "15"); self.assertEqual(self.conf["focus_minutes"], 50); d.do("focus", "reset", "")
         self.did.clear(); self.parts["Messages"].add({"app": "Telegram", "title": "N", "text": "t", "time": "", "entry": "org.telegram.desktop"}); d.do("messages", "open", "org.something.else"); self.assertEqual(self.did, []); d.do("messages", "open", "org.telegram.desktop"); self.assertEqual(self.did, ["org.telegram.desktop"])
         d.do("nonsense", "x", ""); self.assertEqual(d.text("nonsense"), "{}"); self.assertNotIn("kind", d.text("messages"))
+    def test_they_follow_the_look_of_the_notch(self):
+        d = self.desk(); light = lambda kind: d.look(kind)["light"]; m = self.parts["Music"]; m._tint = "#c0394b"; self.assertEqual([light(k) for k in ("music", "call", "mail")], ["#c0394b", "#555560", widgets.LIGHTS["mail"]]); self.parts["Discord"].channel_id = "1"; self.assertEqual(light("call"), widgets.LIGHTS["call"])
+        for k, v in {"glow_from": "accent", "accent": "#30d158", "glow": 50, "contrast": 200, "corner_open": 10, "focus_choices": "5 10 15 20"}.items(): self.conf.set(k, v)
+        self.assertEqual((light("mail"), light("music")), ("#30d158", "#c0394b")); self.conf.set("glow_cover", False); self.assertEqual(light("music"), "#30d158"); now = d.look("focus"); self.assertEqual((now["glow"], now["contrast"], now["corner"], now["choices"]), (50, 200, 10, [5, 10, 15, 20]))
+        d.waiting = lambda kind: kind == "todo"; d.text("todo"); d.flush(); self.told.clear(); self.conf.set("contrast", 70); until(lambda: self.told); self.assertEqual(self.told, ["todo"])
+        d = self.desk(native=lambda: True); new = []; d.themed.connect(lambda: new.append(1)); [self.conf.set("glow", v) for v in (10, 20, 30)]; self.assertEqual((new, d.calm.isActive()), ([], True))  # macOS's own wait until the slider rests
+    def test_lights_are_the_notch_s(self):
+        root = Path(widgets.__file__).parent; shade = re.search(r"color shade: opt\.glow_from.*", (root / "ui/Notch.qml").read_text()).group(); tabs = dict(re.findall(r'(\d+): (?:calling \? |opt\.glow_cover && Music\.tint \|\| )?"(#\w+)"', shade)); there = {k: tabs[n] for k, n in {"music": "0", "messages": "1", "mail": "5", "call": "7", "focus": "8", "todo": "9", "calendar": "10"}.items()}; self.assertEqual(widgets.LIGHTS, there)
+        swift = re.search(r"let lights.*", (root.parent / "packaging/widgets/Look.swift").read_text()).group(); self.assertEqual({k: "#" + v for k, v in re.findall(r'"(\w+)": 0x(\w+)', swift)}, {k: v for k, v in there.items() if k != "messages"})
     def test_mail_opens_only_its_own(self):
         d = self.desk(); box = self.parts["Mail"]; a = mail.Account({"address": "you@example.com", "host": "x", "password": "made-up-secret"}); a.status, a.items = "ready", [{"uid": 1, "title": "Noor", "text": "Hi", "time": "", "at": 1, "account": "you@example.com", "id": "a@b"}]; box.all = [a]; opened = []; box.open = lambda *x: opened.append(x)
         d.do("mail", "open", "other"); d.do("mail", "open", "a@b"); self.assertEqual(opened, [("you@example.com", "a@b")]); self.assertNotIn("made-up-secret", d.text("mail"))

@@ -330,7 +330,7 @@ class Widgets(QObject):
         super().__init__(); self.desk, self.key, self.asked, self.sent, self.has, self.soon = desk, secrets.token_hex(24), {}, {}, {}, set()
         self.timer = QTimer(self, singleShot=True); self.timer.timeout.connect(self.send)
         self.server = QTcpServer(self); self.server.newConnection.connect(self.meet); self.server.listen(QHostAddress(QHostAddress.SpecialAddress.LocalHost), 0)
-        core.write_private(self.FILE, {"port": self.server.serverPort(), "key": self.key}); desk.waiting = lambda kind: time.monotonic() - self.asked.get(kind, -1e9) < 90000; desk.told.connect(self.tell)  # one that hasn't asked for a day isn't on any desktop
+        core.write_private(self.FILE, {"port": self.server.serverPort(), "key": self.key}); desk.waiting = lambda kind: time.monotonic() - self.asked.get(kind, -1e9) < 90000; desk.told.connect(self.tell); desk.themed.connect(lambda: self.sent.clear())  # one that hasn't asked for a day isn't on any desktop
         self.reload()
     def meet(self):
         while s := self.server.nextPendingConnection():
@@ -348,7 +348,7 @@ class Widgets(QObject):
     def text(self, kind):
         """What a widget shows, without the lyrics and who's speaking: those change all the time, and each change would cost one of the day's redraws."""
         d = json.loads(self.desk.text(kind))
-        for k in ("line", "v"): d.pop(k, None)
+        for k in ("line", "v", "solid", "corner"): d.pop(k, None)  # macOS decides on the last two
         for p in d.get("people", []): p.pop("speaking", None)
         return json.dumps(d)
     def tell(self, kind):

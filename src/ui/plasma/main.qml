@@ -12,6 +12,7 @@ PlasmoidItem {
     property var now: null
     property var asked: null
     readonly property color accent: !now || !now.accent ? "#0a84ff" : now.accent === "system" ? Kirigami.Theme.highlightColor : now.accent
+    readonly property string usual: ["SF Pro Text", "SF Pro", "Inter", "Inter Variable"].find(f => Qt.fontFamilies().includes(f)) || Kirigami.Theme.defaultFont.family // as in linux/Platform/Look.qml
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Planar ? fullRepresentation : compactRepresentation
     toolTipSubText: !now ? "" : kind === "music" && now.title ? now.title + " – " + now.artist : ""
@@ -32,7 +33,7 @@ PlasmoidItem {
 
     compactRepresentation: MouseArea { onClicked: root.expanded = !root.expanded
         Glyph { anchors.centerIn: parent; width: Math.min(parent.width, parent.height) * .8; height: width; tint: Kirigami.Theme.textColor; source: Plasmoid.icon } }
-    fullRepresentation: Card { kind: root.kind; now: root.now; accent: root.accent; font: root.now && root.now.font || Kirigami.Theme.defaultFont.family
+    fullRepresentation: Card { kind: root.kind; now: root.now; accent: root.accent; system: Kirigami.Theme.highlightColor; font: root.now && root.now.font || root.usual
         Layout.preferredWidth: implicitWidth; Layout.preferredHeight: implicitHeight; Layout.minimumWidth: list ? 240 : implicitWidth; Layout.minimumHeight: implicitHeight - (list ? 120 : 0)
         onAct: (what, arg) => root.call("Do", [root.kind, what, arg]) }
 }

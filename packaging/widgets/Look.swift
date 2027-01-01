@@ -6,8 +6,8 @@ import SwiftUI
 
 extension Color {
     init?(hex: String?) {
-        guard let hex, hex.hasPrefix("#"), hex.count == 7, let n = UInt32(hex.dropFirst(), radix: 16) else { return nil }
-        self.init(red: Double(n >> 16 & 255) / 255, green: Double(n >> 8 & 255) / 255, blue: Double(n & 255) / 255)
+        guard let l = Light(hex: hex) else { return nil }
+        self.init(red: l.r, green: l.g, blue: l.b)
     }
     init(_ n: UInt32) { self.init(red: Double(n >> 16 & 255) / 255, green: Double(n >> 8 & 255) / 255, blue: Double(n & 255) / 255) }
     // The colour behind somebody's letter, the same one the notch gives them
@@ -17,8 +17,23 @@ extension Color {
     }
 }
 let live = Color(0x30d158), stop = Color(0xff453a), leave = Color(0xe0484d), dark = Color(0x1c1c1e)
-let faint = Color.white.opacity(0.66), card = Color.white.opacity(0.10), raised = Color.white.opacity(0.17)
-let lights: [String: UInt32] = ["music": 0x5b5b66, "call": 0x5754d4, "focus": 0xb3472b, "todo": 0x2c8a57, "mail": 0x2563cc, "calendar": 0xa83a5b]  // `shade` in Notch.qml
+let faint = Color.white.opacity(0.66)
+// A colour whose parts are known, so that it can be made stronger or weaker as `dim` does in Notch.qml
+struct Light {
+    var r, g, b: Double
+    init(_ n: UInt32) { r = Double(n >> 16 & 255) / 255; g = Double(n >> 8 & 255) / 255; b = Double(n & 255) / 255 }
+    init?(hex: String?) {
+        guard let hex, hex.hasPrefix("#"), hex.count == 7, let n = UInt32(hex.dropFirst(), radix: 16) else { return nil }
+        self.init(n)
+    }
+    static var system: Light {  // the accent chosen in macOS
+        var l = Light(0x0a84ff)
+        if let c = NSColor.controlAccentColor.usingColorSpace(.sRGB) { l.r = Double(c.redComponent); l.g = Double(c.greenComponent); l.b = Double(c.blueComponent) }
+        return l
+    }
+    func dim(_ k: Double) -> Color { Color(red: min(1, r * k), green: min(1, g * k), blue: min(1, b * k)) }
+}
+let lights: [String: UInt32] = ["music": 0x5b5b66, "call": 0x5754d4, "focus": 0xb3472b, "todo": 0x2c8a57, "mail": 0x2563cc, "calendar": 0xa83a5b]  // `shade` in Notch.qml, for while the notch isn't running
 
 // Draws the SVG paths the icons are written in: M L H V Q A Z, and the same in small letters
 struct Drawing: Shape {

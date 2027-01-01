@@ -5,17 +5,19 @@ from PySide6.QtGui import QCursor, QGuiApplication
 from plasmoids import KINDS
 
 WIDE, LOW, TALL, GAP = 320, 150, 300, 20
+LIGHTS = {"music": "#5b5b66", "call": "#5754d4", "focus": "#b3472b", "todo": "#2c8a57", "messages": "#1f8f5a", "mail": "#2563cc", "calendar": "#a83a5b"}  # `shade` in Notch.qml, and `lights` in Look.swift
+THEME = ("accent", "font", "glow_from", "glow_cover", "glow", "contrast", "solid", "corner_open")  # settings of the notch that the widgets follow
 def tall(kind): return TALL if kind in ("todo", "messages", "mail", "calendar") else LOW
 
 class Desk(QObject):
-    changed = Signal(); told = Signal(str)  # told: this one has something new to show
+    changed = Signal(); told = Signal(str); themed = Signal()  # told: this one has something new to show. themed: all of them look different
     def __init__(self, conf, parts, system):
         super().__init__(); self.conf, self.parts = conf, parts; self.native = bool(getattr(system, "native", lambda: False)()); self.settle_, self.more = None if self.native else getattr(system, "settle", None), getattr(system, "explore", None)
         self.said, self.zero, self.dirty, self.waiting = {}, 0.0, set(), lambda kind: False  # waiting: somebody outside is asking about this one
         self.timer = QTimer(self, singleShot=True, interval=40); self.timer.timeout.connect(self.flush)
         for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed"), ("calendar", "Calendar", "changed")):
             for s in signals: getattr(parts[part], s).connect(lambda k=kind: self.mark(k))
-        conf.edited.connect(self.edited)
+        self.calm = QTimer(self, singleShot=True, interval=1500); self.calm.timeout.connect(self.restyle); conf.edited.connect(self.edited)
         app = QGuiApplication.instance()
         for s in (app.screenAdded, app.screenRemoved, app.primaryScreenChanged): s.connect(lambda _: QTimer.singleShot(500, self.changed.emit))
     gallery = Property(bool, lambda s: s.native, constant=True)  # in macOS's own list
@@ -25,8 +27,16 @@ class Desk(QObject):
 
     def edited(self, key):
         if key == "widgets": self.changed.emit()
-        if key in ("accent", "font", "hidden_tabs", "focus_minutes"):
-            for k in KINDS: self.mark(k)
+        if key in THEME and self.native: self.calm.start()  # macOS draws them only so many times a day, so not at every step of a slider
+        elif key in (*THEME, "hidden_tabs", "focus_minutes", "focus_choices"): self.restyle()
+    def restyle(self):
+        self.themed.emit()
+        for k in KINDS: self.mark(k)
+    def theme(self, kind):
+        """The notch's own look, as set up there. An empty light or accent is the system's accent, which only the widget knows."""
+        c, tint = self.conf, self.parts["Music"].tint if kind == "music" and self.conf["glow_cover"] else ""
+        light = tint or (c["accent"] if c["glow_from"] == "accent" else "#555560" if kind == "call" and not self.parts["Discord"].inCall else LIGHTS[kind])
+        return {"accent": c["accent"], "font": c["font"], "light": light, "glow": c["glow"], "contrast": c["contrast"], "solid": c["solid"], "corner": c["corner_open"]}
     def mark(self, kind):
         if kind in self.shown or self.waiting(kind): self.dirty.add(kind); self.timer.isActive() or self.timer.start()
     def flush(self):
@@ -36,15 +46,15 @@ class Desk(QObject):
 
     def look(self, kind):
         """Everything this widget shows. Nothing in it changes by itself, such as the seconds: the widget counts those."""
-        p = self.parts; d = {"accent": self.conf["accent"], "font": self.conf["font"]}
+        p = self.parts; d = self.theme(kind)
         if kind == "music":
             m = p["Music"]; zero = time.time() - m.now()
             if abs(zero - self.zero) > .7: self.zero = zero
-            d |= {"title": m.title, "artist": m.artist, "art": m.art, "tint": m.tint, "playing": m.playing, "length": round(m.length), "line": m.line, **({"zero": round(self.zero * 1000)} if m.playing else {"at": round(m.now())})}
+            d |= {"title": m.title, "artist": m.artist, "art": m.art, "playing": m.playing, "length": round(m.length), "line": m.line, **({"zero": round(self.zero * 1000)} if m.playing else {"at": round(m.now())})}
         elif kind == "call":
             c = p["Discord"]; d |= {"status": c.status, "inCall": c.inCall, "channel": c.channel, "mute": c.mute, "deaf": c.deaf, "people": c.people}
         elif kind == "focus":
-            f = p["Focus"]; d |= {"running": f.running, "started": f.started, "length": f.length, **({"until": round(f.ends * 1000)} if f.running else {"left": f.left})}
+            f = p["Focus"]; d |= {"running": f.running, "started": f.started, "length": f.length, "choices": [int(n) for n in self.conf["focus_choices"].split()], **({"until": round(f.ends * 1000)} if f.running else {"left": f.left})}
         elif kind == "todo": d |= {"items": p["Tasks"].items, "done": p["Tasks"].done}
         elif kind == "messages": d |= {"items": [{k: m.get(k, "") for k in ("app", "title", "text", "time", "entry", "new")} for m in p["Messages"].items[:20]]}
         elif kind == "mail":

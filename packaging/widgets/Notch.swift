@@ -54,10 +54,11 @@ enum Notch {
 struct Said: Codable {
     struct Item: Codable { var id, text, title, time, place, colour: String?; var done, whole: Bool?; var start, end: Double? }
     struct Person: Codable { var name, avatar: String?; var mute, deaf: Bool? }
-    var accent, status, title, artist, art, tint, channel, font: String?
+    var accent, status, title, artist, art, channel, font, light: String?
     var playing, inCall, mute, deaf, running, started, off: Bool?
-    var length, zero, at, until, left: Double?
+    var length, zero, at, until, left, glow, contrast: Double?
     var done, unread: Int?
+    var choices: [Int]?
     var items: [Item]?
     var people: [Person]?
 }

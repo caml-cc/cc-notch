@@ -68,7 +68,12 @@ struct Board: View {
     let kind: String, now: Moment
     var said: Said { now.said ?? Said() }
     var small: Bool { family == .systemSmall }
-    var accent: Color { Color(hex: said.accent) ?? Color(0x0a84ff) }
+    // The notch's settings: theme() in widgets.py
+    var accent: Color { Color(hex: said.accent) ?? Light.system.dim(1) }
+    var contrast: Double { (said.contrast ?? 100) / 100 }
+    var card: Color { Color.white.opacity(0.09 * contrast) }
+    var raised: Color { Color.white.opacity(0.15 * contrast) }
+    var shade: Light { said.light == nil ? Light(lights[kind] ?? 0) : Light(hex: said.light) ?? Light(hex: said.accent) ?? Light.system }
     var items: [Said.Item] {
         let all = said.items ?? [], t = now.date.timeIntervalSince1970
         return kind == "calendar" ? all.filter { ($0.end ?? 0) > t || ($0.start ?? 0) >= t } : all
@@ -86,11 +91,11 @@ struct Board: View {
     // Black at the top, with the tab's light from the far corner
     var light: some View {
         GeometryReader { g in
-            let w = g.size.width, h = g.size.height, c = kind == "music" ? Color(hex: said.tint) ?? Color(lights[kind] ?? 0) : Color(lights[kind] ?? 0), reach = max(w, h) * 0.95
+            let w = g.size.width, h = g.size.height, c = shade, glow = (said.glow ?? 100) / 100, reach = max(w, h) * 0.95
             ZStack {
                 Color.black
-                RadialGradient(stops: [.init(color: c, location: 0), .init(color: c.opacity(0.5), location: 0.45), .init(color: c.opacity(0.1), location: 1)], center: UnitPoint(x: 0.06, y: 1), startRadius: 0, endRadius: reach)
-                if kind == "call", said.inCall == true { RadialGradient(colors: [Color(0x2ead6b), Color(0x1a6640).opacity(0)], center: .bottomTrailing, startRadius: 0, endRadius: w * 0.7) }
+                RadialGradient(stops: [.init(color: c.dim(glow), location: 0), .init(color: c.dim(glow * 0.5), location: 0.45), .init(color: c.dim(glow * 0.1), location: 1)], center: UnitPoint(x: 0.06, y: 1), startRadius: 0, endRadius: reach)
+                if kind == "call", said.inCall == true { RadialGradient(colors: [Color(0x34ad6b).opacity(0.8 * min(1, glow)), Color(0x1a6640).opacity(0)], center: .bottomTrailing, startRadius: 0, endRadius: w * 0.7) }
                 LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0), location: 0.8)], startPoint: .top, endPoint: .bottom)
             }.frame(width: w, height: h)
         }
@@ -265,7 +270,7 @@ struct Board: View {
                 if started {
                     if going { ProgressView(timerInterval: (end - length)...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.progressViewStyle(.linear).tint(.white).frame(height: 16) }
                     else { bar(length > 0 ? 1 - left / length : 0).frame(height: 16) }
-                } else { HStack(spacing: 8) { ForEach([15, 25, 50], id: \.self) { n in pill("", "\(n) min", Press("focus", "pick", "\(n)"), on: Int(length) == n * 60, height: 34) } } }
+                } else { HStack(spacing: 8) { ForEach((said.choices ?? [15, 25, 50]).prefix(5), id: \.self) { n in pill("", (said.choices ?? []).count > 3 ? "\(n)" : "\(n) min", Press("focus", "pick", "\(n)"), on: Int(length) == n * 60, height: 34) } } }
             }
         }
     }
