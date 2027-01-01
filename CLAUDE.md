@@ -42,7 +42,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.
 - The window is bigger than the notch. `Shape.set()` gets the visible rectangle so clicks elsewhere pass through; it's told where the notch is heading (`goal`), once, not on every frame.
 - On macOS, hover comes from polling the pointer (`Shape.hovered`), because apps that aren't in front don't get hover events. `Shape.point()` passes the position on to Qt, so `HoverHandler` works inside the notch.
-- Players say "nothing" or drop the cover for a moment when pausing. `MusicBase.update()` waits before believing it; `show()` doesn't. After a seek Spotify can also say "stopped" while it plays on, so `plat_mac.Music.doubt()` asks a few more times and goes by whether the position moves. The pointer's shape has the same limit: `own_pointer()` lifts it with a private call, and `Shape.look()` keeps the arrow while hovering.
+- Players say "nothing" or drop the cover for a moment when pausing. `MusicBase.update()` waits before believing it; `show()` doesn't. For a few seconds after a skip Spotify can also say "stopped" or "paused" while it plays on. `plat_mac.Music` speaks to it one thing at a time (`talk()`) and until `hold` trusts what was asked of it over its answers. `tests/fake_spotify.py` misbehaves the same way; test any change there against it. The pointer's shape has the same limit: `own_pointer()` lifts it with a private call, and `Shape.look()` keeps the arrow while hovering.
 - The notification monitor's D-Bus connection must never send a reply, or the bus disconnects it.
 - Discord's approval window may open only when the user presses Connect.
 

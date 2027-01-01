@@ -3,13 +3,15 @@ import sys, unittest
 from pathlib import Path
 from types import SimpleNamespace as N
 from test_core import Base, core, until
+from fake_spotify import Spotify
 sys.path.insert(0, str(Path(__file__).parent / "fake_macos"))
 for m in ("AppKit", "Foundation", "objc", "plat_mac"): sys.modules.pop(m, None)
 import AppKit, objc, plat_mac
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QEventLoop, QObject, QTimer
 from PySide6.QtQml import QQmlComponent
 from PySide6.QtQuick import QQuickView
 
+def pause(ms): l = QEventLoop(); QTimer.singleShot(ms, l.quit); l.exec()
 class Win(QObject):
     def __init__(self, **k): super().__init__(); self.__dict__.update(k)
 class Later:
@@ -69,17 +71,26 @@ class MacTest(Base):
         reply = lambda state, pos: f"{state}\nSong\nArtist\n200000\n{pos}\nhttps://example.com/a.jpg\n"
         m.ask(b); work.waiting.pop()(reply("playing", 5)); self.assertTrue(m.playing); return m, b, work.waiting, reply
     def test_a_seek_keeps_the_song(self):
-        m, b, waiting, reply = self.player(); m.seek(35); self.assertEqual(len(waiting), 1); m.seek(60); m.seek(90); self.assertEqual(len(waiting), 1)  # one at a time
-        waiting.pop()(""); self.assertEqual(len(waiting), 1); waiting.pop()(""); self.assertEqual(len(waiting), 1)  # the last place asked for, then a question
-        for pos in (90, 91, 92, 93, 94, 95, 96): (waiting.clear() or m.ask(b) or waiting.pop())(reply("stopped", pos)); self.assertEqual((m.title, m.playing), ("Song", True))
-        m.ask(b); waiting.pop()(reply("stopped", 96)); self.assertEqual((m.title, m.playing), ("Song", False))  # it's standing still
+        m, b, waiting, reply = self.player(); m.seek(35); m.seek(60); m.seek(90); self.assertEqual(len(waiting), 1); waiting.pop()("")  # one thing at a time
+        self.assertEqual(len(waiting), 1); self.assertEqual(m.talks[b].todo, []); waiting.pop()("")  # the seek to 60 was skipped; this was the one to 90
+        waiting.pop()(reply("stopped", 5)); self.assertEqual((m.title, m.playing), ("Song", True)); self.assertAlmostEqual(m.now(), 90, delta=1)  # it hasn't got there yet, so the bar stays put
     def test_bad_answers_are_doubted_but_not_for_ever(self):
-        m, b, waiting, reply = self.player()
-        m.heard(f"{b}.PlaybackStateChanged", {"Player State": "Stopped"}); self.assertEqual(m.title, "Song"); waiting.pop()(OSError())
-        for _ in range(3): m.ask(b); waiting.pop()("stopped\n")
-        self.assertEqual((m.title, m.playing), ("Song", True))
-        m.ask(b); waiting.pop()("stopped\n"); until(lambda: not m.title)
-        waiting.clear(); m.recheck(); waiting.pop()(reply("playing", 50)); self.assertEqual((m.title, m.playing), ("Song", True))  # and it comes back by itself
+        m, b, waiting, reply = self.player(); m.heard(f"{b}.PlaybackStateChanged", {"Player State": "Stopped"}); waiting.pop()(OSError())
+        for _ in range(20): m.ask(b); waiting.pop()("stopped\n")  # many, but all at once
+        self.assertEqual((m.title, m.playing), ("Song", True)); m.talks[b].bad -= 9; m.ask(b); waiting.pop()("stopped\n"); until(lambda: not m.title)
+        m.recheck(); waiting.pop()(reply("playing", 50)); self.assertEqual((m.title, m.playing), ("Song", True))  # and it comes back by itself
+    def test_skipping_fast_never_looks_stopped(self):
+        b = "com.spotify.client"; AppKit.NSRunningApplication.open_apps = {b}; real = plat_mac.script; self.addCleanup(setattr, plat_mac, "script", real)
+        for seed in range(2):
+            fake = Spotify(seed); plat_mac.script = fake.run; m = plat_mac.Music(core.Worker(), False); m.HOLD, m.GIVE_UP, m.GAP = .5, .6, 40; m.gone.setInterval(50); until(lambda: m.playing)
+            wrong = []; m.changed.connect(lambda: (m.playing and m.title) or wrong.append((m.title, m.playing)))
+            for _ in range(14):
+                if fake.rnd.random() < .75: m.seek(fake.rnd.uniform(10, 250))
+                else: m.next()
+                pause(fake.rnd.choice((5, 20, 60, 120)))
+            pause(700); self.assertEqual(wrong, [], seed); self.assertEqual(m.title, f"Song {fake.track}"); self.assertAlmostEqual(m.now(), fake.position(), delta=.1); self.assertEqual(fake.most, 1)  # never talked over itself
+            m.toggle(); until(lambda: not m.playing); self.assertEqual(m.title, f"Song {fake.track}")  # a real pause still counts, at once
+            plat_mac.script = lambda text: "stopped\n"; m.recheck(); until(lambda: not m.title)  # and so does a real end
     def test_buttons_light_up_and_go_dark(self):
         v = QQuickView(); c = QQmlComponent(v.engine()); c.setData(b"import QtQuick; Item { width: 680; height: 492; property bool lit: h.hovered; Item { x: 300; width: 40; height: 30; HoverHandler { id: h } } }", "")
         r = c.create(); v.resize(680, 492); v.setContent("", c, r); v.show(); s = plat_mac.Shape(core.DEFAULTS); s.attach(v); s.set(250, 0, 180, 32)
