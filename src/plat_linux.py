@@ -1,5 +1,5 @@
 """KDE Plasma 6 on Wayland. Talks to Plasma, media players and notifications over D-Bus."""
-import glob, html, os, re, shutil, subprocess, sys, time
+import glob, html, json, os, re, shutil, subprocess, sys, time
 import dbus, dbus.lowlevel, dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
 from pathlib import Path
@@ -125,6 +125,26 @@ class Mail(MailBase):
             if app and shutil.which("kstart"): spawn("kstart", "--application", app)
         self.work.run(lambda: out("xdg-mime", "query", "default", "x-scheme-handler/mailto"), go)
 
+def sounds(dump):
+    """The speakers, microphones and playing apps in what pw-dump says. An app with several streams is one entry, with all their ids."""
+    nodes, clients, chosen, r = [], {}, {}, {"outputs": [], "inputs": [], "players": []}
+    for o in dump:
+        if o.get("type") == "PipeWire:Interface:Node": i = o.get("info") or {}; nodes.append((str(o["id"]), i.get("props") or {}, i.get("state"), ((i.get("params") or {}).get("Props") or [{}])[0]))
+        elif o.get("type") == "PipeWire:Interface:Client": clients[o["id"]] = (o.get("info") or {}).get("props") or {}
+        elif (o.get("props") or {}).get("metadata.name") == "default": chosen.update({m["key"]: (m["value"] if isinstance(m["value"], dict) else {}).get("name") for m in o.get("metadata") or [] if m.get("key")})
+    for i, p, state, now in nodes:
+        kind, name = p.get("media.class"), p.get("node.name")
+        for k, key, d in (("Audio/Sink", "outputs", "sink"), ("Audio/Source", "inputs", "source")):
+            if kind == k or kind == k + "/Virtual": r[key].append({"id": i, "name": str(p.get("node.description") or p.get("node.nick") or name), "on": name == chosen.get(f"default.audio.{d}")})
+        if kind != "Stream/Output/Audio" or state != "running": continue
+        app, program = str(p.get("application.name") or ""), str(p.get("application.process.binary") or clients.get(p.get("client.id"), {}).get("application.process.binary") or "").rsplit("/", 1)[-1]
+        if program and (not app or app.startswith(("WEBRTC", "ALSA plug-in", "PipeWire ALSA")) or (app == "Chromium" and "chrom" not in program.lower())): app = program  # what the sound library is called, not the app
+        app = app or str(p.get("node.description") or name); app = app[:1].upper() + app[1:]
+        volume = round(max(now.get("channelVolumes") or [1.0]) ** (1 / 3), 2); had = next((a for a in r["players"] if a["name"] == app), None)
+        if had: had["id"] += "," + i; had["muted"] = had["muted"] and bool(now.get("mute")); had["volume"] = max(had["volume"], volume)
+        else: r["players"].append({"id": i, "name": app, "volume": volume, "muted": bool(now.get("mute"))})
+    return r
+
 class Tools(ToolsBase):
     BRIGHTNESS_NOTE = "Plasma isn't offering brightness control for this screen."
     LIGHT = "org.kde.Solid.PowerManagement.Actions.BrightnessControl"
@@ -139,6 +159,8 @@ class Tools(ToolsBase):
         r = {}
         try: v = out("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"); r["vol"], r["mut"] = float(v.split()[1]), "MUTED" in v
         except Exception: pass
+        try: r.update(sounds(json.loads(out("pw-dump"))))
+        except Exception: pass  # no PipeWire tools
         try:
             r["wifi"] = out("nmcli", "-t", "-f", "WIFI", "general").strip()
             r["ssid"] = next((l[4:].replace("\\:", ":") for l in out("nmcli", "-t", "-f", "ACTIVE,SSID", "device", "wifi", "list", "--rescan", "no").splitlines() if l.startswith("yes:")), "")
@@ -156,6 +178,10 @@ class Tools(ToolsBase):
     def sendBrightness(self, v):
         if self.maxb: self.light().setBrightnessSilent(dbus.Int32(round(v * self.maxb)), dbus_interface=self.LIGHT, **IGNORE)
     def flipMute(self): self.then("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle")
+    def each(self, pid, *a): self.work.run(lambda: [out("wpctl", a[0], i, *a[1:]) for i in pid.split(",")], lambda r: self.pending or self.loadControls())
+    def sendPlayer(self, pid, v): self.each(pid, "set-volume", f"{v:.2f}")
+    def mutePlayer(self, pid, on): self.each(pid, "set-mute", "1" if on else "0")
+    def useDevice(self, output, did): self.then("wpctl", "set-default", did)
     def flipWifi(self): self.then("nmcli", "radio", "wifi", "off" if self._wifi == "enabled" else "on")
     def openWifi(self): spawn("kcmshell6", "kcm_networkmanagement")
 

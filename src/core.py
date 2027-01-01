@@ -475,16 +475,20 @@ class MessagesBase(QObject):
 
 class ToolsBase(QObject):
     """Clipboard, shelf and controls. Systems fill in the methods at the bottom."""
-    clipsChanged = Signal(); shelfChanged = Signal(); changed = Signal()
+    clipsChanged = Signal(); shelfChanged = Signal(); changed = Signal(); soundsChanged = Signal()
     BRIGHTNESS_NOTE, clip_keep = "", 24
     def __init__(self, work):
         super().__init__(); self.work, self._clips = work, []
         self._shelf = [u for u in read_json(STATE / "shelf.json", []) if isinstance(u, str)]
         self._vol, self._volMuted, self._wifi, self._ssid, self._bright = -1.0, False, "", "", -1.0
+        self._outputs, self._inputs, self._players, self._hears, self.touched = [], [], [], False, 0.0
         self.pending = {}; self.flush = QTimer(self, interval=60, singleShot=True); self.flush.timeout.connect(self.push)
     clips = prop("QVariantList", "_clips", clipsChanged)
     volume = prop(float, "_vol", changed); volumeMuted = prop(bool, "_volMuted", changed)
     wifi = prop(str, "_wifi", changed); ssid = prop(str, "_ssid", changed); brightness = prop(float, "_bright", changed)
+    outputs = prop("QVariantList", "_outputs", soundsChanged); inputs = prop("QVariantList", "_inputs", soundsChanged)  # id, name, and on for the one in use
+    players = prop("QVariantList", "_players", soundsChanged)  # the apps playing sound: id, name, muted, and volume, which is below 0 where the system doesn't let others set it
+    hearsPlayers = prop(bool, "_hears", soundsChanged)         # false where the system doesn't say who's playing
     brightnessNote = Property(str, lambda s: s.BRIGHTNESS_NOTE, constant=True)
     shelf = Property("QVariantList", lambda s: [{"url": u, "strict": bytes(QUrl(u).toEncoded()).decode(), "name": QUrl(u).fileName() or u, "gone": not os.path.exists(QUrl(u).toLocalFile())} for u in s._shelf], notify=shelfChanged)
 
@@ -505,21 +509,34 @@ class ToolsBase(QObject):
         if u in self._shelf: launch(u)
 
     # sliders: shown at once, sent at most every 60 ms
-    def soon(self, what): self.pending[what] = 1; self.changed.emit(); self.flush.isActive() or self.flush.start()
+    def soon(self, what, value=1): self.pending[what] = value; self.touched = time.monotonic(); self.changed.emit(); self.flush.isActive() or self.flush.start()
     def push(self):
         p, self.pending = self.pending, {}
         if "volume" in p: self.sendVolume(self._vol)
         if "brightness" in p: self.sendBrightness(self._bright)
+        for k, v in p.items():
+            if isinstance(k, tuple): self.sendPlayer(k[1], v)
+    # The list isn't changed here: its rows would be made anew, and the slider lost from under the pointer
+    @Slot(str, float)
+    def setPlayer(self, pid, v): self.soon(("player", pid), max(0.0, min(1.0, v)))
+    @Slot(str)
+    def togglePlayer(self, pid):
+        p = next((p for p in self._players if p["id"] == pid), None)
+        if p: self.touched = time.monotonic(); self.mutePlayer(pid, not p["muted"])
+    @Slot(bool, str)
+    def choose(self, output, did): self.touched = time.monotonic(); self.useDevice(output, did)
     @Slot(float)
     def setVolume(self, v): self._vol = max(0.0, min(1.0, v)); self.soon("volume")
     @Slot(float)
     def setBrightness(self, v): self._bright = max(0.02, min(1.0, v)); self.soon("brightness")
-    def gotControls(self, r):
-        if isinstance(r, Exception) or self.pending: return
+    def gotControls(self, r, asked=float("inf")):
+        if isinstance(r, Exception) or self.pending or asked < self.touched: return  # something was changed since, so this is how it was before
+        sounds = (r.get("outputs", []), r.get("inputs", []), r.get("players", []), "players" in r)
+        if sounds != (self._outputs, self._inputs, self._players, self._hears): self._outputs, self._inputs, self._players, self._hears = sounds; self.soundsChanged.emit()
         self._vol, self._volMuted, self._wifi, self._ssid = r.get("vol", -1.0), r.get("mut", False), r.get("wifi", ""), r.get("ssid", ""); self.changed.emit()
     def then(self, *a): self.work.run(lambda: out(*a), lambda r: self.loadControls())
     @Slot()
-    def loadControls(self): self.work.run(self.look, self.gotControls); self.readBrightness()
+    def loadControls(self): now = time.monotonic(); self.work.run(self.look, lambda r: self.gotControls(r, now)); self.readBrightness()
     @Slot()
     def loadClips(self): self.readClips()
     @Slot(str)
@@ -531,12 +548,15 @@ class ToolsBase(QObject):
     @Slot()
     def wifiSettings(self): self.openWifi()
 
-    def look(self): return {}            # runs on a worker thread: vol 0..1, mut, wifi "enabled"/"disabled", ssid
+    def look(self): return {}            # runs on a worker thread: vol 0..1, mut, wifi "enabled"/"disabled", ssid, outputs, inputs, players
     def readBrightness(self): pass
     def sendVolume(self, v): pass
     def sendBrightness(self, v): pass
     def readClips(self): pass
     def writeClip(self, text): pass
     def flipMute(self): pass
+    def sendPlayer(self, pid, v): pass
+    def mutePlayer(self, pid, on): pass
+    def useDevice(self, output, did): pass
     def flipWifi(self): pass
     def openWifi(self): pass

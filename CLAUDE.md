@@ -51,6 +51,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 - The look follows Windrobe's notch (windrobe.yunocreates.pro) on both systems: black at the screen's edge, a light in the far corner (`shade`, the cover's colour for music), tabs along the edge, white pills for what's on, and only as tall as the tab needs (`bodyHeight`). Use our own drawings, not theirs, and no app logos. Don't use the desktop's icon theme; a new icon has to be drawn in `Glyph.qml`.
 - `Shape` in QML is our own object. Import QtQuick.Shapes under a name (`Vector`), or it hides ours and clicks stop passing through.
 - Don't name a QML property `on` plus a capital letter. Qt reads it as a signal handler, and on Fedora's Qt it silently comes back empty.
+- In the sound tab, `setPlayer()` must not change `players`: that makes the rows anew and the slider is lost while it's being dragged. `gotControls()` drops answers that were asked for before the last change.
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.
 - The window is bigger than the notch. `Shape.set()` gets the visible rectangle so clicks elsewhere pass through; it's told where the notch is heading (`goal`), once, not on every frame.
 - On Linux the notch covers Plasma's panel from the overlay layer: in the top layer, where the panel is, a click on the panel raises it over the notch. The overlay layer is also over fullscreen apps, so `Shape.clear` moves it back to the top layer while one is in front, and until KWin has answered.

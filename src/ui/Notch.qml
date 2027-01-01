@@ -78,7 +78,7 @@ Item {
     // Just as tall as what's on the tab
     readonly property int bodyHeight: { const list = (l, n) => n ? Math.max(50, Math.min(opt.list_height, l.contentHeight)) : 110
         switch (tab) { case 0: return sung && Config.values.lyrics ? 168 : 108; case 1: return list(messageList, Messages.items.length); case 2: return list(clipList, Tools.clips.length); case 3: return (Tools.shelf.length > 5 ? 206 : 110) + (Store.note ? 26 : 0)
-        case 4: return controls.implicitHeight; case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 7: return calling ? 130 : 84; case 8: return 76; case 9: return Math.min(opt.list_height, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
+        case 4: return Math.min(370, controls.implicitHeight); case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 7: return calling ? 130 : 84; case 8: return 76; case 9: return Math.min(opt.list_height, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
     readonly property rect goal: Qt.rect(Math.round((width - goalWidth) * Config.values.position / 100), low ? height - goalHeight : 0, goalWidth, goalHeight)
     onGoalChanged: Qt.callLater(reshape)
     function enter() {
@@ -94,7 +94,7 @@ Item {
     function reshape() { Shape.set(goal.x, goal.y, goal.width, goal.height) }
     function has(key) { return !Config.values.hidden_tabs.includes(key) && (key !== "messages" || Messages.available) }
     function peekAt(items, page) { if (!items.length) return; note = opt.peek_private && (page === 1 || page === 5) ? Object.assign({}, items[0], { text: page === 5 ? "New mail" : "New message" }) : items[0]; noteTab = page; peek = true; peekEnd.restart() }
-    function show(i) { typing = false; if (i === 9) Tasks.load(); if (!shown.some(t => t.page === i)) i = shown[0].page; tab = i; if (i === 1) Messages.read(); if (i === 5) Mail.read(); if (i === 2) Tools.loadClips(); if (i === 3) Store.check(); if (i === 4) Tools.loadControls() }
+    function show(i) { typing = false; if (i === 9) Tasks.load(); if (!shown.some(t => t.page === i)) i = shown[0].page; tab = i; if (i === 1) Messages.read(); if (i === 5) Mail.read(); if (i === 2) Tools.loadClips(); if (i === 3) Store.check(); if (i === 4) { controls.choosing = ""; panel.contentY = 0; Tools.loadControls() } }
 
     Connections { target: Messages; function onArrived() { if (win.open && win.tab === 1) Messages.read(); else if (!win.open && win.has("messages") && Config.values.message_peek) win.peekAt(Messages.items, 1) } }
     Connections { target: Mail; function onArrived() { if (win.open && win.tab === 5) Mail.read(); else if (!win.open && win.has("mail") && Config.values.mail_peek) win.peekAt(Mail.news, 5) } }
@@ -106,7 +106,7 @@ Item {
     Timer { id: peekEnd; interval: Config.values.peek_seconds * 1000; onTriggered: win.peek = false }
     Timer { id: opener; interval: Config.values.open_delay; onTriggered: win.enter() }
     Timer { id: closer; interval: win.settling ? 2500 : Config.values.close_delay; onTriggered: if (!(win.typing && win.active)) { win.open = false; win.typing = false } }
-    Timer { interval: 2500; running: win.open && win.tab === 4; repeat: true; onTriggered: if (!vol.pressed && !sun.pressed) Tools.loadControls() }
+    Timer { interval: 2500; running: win.open && win.tab === 4; repeat: true; onTriggered: if (!vol.pressed && !sun.pressed && !controls.sliding) Tools.loadControls() }
 
     // Core Animation's default curve. One that starts at full speed covers 100 pixels in its first frame, which looks like stutter however steady the frames are.
     component Glide: NumberAnimation { duration: 380 * win.pace; easing.type: Easing.BezierSpline; easing.bezierCurve: win.curves[win.opt.curve] }
@@ -601,7 +601,8 @@ Item {
                     }
 
                     Item {
-                        ColumnLayout { id: controls; width: parent.width; spacing: 10
+                        Flickable { id: panel; anchors.fill: parent; contentHeight: controls.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds; interactive: contentHeight > height
+                        ColumnLayout { id: controls; objectName: "controls"; property string choosing: ""; property bool sliding: false; width: parent.width; spacing: 10
                             RowLayout { visible: !!Tools.wifi; Layout.fillWidth: true; spacing: 14
                                 Btn { size: 46; icon: Tools.wifi === "enabled" ? "network-wireless-symbolic" : "network-wireless-disconnected-symbolic"; on: Tools.wifi === "enabled"; onHit: Tools.toggleWifi() }
                                 ColumnLayout { Layout.fillWidth: true; spacing: 1
@@ -611,8 +612,33 @@ Item {
                             RowLayout { visible: Tools.volume >= 0; Layout.fillWidth: true; spacing: 10
                                 Track { id: vol; Layout.fillWidth: true; icon: "audio-volume-high-symbolic"; label: Tools.volumeMuted ? "Muted" : "Sound"; opacity: Tools.volumeMuted ? .5 : 1; value: Tools.volume; onMoved: v => Tools.setVolume(v) }
                                 Btn { size: 42; glyph: .45; icon: "audio-volume-muted-symbolic"; on: Tools.volumeMuted; onHit: Tools.toggleVolume() } }
+                            Card { visible: Tools.outputs.length + Tools.inputs.length > 0
+                                Repeater { model: [[true, "Output", Tools.outputs], [false, "Input", Tools.inputs]]
+                                    ColumnLayout { id: end; required property var modelData; readonly property string name: modelData[1]; readonly property var all: modelData[2]; readonly property bool wide: controls.choosing === name; visible: all.length > 0; Layout.fillWidth: true; spacing: 0
+                                        Line { label: end.name
+                                            Btn { size: 24; on: end.wide; readonly property string used: (end.all.find(d => d.on) || { name: "Choose" }).name; label: used.length > 44 ? used.slice(0, 43) + "…" : used; onHit: controls.choosing = end.wide ? "" : end.name } }
+                                        Repeater { model: end.wide ? end.all : []
+                                            Item { id: device; required property var modelData; Layout.fillWidth: true; implicitHeight: 30
+                                                Rectangle { anchors.fill: parent; anchors.leftMargin: -6; anchors.rightMargin: -6; radius: 10; color: dh.hovered ? win.raised : "transparent" }
+                                                Glyph { x: 2; anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; visible: device.modelData.on; source: "dialog-ok"; tint: win.accent }
+                                                T { x: 26; width: parent.width - 30; height: parent.height; verticalAlignment: Text.AlignVCenter; text: device.modelData.name; font.pixelSize: 12 }
+                                                HoverHandler { id: dh; cursorShape: Qt.PointingHandCursor }
+                                                TapHandler { onTapped: { if (!device.modelData.on) Tools.choose(end.modelData[0], device.modelData.id); controls.choosing = "" } }
+                                                Accessible.role: Accessible.RadioButton; Accessible.name: device.modelData.name; Accessible.checked: device.modelData.on } }
+                                        Item { visible: end.wide; implicitHeight: 6 } } } }
+                            Card { visible: Tools.hearsPlayers
+                                Line { visible: !Tools.players.length; label: "Apps"; note: "None is playing sound" }
+                                Repeater { model: Tools.players
+                                    Item { id: player; required property var modelData; property real level: modelData.volume; readonly property bool fixed: modelData.volume < 0; Layout.fillWidth: true; implicitHeight: 38
+                                        Rectangle { visible: player.y > 0; width: parent.width; height: 1; color: "#14ffffff" }
+                                        RowLayout { anchors.fill: parent; spacing: 12
+                                            T { Layout.preferredWidth: player.fixed ? -1 : 150; Layout.fillWidth: player.fixed; text: player.modelData.name; opacity: player.modelData.muted ? .5 : 1 }
+                                            T { visible: player.fixed; text: "Playing"; color: win.faint; font.pixelSize: 11 }
+                                            Track { visible: !player.fixed; Layout.fillWidth: true; opacity: player.modelData.muted ? .5 : 1; value: player.level; onPressedChanged: controls.sliding = pressed; onMoved: v => { player.level = v; Tools.setPlayer(player.modelData.id, v) }; Component.onDestruction: controls.sliding = false; Accessible.name: player.modelData.name }
+                                            Btn { visible: !player.fixed; size: 26; glyph: .55; icon: player.modelData.muted ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic"; on: player.modelData.muted; Accessible.name: "Mute " + player.modelData.name; onHit: Tools.togglePlayer(player.modelData.id) } } } } }
                             Track { id: sun; visible: Tools.brightness >= 0; Layout.fillWidth: true; icon: "brightness-high-symbolic"; label: "Brightness"; value: Tools.brightness; onMoved: v => Tools.setBrightness(v) }
                             T { Layout.fillWidth: true; visible: Tools.brightness < 0 && !!Tools.brightnessNote; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Tools.brightnessNote } }
+                        }
                     }
 
                     Item {

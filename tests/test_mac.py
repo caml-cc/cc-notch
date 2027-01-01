@@ -28,6 +28,19 @@ class MacTest(Base):
                 if k in " ".join(a): return v
             return ""
         plat_mac.out = out; AppKit.NSRunningApplication.open_apps = set()
+    def test_devices_and_who_is_playing(self):
+        class Audio:
+            has = {(1, "dOut"): 10, (1, "dIn "): 11, (12, "hidn"): 1, (21, "piro"): 1, (22, "piro"): 0, (23, "piro"): 1, (24, "piro"): 1, (25, "piro"): 1}; names = {10: "Speakers", 11: "Microphone", 12: "Hidden"}; used = []
+            bundles = {21: "com.google.Chrome.helper", 22: "com.quiet", 23: "com.apple.WebKit.GPU", 24: "com.circuitcamel.cc-notch.listener", 25: ""}
+            def number(self, t, w): return self.has.get((t, w), 0)
+            def numbers(self, t, w): return {"dev#": [10, 11, 12], "prs#": [21, 22, 23, 24, 25]}[w]
+            def raw(self, t, w, scope="glob"): return b"x" if w == "prs#" or (t, scope) in ((10, "outp"), (11, "inpt"), (12, "outp")) else b""
+            def text(self, t, w): return self.names[t] if w == "lnam" else self.bundles[t]
+            def use(self, w, d): self.used.append((w, d))
+        t = plat_mac.Tools(core.Worker()); t.audio = Audio(); real = plat_mac.NSRunningApplication; self.addCleanup(setattr, plat_mac, "NSRunningApplication", real)
+        plat_mac.NSRunningApplication = N(runningApplicationsWithBundleIdentifier_=lambda b: [N(localizedName=lambda: "Google Chrome")] if b == "com.google.Chrome" else [], runningApplicationWithProcessIdentifier_=lambda p: None)
+        r = t.sounds(); self.assertEqual((r["outputs"], r["inputs"]), ([{"id": "10", "name": "Speakers", "on": True}], [{"id": "11", "name": "Microphone", "on": True}])); self.assertEqual([(p["name"], p["volume"]) for p in r["players"]], [("Google Chrome", -1), ("Safari", -1)])
+        done = []; t.loadControls = lambda: done.append(1); t.useDevice(False, "11"); until(lambda: done); self.assertEqual(Audio.used, [("dIn ", 11)])
     def test_wraps_the_housing_and_only_takes_the_mouse_there(self):
         s = plat_mac.Shape(core.DEFAULTS); self.assertEqual((s.cutWidth, s.cutHeight), (180, 32))
         s.attach(Win(winId=lambda: 1, width=lambda: 680, height=lambda: 492)); f = objc.window.frame()

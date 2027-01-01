@@ -23,6 +23,14 @@ class Base(unittest.TestCase):
         core.http_json = fake; real_bytes = core.http_bytes; self.addCleanup(setattr, core, "http_bytes", real_bytes); self.pictures = {}
         core.http_bytes = lambda url: self.pictures[url]
 
+class ControlsTest(Base):
+    def test_apps_and_devices(self):
+        t = core.ToolsBase(core.Worker()); did = []; told = []; t.soundsChanged.connect(lambda: told.append(1)); t.sendPlayer = lambda *a: did.append(a); t.mutePlayer = lambda *a: did.append(a); t.useDevice = lambda *a: did.append(a)
+        now = {"outputs": [{"id": "1", "name": "A", "on": True}], "inputs": [], "players": [{"id": "7", "name": "P", "volume": .5, "muted": False}]}
+        t.gotControls(now); t.gotControls(dict(now)); self.assertEqual((len(told), t.hearsPlayers, t.outputs, t.players), (1, True, now["outputs"], now["players"]))  # rows are only made anew when something is different
+        asked = time.monotonic(); t.setPlayer("7", .2); t.setPlayer("7", 3); until(lambda: did); self.assertEqual(did, [("7", 1.0)]); t.gotControls({}, asked); self.assertEqual(t.players, now["players"])  # an answer from before the change
+        t.togglePlayer("7"); t.togglePlayer("gone"); t.choose(True, "1"); self.assertEqual(did[1:], [("7", True), (True, "1")]); t.gotControls({}); self.assertEqual((t.players, t.hearsPlayers), ([], False))
+
 class DiscordTest(Base):
     def start(self, creds):
         core.write_private(core.CONF / "discord.json", creds); path = os.path.join(self.dir.name, "discord-ipc-0")

@@ -175,18 +175,62 @@ class Com:
         p = c_void_p(); self(place, *args, byref(p), takes=(*takes, POINTER(c_void_p))); return Com(p)
     def __enter__(self): return self
     def __exit__(self, *e): ctypes.WINFUNCTYPE(c_ulong, c_void_p)(ctypes.cast(ctypes.cast(self.p, POINTER(c_void_p))[0], POINTER(c_void_p))[2])(self.p)  # Release
+SESSIONS, SESSION, LEVEL, POLICY, MAKER = "77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F", "BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D", "87CE5498-68D6-44E5-9215-6DA47EF883D8", "F8679F50-850A-41CF-9C72-430F290290C8", "870AF99C-171D-4F9E-AF0D-E63DF40C2BC9"
 VOLUME, CLIENT, CAPTURE = "5CDF2C82-841E-4546-9722-0CF74078229A", "1CB9AD4C-DBFA-4C32-B178-C2F568A703B2", "C8ADBD64-E71E-48A0-A4DE-185C395CD317"
+def create(what, kind):
+    ole32.CoInitializeEx(None, 0); p = c_void_p(); hr = says(ole32, "CoCreateInstance", c_long, c_void_p, c_void_p, wintypes.DWORD, c_void_p, c_void_p)(byref(GUID(what)), None, 23, byref(GUID(kind)), byref(p))
+    if hr < 0: raise OSError(f"can't make {what}")
+    return Com(p)
+def sound_system(): return create("BCDE0395-E52F-467C-8E3D-C4579291692E", "A95664D2-9614-4F35-A746-DE8DB63617E6")
+def words(thing, place):
+    """A text that a COM object hands over, which has to be freed."""
+    p = c_void_p(); thing(place, byref(p), takes=(c_void_p,)); r = ctypes.wstring_at(p) if p else ""; ole32.CoTaskMemFree(p); return r
+def title(device):
+    with device.get(4, 0, takes=(wintypes.DWORD,)) as store:
+        key, v = ctypes.create_string_buffer(uuid.UUID("a45c254e-df1c-4efd-8020-67d146a850e0").bytes_le + (14).to_bytes(4, "little"), 20), (c_uint64 * 3)()  # the name shown in Settings; a PROPVARIANT
+        store(5, key, byref(v), takes=(c_void_p, c_void_p)); r = ctypes.wstring_at(v[1]) if v[0] & 0xFFFF == 31 and v[1] else ""; ole32.PropVariantClear(byref(v)); return r
+def every(devices, flow):
+    """The speakers (0) or microphones (1) that are plugged in."""
+    with devices.get(3, flow, 1, takes=(c_int, wintypes.DWORD)) as all_:
+        n = c_uint(); all_(3, byref(n), takes=(c_void_p,))
+        for i in range(n.value):
+            with all_.get(4, i, takes=(c_uint,)) as d: yield d
+def sessions(devices):
+    """Every app that's playing right now: its process, and its own volume."""
+    for d in every(devices, 0):
+        with d.get(3, byref(GUID(SESSIONS)), 23, None, takes=(c_void_p, wintypes.DWORD, c_void_p)) as m, m.get(5) as found:
+            n = c_int(); found(3, byref(n), takes=(c_void_p,))
+            for i in range(n.value):
+                with found.get(4, i, takes=(c_int,)) as s:
+                    state, pid = c_int(), wintypes.DWORD(); s(3, byref(state), takes=(c_void_p,))
+                    try:
+                        with s.get(0, byref(GUID(SESSION)), takes=(c_void_p,)) as more: more(14, byref(pid), takes=(c_void_p,))
+                        level = s.get(0, byref(GUID(LEVEL)), takes=(c_void_p,))
+                    except OSError: continue  # this one doesn't say, or has just gone
+                    with level:
+                        if state.value == 1 and pid.value not in (0, os.getpid()): yield pid.value, level  # 0: Windows' own sounds
+def program_path(pid):
+    h = openProcess(0x1000, False, pid)
+    if not h: return ""
+    b, n = ctypes.create_unicode_buffer(600), wintypes.DWORD(600); ok = imageName(h, 0, b, byref(n)); closeHandle(h); return b.value if ok else ""
+def app_name(path):
+    """What a program calls itself, such as Google Chrome for chrome.exe."""
+    v, plain = ctypes.WinDLL("version"), path.rsplit("\\", 1)[-1].removesuffix(".exe"); plain = plain[:1].upper() + plain[1:]
+    size = says(v, "GetFileVersionInfoSizeW", wintypes.DWORD, c_wchar_p, c_void_p)(path, None); b = ctypes.create_string_buffer(size or 1); p, n = c_void_p(), c_uint()
+    ask = says(v, "VerQueryValueW", wintypes.BOOL, c_void_p, c_wchar_p, c_void_p, c_void_p)
+    if not size or not says(v, "GetFileVersionInfoW", wintypes.BOOL, c_wchar_p, wintypes.DWORD, wintypes.DWORD, c_void_p)(path, 0, size, b) or not ask(b, "\\VarFileInfo\\Translation", byref(p), byref(n)) or n.value < 4: return plain
+    lang = ctypes.string_at(p, 4); lang = f"{int.from_bytes(lang[:2], 'little'):04x}{int.from_bytes(lang[2:], 'little'):04x}"
+    return (ctypes.wstring_at(p).strip() if ask(b, f"\\StringFileInfo\\{lang}\\FileDescription", byref(p), byref(n)) and n.value else "") or plain
+
 def speakers(what):
     """The default speakers, as an object of this kind."""
-    ole32.CoInitializeEx(None, 0); p = c_void_p(); hr = says(ole32, "CoCreateInstance", c_long, c_void_p, c_void_p, wintypes.DWORD, c_void_p, c_void_p)(byref(GUID("BCDE0395-E52F-467C-8E3D-C4579291692E")), None, 23, byref(GUID("A95664D2-9614-4F35-A746-DE8DB63617E6")), byref(p))
-    if hr < 0: raise OSError("no sound system")
-    with Com(p) as devices, devices.get(4, 0, 1, takes=(c_int, c_int)) as device: return device.get(3, byref(GUID(what)), 23, None, takes=(c_void_p, wintypes.DWORD, c_void_p))
+    with sound_system() as devices, devices.get(4, 0, 1, takes=(c_int, c_int)) as device: return device.get(3, byref(GUID(what)), 23, None, takes=(c_void_p, wintypes.DWORD, c_void_p))
 
 class Tools(ToolsBase):
     BRIGHTNESS_NOTE = "Windows only offers brightness control for a laptop's own screen."
     LIGHT = "Get-CimInstance -Namespace root/WMI -ClassName "
     def __init__(self, rt, work):
-        super().__init__(work); self.rt, self.setting, self.want, self.looked = rt, {}, {}, -1e9; self.board = QGuiApplication.clipboard()
+        super().__init__(work); self.rt, self.setting, self.want, self.looked, self.names = rt, {}, {}, -1e9, {}; self.board = QGuiApplication.clipboard()
         self.secret = [formatId(n) for n in ("ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore")]; self.history = formatId("CanIncludeInClipboardHistory"); self.board.dataChanged.connect(self.watch)
     def watch(self):
         if any(hasFormat(f) for f in self.secret): return  # password managers set these
@@ -201,9 +245,38 @@ class Tools(ToolsBase):
             with speakers(VOLUME) as v:
                 level, mute = c_float(), c_int(); v(9, byref(level), takes=(c_void_p,)); v(15, byref(mute), takes=(c_void_p,)); r["vol"], r["mut"] = level.value, bool(mute.value)
         except OSError: pass
+        try: r.update(self.sounds())
+        except OSError: pass
         try: r["wifi"], r["ssid"] = self.rt.wait(self.radio())
         except Exception: pass  # no Wi-Fi here, or winrt is missing
         return r
+    def sounds(self):
+        r = {"outputs": [], "inputs": [], "players": []}
+        with sound_system() as devices:
+            for flow, key in ((0, "outputs"), (1, "inputs")):
+                try:
+                    with devices.get(4, flow, 1, takes=(c_int, c_int)) as d: used = words(d, 5)
+                except OSError: used = ""  # none at all
+                for d in every(devices, flow): i = words(d, 5); r[key].append({"id": i, "name": title(d) or "Unknown", "on": i == used})
+            for pid, level in sessions(devices):
+                path = program_path(pid); v, mute = c_float(), c_int(); level(4, byref(v), takes=(c_void_p,)); level(6, byref(mute), takes=(c_void_p,))
+                if not path: continue
+                if path not in self.names: self.names[path] = app_name(path)
+                had = next((p for p in r["players"] if p["id"] == path), None)
+                if had: had["volume"], had["muted"] = max(had["volume"], round(v.value, 2)), had["muted"] and bool(mute.value)
+                else: r["players"].append({"id": path, "name": self.names[path], "volume": round(v.value, 2), "muted": bool(mute.value)})
+        return r
+    def eachOf(self, path, do):
+        with sound_system() as devices:
+            for pid, level in sessions(devices):
+                if program_path(pid) == path: do(level)
+    def sendPlayer(self, pid, v): self.latest(pid, v, lambda v: self.eachOf(pid, lambda level: level(3, v, None, takes=(c_float, c_void_p))))
+    def mutePlayer(self, pid, on): self.work.run(lambda: self.eachOf(pid, lambda level: level(5, on, None, takes=(c_int, c_void_p))), lambda r: self.loadControls())
+    def useDevice(self, output, did):
+        def send():  # Windows has no official call for this; it's the one its own Settings uses
+            with create(MAKER, POLICY) as p:
+                for role in range(3): p(13, did, role, takes=(c_wchar_p, c_int))
+        self.work.run(send, lambda r: self.loadControls())
     async def radio(self, flip=False):
         from winrt.windows.devices.radios import Radio, RadioKind, RadioState
         from winrt.windows.networking.connectivity import NetworkInformation
@@ -293,9 +366,7 @@ class Shape(QObject):
         return (r.left, r.top, r.right, r.bottom) == (i.all.left, i.all.top, i.all.right, i.all.bottom)
     @staticmethod
     def program(f):
-        pid = wintypes.DWORD(); ownerOf(f, byref(pid)); h = openProcess(0x1000, False, pid.value)
-        if not h: return ""
-        b, n = ctypes.create_unicode_buffer(600), wintypes.DWORD(600); ok = imageName(h, 0, b, byref(n)); closeHandle(h); return b.value.rsplit("\\", 1)[-1] if ok else ""
+        pid = wintypes.DWORD(); ownerOf(f, byref(pid)); return program_path(pid.value).rsplit("\\", 1)[-1]
     @Slot(bool)
     def type(self, on):
         """Takes the keyboard for a to-do, and gives it back to the app that had it."""

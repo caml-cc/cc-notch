@@ -7,7 +7,8 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland), macOS 12 or late
 - **WhatsApp and Telegram messages** as they arrive (Linux, and Windows if it allows it)
 - **Unread mail** from any number of IMAP accounts
 - A **focus timer** and a **to-do list**
-- **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, volume, Wi-Fi, brightness (Linux, and laptops on Windows)
+- **Sound:** the volume, which speakers and microphone to use, and which apps are playing, each with its own volume (not on macOS)
+- **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, Wi-Fi, brightness (Linux, and laptops on Windows)
 
 ## Install
 
@@ -95,6 +96,7 @@ This runs your [cc-store](https://github.com/caml-cc/cc-store) command, with its
 - Music works with Spotify and Apple Music. macOS doesn't let apps see what other players or browsers are playing.
 - While music plays, the closed notch shows only the cover and the bars, plus the lyric if you want it, not the song's title.
 - No messages: macOS has no supported way to read another app's notifications.
+- The sound tab shows which apps are playing on macOS 14.2 or later, but macOS has no way to set their volume one by one.
 - No brightness slider, and the Wi-Fi network's name isn't shown.
 - The notch wraps the camera housing when it's at the top centre, and is a plain pill anywhere else.
 - The bars beside the song follow the music on macOS 14.2 or later. The installer builds a small app for it with Apple's command line tools, and macOS asks once whether cc-notch may record system audio. Without that they just sway.
@@ -105,6 +107,7 @@ This runs your [cc-store](https://github.com/caml-cc/cc-store) command, with its
 - Music works with anything that shows up in Windows' own media controls, browsers too.
 - Messages are read from the notification centre. Windows doesn't promise this to apps installed this way, so the tab only appears if it works. If it doesn't, look under Settings > Privacy & security > Notifications.
 - Brightness only works on a laptop's own screen.
+- Changing the output or input uses a Windows call that Microsoft doesn't document, as other sound switchers do. If a Windows update ever breaks it, the rest keeps working.
 - It hides while an app is fullscreen on its screen, unless you turn on **Stay above fullscreen apps**.
 - cc-store has no ready-made Windows version. The installer offers to build it if you have Rust.
 
