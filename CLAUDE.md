@@ -14,6 +14,14 @@ A notch for the edge of the screen: Discord call controls, music with timed lyri
 
 On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plasma's layershell and Kirigami modules. On macOS use `.venv/bin/python`, which `dev.sh` creates.
 
+## Branches
+
+- `unstable` gets all work. Commit and push there.
+- `main` is the stable version, which people's Update button installs. Move it only when the user says so, by fast-forwarding it to `unstable`. Never commit to it directly.
+- No branch or repo for each system: the differences live in `plat_*.py` and `ui/<system>/`.
+- No GitHub Actions; the user tests by hand.
+- No new features until the user says the lists in `TODO.md` are done.
+
 ## Layout
 
 - `src/cc_notch.py` starts up, picks the system, hands the objects to QML.
@@ -92,10 +100,8 @@ Messages, mail, events and clipboard stay in memory. Sound is captured only whil
 
 ## Status
 
-- Linux: runs on Fedora 44, Plasma 6.
-- Windows: written without Windows to hand. The window, hover, focus, hiding for fullscreen, clipboard and Discord's pipe were run with Windows' Python under Wine (Qt 6.8, no graphics card). Never tried: media controls, notifications, sound, volume, Wi-Fi, brightness, `install.ps1`, and drawing with a graphics card.
-- Widgets: run in Plasma 6.3 (X11, without a graphics card) and, on Windows, under Wine. Never tried: Show Desktop on real Windows, and anything on a Mac (that they sit over the icons, take clicks, and let you type a to-do).
-- Calendar: tried with Radicale and a made-up server. Never tried: iCloud, Fastmail, Yahoo, Nextcloud, a real Google link.
-- macOS: `packaging/listener` has never been compiled on a Mac or run; check that it builds, asks for permission and sends sound.
-- macOS: screenshots to the shelf has not been tried on a Mac: the folder permission, the mark (`kMDItemIsScreenCapture`) and noticing new files.
-- macOS: written without a Mac to hand. Logic is tested against `tests/fake_macos`. Check on real hardware first: window sits over the housing and above the menu bar, clicks pass through beside it, hover opens it, file drag in and out, permission prompts.
+`TODO.md` has what still has to be tried on real computers, for each system. Keep it up to date: something new that couldn't be tried for real gets a line there, marked **new**. Only the user ticks a box, after trying it.
+
+- Linux: runs on Fedora 44, Plasma 6. Widgets ran in Plasma 6.3 (X11, without a graphics card).
+- macOS: written without a Mac to hand. Logic is tested against `tests/fake_macos`.
+- Windows: written without Windows to hand. The window, hover, focus, hiding for fullscreen, clipboard, widgets, sound and Discord's pipe were run with Windows' Python under Wine (Qt 6.8, no graphics card).

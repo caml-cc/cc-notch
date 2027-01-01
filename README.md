@@ -42,7 +42,16 @@ It runs `git fetch` in the folder you installed from and then that folder's inst
 If it says the folder has gone a different way than GitHub, run this there, which throws away your own changes, and install again:
 
     git fetch
-    git reset --hard origin/main
+    git reset --hard @{upstream}
+
+### Trying the unstable version
+
+New things land on the `unstable` branch first, and come to `main` once they've been tried. To get them early, run this in the folder you installed from, then the installer again:
+
+    git fetch
+    git switch unstable
+
+From then on **Check for Updates** follows `unstable`. To go back, do the same with `git switch main`. What's left to try is in [TODO.md](TODO.md).
 
 ### Removing it
 
