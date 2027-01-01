@@ -51,6 +51,7 @@ GROUPS = [
     ]),
     ("Closed", [
         flip("hide_idle", False, "Hide when nothing's on", "Leaves a thin line at the edge to hover over", pill=True),
+        flip("tuck_apps", False, "Tuck away over apps", "Only a thin line while an app is in front, except in a call. The desktop brings it back", pill=True),
         pick("song_text", "auto", "Song", [["Auto", "auto"], ["Title", "title"], ["+ Artist", "both"], ["None", "none"]], "Auto shows " + ("no title" if MAC else "the title") + ". For lyrics, see Look"),
         flip("show_cover", True, "Album cover"),
         flip("show_bars", True, "Sound bars"),

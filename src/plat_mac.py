@@ -3,9 +3,11 @@ import ctypes, glob, hmac, json, os, re, secrets, shutil, socket, subprocess, te
 from pathlib import Path
 from types import SimpleNamespace
 import objc
-from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSCursor, NSEvent, NSMainMenuWindowLevel, NSPanel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
+from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSCursor, NSEvent, NSMainMenuWindowLevel, NSPanel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen, NSWorkspace,
                     NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorIgnoresCycle,
                     NSWindowCollectionBehaviorStationary, NSWindowStyleMaskNonactivatingPanel, NSWindowStyleMaskTitled)
+try: import Quartz
+except ImportError: Quartz = None  # then fullscreen apps aren't noticed, only hidden under as macOS does
 from Foundation import NSDistributedNotificationCenter, NSMakeRect, NSNotificationSuspensionBehaviorDeliverImmediately, NSObject
 from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, QPointF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QMouseEvent
@@ -253,9 +255,12 @@ class Shape(QObject):
     changed = Signal(); hoverChanged = Signal()
     def __init__(self, conf):
         super().__init__(); self.conf, self.ns, self.qt, self.rect, self._hover, self._w, self._h = conf, None, None, (0, 0, 0, 0), False, 0, 0; self.seen, self.typing, self.spare, self.tried = None, False, None, 0
-        self._screens = []
+        self._screens = []; self._full, self._desk, self.calling = False, True, lambda: False
         self.measure()
     screens = prop("QVariantList", "_screens", changed)
+    inFull = prop(bool, "_full", changed); desk = prop(bool, "_desk", changed)  # a fullscreen app in front on this screen; nothing but the desktop (Finder) in front
+    def over(self): return self.conf["over_fullscreen"] or self.conf["call_over_fullscreen"] and self.calling()
+    def follow(self): self.arrange()
     cutWidth = prop(int, "_w", changed); cutHeight = prop(int, "_h", changed); hovered = prop(bool, "_hover", hoverChanged)
     def screen(self):
         all_ = list(NSScreen.screens()); named = [s for s in all_ if str(s.localizedName()) == self.conf["screen"]]
@@ -295,14 +300,24 @@ class Shape(QObject):
     def arrange(self):
         if not self.ns: return
         self.ns.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle
-                                  | (NSWindowCollectionBehaviorFullScreenAuxiliary if self.conf["over_fullscreen"] else 0))
+                                  | (NSWindowCollectionBehaviorFullScreenAuxiliary if self.over() else 0))
         self.place()
     def place(self):  # also catches a display being plugged in or moved
         self.measure(); s = self.screen()
         if s is None: return
+        self.front(s)
         f = s.frame(); w, h = self.qt.width(), self.qt.height()
         x, y = f.origin.x + (f.size.width - w) * self.conf["position"] / 100, f.origin.y + (f.size.height - h if self.conf["edge"] == "top" else 0); now = self.ns.frame()
         if abs(now.origin.x - x) > .6 or abs(now.origin.y - y) > .6 or now.size.height != h or now.size.width != w: self.ns.setFrame_display_(NSMakeRect(x, y, w, h), True)
+    def front(self, s):
+        """Whether the app in front fills this screen, as a fullscreen app or game does. Its windows' sizes are all that's read, not their names."""
+        app = NSWorkspace.sharedWorkspace().frontmostApplication(); desk = app is None or str(app.bundleIdentifier()) == "com.apple.finder"; full = False
+        if app is not None and not desk and Quartz:
+            f = s.frame(); top = NSScreen.screens()[0].frame().size.height; want = (f.origin.x, top - f.origin.y - f.size.height, f.size.width, f.size.height)  # Quartz counts from the top of the first screen
+            for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or []:
+                b = w.get("kCGWindowBounds") or {}
+                if w.get("kCGWindowOwnerPID") == app.processIdentifier() and w.get("kCGWindowLayer") == 0 and tuple(float(b.get(k, -1)) for k in ("X", "Y", "Width", "Height")) == want: full = True; break
+        if (full, desk) != (self._full, self._desk): self._full, self._desk = full, desk; self.changed.emit()
     def look(self):
         if self.typing or not self.ns.isKeyWindow(): self.tried = 0
         elif not NSEvent.pressedMouseButtons():

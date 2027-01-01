@@ -15,6 +15,7 @@ class Call(core.Discord):
     def dial(self): pass  # stay off the real Discord
 class ShapeStub(QObject):
     screens = Property("QVariantList", lambda s: ["DP-1", "HDMI-A-1"], constant=True)
+    desk = Property(bool, lambda s: True, constant=True); inFull = Property(bool, lambda s: False, constant=True)
     @Slot(int, int, int, int)
     def set(self, *a): pass
     @Slot(bool)

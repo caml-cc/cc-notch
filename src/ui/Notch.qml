@@ -48,7 +48,7 @@ Item {
     readonly property bool active: Window.active
     onActiveChanged: if (!active) typing = false
     readonly property bool busy: calling || song || focusing || messagesIcon || mailIcon
-    readonly property bool tucked: opt.hide_idle && !cutWidth && !busy && !open && !peek // nothing left but a line to hover over
+    readonly property bool tucked: (opt.hide_idle && !busy || opt.tuck_apps && !Shape.desk && !calling) && !cutWidth && !open && !peek // nothing left but a line to hover over
     readonly property int wing: busy ? Math.max(leftWing.implicitWidth, rightWing.implicitWidth) + 22 : 0
     onPointerChanged: if (pointer) { closer.stop(); if (opt.open_on === "hover") opener.start() } else { opener.stop(); if (!files.containsDrag) closer.start() }
     readonly property bool listening: Config.values.bars_follow_sound && (pillBars.live || wingBars.live)
@@ -89,7 +89,7 @@ Item {
     }
     function reshape() { Shape.set(goal.x, goal.y, goal.width, goal.height) }
     function has(key) { return !Config.values.hidden_tabs.includes(key) && (key !== "messages" || Messages.available) }
-    function peekAt(items, page) { if (!items.length) return; note = opt.peek_private && (page === 1 || page === 5) ? Object.assign({}, items[0], { text: page === 5 ? "New mail" : "New message" }) : items[0]; noteTab = page; peek = true; peekEnd.restart() }
+    function peekAt(items, page) { if (!items.length || Config.values.quiet_fullscreen && Shape.inFull) return; note = opt.peek_private && (page === 1 || page === 5) ? Object.assign({}, items[0], { text: page === 5 ? "New mail" : "New message" }) : items[0]; noteTab = page; peek = true; peekEnd.restart() }
     function show(i) { typing = false; if (i === 9) Tasks.load(); if (!shown.some(t => t.page === i)) i = shown[0].page; tab = i; if (i === 1) Messages.read(); if (i === 5) Mail.read(); if (i === 2) Tools.loadClips(); if (i === 3) Store.check(); if (i === 4) { controls.choosing = ""; panel.contentY = 0; Tools.loadControls() } }
 
     Connections { target: Messages; function onArrived() { if (win.open && win.tab === 1) Messages.read(); else if (!win.open && win.has("messages") && Config.values.message_peek) win.peekAt(Messages.items, 1) } }
@@ -676,6 +676,8 @@ Item {
                                         T { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; color: win.faint; font.pixelSize: 12; text: Math.round(spot.value * 100) + "%" } }
                                     Flip { visible: !!Look.panels; label: "Sit over " + Look.panels; key: "over_panels" }
                                     Flip { label: "Stay above fullscreen apps"; key: "over_fullscreen" }
+                                    Flip { visible: !Config.values.over_fullscreen; label: "In a call, stay above them"; key: "call_over_fullscreen" }
+                                    Flip { label: "No drop-downs over them"; key: "quiet_fullscreen" }
                                 }
                                 Item { Layout.fillHeight: true }
                             }

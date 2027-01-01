@@ -22,7 +22,7 @@ class ScriptTest(unittest.TestCase):
         run(KWIN); self.assertEqual(said((Path(__file__).resolve().parent.parent / "src/fullscreen.js").read_text().replace("@BUS@", ":1.5")), [":1.5 set "])
         self.assertEqual(said("film.fullScreen = true; film.fullScreenChanged()"), [":1.5 set DP-1"])
         self.assertEqual(said("workspace.windowActivated(film)"), [])  # nothing new
-        run("workspace.windowActivated(edge); workspace.windowActivated(null)"); self.assertEqual(run('fronts').toVariant(), ["telegram org.telegram.desktop"])
+        run("workspace.windowActivated(edge); workspace.windowActivated(null); workspace.windowActivated({ desktopWindow: true })"); self.assertEqual(run('fronts').toVariant(), ["telegram org.telegram.desktop", "", ""])  # the notch itself isn't an app, the desktop is none
         self.assertEqual(said("workspace.stackingOrder = [film, editor, other, panel, edge]; workspace.windowActivated(editor)"), [":1.5 set "])
         self.assertEqual(said("workspace.currentDesktop = 2; workspace.currentDesktopChanged()"), [":1.5 set HDMI-A-1"])
         self.assertEqual(said("workspace.windowRemoved(other)"), [":1.5 set "])

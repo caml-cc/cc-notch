@@ -16,6 +16,10 @@ class NSEvent:
     at = (0, 0); mouseLocation = classmethod(lambda c: N(x=c.at[0], y=c.at[1]))
 class NSRunningApplication:
     open_apps = set(); runningApplicationsWithBundleIdentifier_ = classmethod(lambda c, b: [1] if b in c.open_apps else [])
+class NSWorkspace:
+    front = None  # a pretend app: N(bundleIdentifier=..., processIdentifier=...)
+    @classmethod
+    def sharedWorkspace(c): return N(frontmostApplication=lambda: c.front)
 class Board:
     def __init__(s): s.n, s.text, s.kinds = 0, None, []
     def put(s, text, *kinds): s.n += 1; s.text, s.kinds = text, [NSPasteboardTypeString, *kinds]

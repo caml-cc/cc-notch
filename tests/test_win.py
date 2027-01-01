@@ -54,7 +54,10 @@ class WinTest(Base):
         s = self.shape(); s.fills = lambda f: True; s.around(); self.assertFalse(s.qt.shown); s.fills = lambda f: False; s.around(); self.assertTrue(s.qt.shown)
         def desktop(h, b, n): b.value = "WorkerW"; return 7
         s.fills = lambda f: True; fake.calls["GetClassNameW"] = desktop; s.around(); self.assertTrue(s.qt.shown)  # the desktop itself fills the screen too
-        fake.calls.pop("GetClassNameW"); self.conf["over_fullscreen"] = True; s.around(); self.assertTrue(s.qt.shown)
+        self.assertEqual((s.inFull, s.desk), (False, True)); fake.calls.pop("GetClassNameW"); s.around(); self.assertEqual((s.qt.shown, s.inFull, s.desk), (False, True, False))
+        in_call = [True]; s.calling = lambda: in_call[0]; s.around(); self.assertTrue(s.qt.shown); self.assertTrue(s.inFull)  # friends in a call stay
+        self.conf["call_over_fullscreen"] = False; s.around(); self.assertFalse(s.qt.shown); in_call[0] = False
+        self.conf["over_fullscreen"] = True; s.around(); self.assertTrue(s.qt.shown)
     def test_music(self):
         now = datetime.now(timezone.utc); one = fake.Session(stamp=now - timedelta(seconds=5)); other = fake.Session("Paused", 5, stamp=now); fake.Manager.sessions, fake.Manager.current = [other, one], other
         m = plat_win.Music(plat_win.Runtime(), core.Worker(), False); m.eye.stop(); until(lambda: m.title); self.assertEqual((m.title, m.artist, m.playing, m.length), ("Night Drive", "Example Artist", True, 200)); self.assertAlmostEqual(m.position, 15, delta=1)

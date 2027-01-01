@@ -24,6 +24,8 @@ DEFAULTS = {
     "edge": "top",             # or "bottom"
     "position": 50,            # along that edge: 0 is the left end, 100 the right
     "over_fullscreen": False,  # true keeps the notch above fullscreen apps and games
+    "call_over_fullscreen": True,  # and this only while in a call
+    "quiet_fullscreen": True,  # no drop-downs while a fullscreen app is in front
     "over_panels": True,       # Linux and Windows: at the very edge, over Plasma's panel or the taskbar; false sits beside it
     "accent": "",              # e.g. "#5fb3d9"; empty is blue on Linux and the system's on macOS; "system" is Plasma's
     "show_clock": True,        # on the closed notch

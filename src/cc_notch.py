@@ -40,6 +40,7 @@ def main():
     if not engine.rootObjects(): sys.exit(1)
     window = engine.rootObjects()[0]
     core.put_on(window, system.pick_screen(app, conf)); window.show()  # a Wayland panel stays on the screen it first appears on
+    parts["Shape"].calling = lambda: parts["Discord"].inCall; parts["Discord"].changed.connect(parts["Shape"].follow)
     parts["Shape"].attach(window); window.reshape()
     if parts["Desk"].drawn: engine.load(QUrl.fromLocalFile(str(HERE / "ui" / "Desktop.qml")))
     elif hasattr(system, "Widgets"): parts["Widgets"] = system.Widgets(parts["Desk"])
@@ -47,7 +48,7 @@ def main():
         if key == "lyrics": parts["Music"].setLyrics(conf[key])
         elif key == "message_apps": parts["Messages"].listenFor(conf[key])
         elif key in ("screenshots", "hidden_tabs"): parts["Shots"].apply()
-        elif key in ("screen", "edge", "position", "over_fullscreen"): parts["Shape"].arrange()
+        elif key in ("screen", "edge", "position", "over_fullscreen", "call_over_fullscreen"): parts["Shape"].arrange()
         elif key == "focus_chime": system.chime(conf[key])
         elif key == "focus_minutes" and not parts["Focus"].started: parts["Focus"].reset()
         elif key in ("mail_shown", "gmail_primary"): parts["Mail"].checkNow()

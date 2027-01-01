@@ -124,6 +124,14 @@ class MacTest(Base):
         m.ask(b); old = work.waiting.pop(); hear("Paused"); old(answer("playing")); self.assertFalse(m.playing)  # an answer from before the pause
         work.waiting.pop()("stopped\n"); self.assertEqual(m.title, "Song"); hear("Paused"); work.waiting.pop()(answer("paused")); self.assertFalse(m.gone.isActive())
         self.assertEqual(set(seen), {("Song", "https://example.com/a.jpg")})
+    def test_fullscreen_apps(self):
+        import sys; from types import ModuleType; Q = ModuleType("Quartz"); Q.kCGWindowListOptionOnScreenOnly, Q.kCGWindowListExcludeDesktopElements = 1, 16; wins = []; Q.CGWindowListCopyWindowInfo = lambda o, w: wins
+        real = plat_mac.Quartz; self.addCleanup(setattr, plat_mac, "Quartz", real); plat_mac.Quartz = Q; self.addCleanup(setattr, AppKit.NSWorkspace, "front", None)
+        s = plat_mac.Shape(dict(core.DEFAULTS)); seen = []; s.changed.connect(lambda: seen.append((s.inFull, s.desk))); scr = AppKit.NSScreen.screens()[0]; s.front(scr); self.assertEqual((s.inFull, s.desk), (False, True))
+        AppKit.NSWorkspace.front = N(bundleIdentifier=lambda: "com.example.game", processIdentifier=lambda: 42); wins[:] = [{"kCGWindowOwnerPID": 42, "kCGWindowLayer": 0, "kCGWindowBounds": {"X": 0, "Y": 0, "Width": 1200, "Height": 800}}]; s.front(scr); self.assertEqual((s.inFull, s.desk), (False, False))
+        wins.append({"kCGWindowOwnerPID": 42, "kCGWindowLayer": 0, "kCGWindowBounds": {"X": 0, "Y": 0, "Width": 1470, "Height": 956}}); s.front(scr); s.front(scr); self.assertEqual(seen, [(False, False), (True, False)])
+        AppKit.NSWorkspace.front = N(bundleIdentifier=lambda: "com.apple.finder", processIdentifier=lambda: 1); s.front(scr); self.assertEqual((s.inFull, s.desk), (False, True))
+        c = s.conf; self.assertFalse(s.over()); s.calling = lambda: True; self.assertTrue(s.over()); c["call_over_fullscreen"] = False; self.assertFalse(s.over()); c["over_fullscreen"] = True; self.assertTrue(s.over())
     def player(self):
         """Spotify in the middle of a song, and a way to answer its questions by hand."""
         work = Later(); m = plat_mac.Music(work, False); m.setArt = lambda a: setattr(m, "_art", a); b = "com.spotify.client"; AppKit.NSRunningApplication.open_apps = {b}; m.gone.setInterval(0)

@@ -322,9 +322,13 @@ class Shape(QObject):
     SHELL = {"#32769", "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "XamlExplorerHostIslandWindow", "Windows.UI.Core.CoreWindow", "ForegroundStaging", "MultitaskingViewFrame"}
     screens = Property("QVariantList", lambda s: [x.name() for x in QGuiApplication.screens()], notify=changed)
     hovered = prop(bool, "_hover", hoverChanged)
+    inFull = prop(bool, "_full", changed); desk = prop(bool, "_desk", changed)  # a fullscreen app in front on this screen; nothing but the desktop in front
+    DESKTOP = {"Progman", "WorkerW"}
+    def over(self): return self.conf["over_fullscreen"] or self.conf["call_over_fullscreen"] and self.calling()
+    def follow(self): self.qt and self.around()
     def __init__(self, conf):
         super().__init__(); self.conf, self.qt, self.hwnd, self.rect, self._hover, self.typing, self.before = conf, None, None, (0, 0, 0, 0), False, False, None
-        self.front, self.last = lambda app: None, None; app = QGuiApplication.instance()
+        self.front, self.last, self._full, self._desk, self.calling = lambda app: None, None, False, True, lambda: False; app = QGuiApplication.instance()
         for s in (app.screenAdded, app.screenRemoved, app.primaryScreenChanged): s.connect(lambda _: (self.changed.emit(), self.arrange()))
     def attach(self, win):
         self.qt, self.hwnd = win, int(win.winId()); self.dress(); self.arrange()
@@ -352,7 +356,8 @@ class Shape(QObject):
     def around(self):
         """What's in front: a fullscreen app on this screen hides the notch, and a chat app means its messages are being read."""
         f = inFront(); name = ctypes.create_unicode_buffer(80); className(f, name, 80)
-        full = bool(f) and f != self.hwnd and name.value not in self.SHELL and not self.conf["over_fullscreen"] and self.fills(f)
+        filled = bool(f) and f != self.hwnd and name.value not in self.SHELL and self.fills(f); desk = not f or name.value in self.DESKTOP; full = filled and not self.over()
+        if (filled, desk) != (self._full, self._desk) and f != self.hwnd: self._full, self._desk = filled, desk; self.changed.emit()
         if self.qt.isVisible() == full:
             self.qt.setVisible(not full)
             if not full: self.hwnd = int(self.qt.winId()); self.dress()

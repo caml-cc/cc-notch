@@ -214,13 +214,18 @@ class Shape(QObject):
     changed = Signal()
     screens = Property("QVariantList", lambda s: [x.name() for x in QGuiApplication.screens()], notify=changed)
     def __init__(self, conf):
-        super().__init__(); self.conf, self.win, app = conf, None, QGuiApplication.instance(); self.full = None
+        super().__init__(); self.conf, self.win, app = conf, None, QGuiApplication.instance(); self.full, self._desk, self.calling = None, True, lambda: False
         self.watch = Fullscreen(self.told); app.aboutToQuit.connect(self.watch.unload)
         for s in (app.screenAdded, app.screenRemoved): s.connect(lambda _: (self.changed.emit(), self.arrange()))
     def attach(self, win): self.win = win; win.screenChanged.connect(lambda _: self.changed.emit()); self.changed.emit()
     def told(self, full): self.full = full; self.changed.emit()
     # Above Plasma's panel means above everything, so it has to step down for fullscreen apps, and until KWin has said there are none
     clear = Property(bool, lambda s: s.full is not None and s.win is not None and s.win.screen().name() not in s.full, notify=changed)
+    inFull = Property(bool, lambda s: s.full is not None and s.win is not None and s.win.screen().name() in s.full, notify=changed)  # a fullscreen app in front here
+    desk = Property(bool, lambda s: s._desk, notify=changed)  # nothing but the desktop in front
+    def saw(self, app):
+        if self._desk != (not app): self._desk = not app; self.changed.emit()
+    def follow(self): pass  # Main.qml sees calls itself
     @Slot(bool)
     def type(self, on):  # Main.qml has asked for the keyboard by now
         if on and self.win: self.win.requestActivate()
@@ -255,5 +260,5 @@ def explore():
     except dbus.DBusException: pass  # Plasma isn't running
 
 def build(work, conf):
-    messages, shape = Messages(conf["message_apps"]), Shape(conf); shape.watch.front = messages.front
+    messages, shape = Messages(conf["message_apps"]), Shape(conf); shape.watch.front = lambda app: (shape.saw(app), messages.front(app))
     return {"Music": Music(work, conf["lyrics"]), "Messages": messages, "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": shape, "Sound": Sound()}
