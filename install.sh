@@ -26,11 +26,28 @@ listener() {
         clang -fobjc-arc -O2 -mmacosx-version-min=14.2 -framework Foundation -framework CoreAudio packaging/listener/main.m -o "$a/Contents/MacOS/listener" && codesign --force --sign - "$a" && return 0
     rm -rf "$a"; echo "The bars will just sway, because the part that hears the music couldn't be built. To have them follow it, run:  xcode-select --install   then ./install.sh again."
 }
+# macOS's own widgets, in a small app built here with Xcode. Built again only when they change.
+G="$HOME/Applications/cc-notch Widgets.app"; LS=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+widgets() {
+    local t sum v; v=$(sw_vers -productVersion); (( ${v%%.*} >= 14 )) || { echo "macOS's own widgets need macOS 14 or later. Until then the notch draws them itself."; return 0; }
+    sum=$(find packaging/widgets -type f ! -path '*/xcuserdata/*' ! -path '*/project.xcworkspace/*' ! -name .DS_Store -exec shasum {} + | sort | shasum); [[ -d $G && $sum == "$(cat "$D/widgets.built" 2>/dev/null)" ]] && return 0
+    xcodebuild -version >/dev/null 2>&1 || { echo "macOS's own widgets need Xcode. Install it from the App Store, open it once, run  sudo xcode-select -s /Applications/Xcode.app  and then ./install.sh again. Until then the notch draws them itself."; return 0; }
+    echo "Building the widgets (a minute or two)..."; t=$(mktemp -d)
+    if xcodebuild -project "packaging/widgets/cc-notch Widgets.xcodeproj" -target "cc-notch Widgets" -configuration Release SYMROOT="$t/made" OBJROOT="$t/work" build > "$t/log" 2>&1 && [[ -d "$t/made/Release/cc-notch Widgets.app/Contents/PlugIns/Widgets.appex" ]]; then
+        mkdir -p "$HOME/Applications"; rm -rf "$G"; ditto "$t/made/Release/cc-notch Widgets.app" "$G"; rm -rf "$t/made"
+        "$LS" -f -R "$G" || true; pluginkit -a "$G/Contents/PlugIns/Widgets.appex" || true; echo "$sum" > "$D/widgets.built"
+        echo "The widgets are in: right-click the desktop, Edit Widgets, and search for cc-notch."
+    else
+        mkdir -p "$HOME/Library/Logs"; cp "$t/log" "$HOME/Library/Logs/cc-notch-widgets.log"; grep -E "error:|requires|license" "$t/log" | sort -u | head -n 15 || true
+        echo "The widgets couldn't be built. Everything Xcode said is in ~/Library/Logs/cc-notch-widgets.log. The rest of the notch isn't affected."
+    fi
+    rm -rf "$t"
+}
 stop() { if mac; then launchctl bootout "gui/$UID/$L" 2>/dev/null || true; else systemctl --user stop cc-notch.service 2>/dev/null || true; fi; }
 
 if [[ ${1:-} == remove ]]; then
     stop; retire
-    if mac; then rm -f "$A"; else python3 src/plasmoids.py remove || true; systemctl --user disable cc-notch.service 2>/dev/null || true; rm -f "$U/cc-notch.service"; systemctl --user daemon-reload || true; fi
+    if mac; then rm -f "$A"; [[ ! -d $G ]] || { pluginkit -r "$G/Contents/PlugIns/Widgets.appex" || true; "$LS" -u "$G" || true; rm -rf "$G"; }; else python3 src/plasmoids.py remove || true; systemctl --user disable cc-notch.service 2>/dev/null || true; rm -f "$U/cc-notch.service"; systemctl --user daemon-reload || true; fi
     rm -rf "$D"; rm -f "$B/cc-notch"
     echo "Removed. Your settings and the Discord, mail and calendar sign-ins are still in ~/.config/caml/cc-notch; delete that folder to clear them."; exit
 fi
@@ -54,9 +71,10 @@ mkdir -p "$D" "$B"
 if mac; then   # before stopping the old one, so that it stays if this fails
     [[ -x $D/venv/bin/python ]] || "$py" -m venv "$D/venv"
     echo "Getting Qt (a minute or two the first time)..."; "$D/venv/bin/python" -m pip install -q --disable-pip-version-check -r requirements-mac.txt
+    widgets
 fi
 stop; retire
-find "$D" -mindepth 1 -maxdepth 1 ! -name venv ! -name cc-notch.app -exec rm -rf {} +
+find "$D" -mindepth 1 -maxdepth 1 ! -name venv ! -name cc-notch.app ! -name widgets.built -exec rm -rf {} +
 cp -R src/. "$D/"
 v=; [[ -e .git ]] && v=$(git log -1 --format='%H%n%cs' 2>/dev/null) || true
 printf '%s\n' "$PWD" "$v" > "$D/from"   # for Settings > Update

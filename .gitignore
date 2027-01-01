@@ -7,3 +7,5 @@ preview/
 # secrets live in ~/.config/caml/cc-notch, never here
 discord.json
 mail.json
+xcuserdata/
+project.xcworkspace/

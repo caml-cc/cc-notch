@@ -10,7 +10,7 @@ add() { local f; for f in "$@"; do [[ ! -e $f && ! -L $f ]] || found+=("$f"); do
 for c in "$HOME/.config" ${XDG_CONFIG_HOME:+"$XDG_CONFIG_HOME"}; do add "$c/caml/cc-notch" "$c/lintel"; done   # lintel is the old name
 for s in "$HOME/.local/state" ${XDG_STATE_HOME:+"$XDG_STATE_HOME"}; do add "$s/cc-notch" "$s/lintel"; done
 for c in "$HOME/.cache" ${XDG_CACHE_HOME:+"$XDG_CACHE_HOME"} "$HOME/Library/Caches"; do add "$c/cc-notch"; done
-add "$HOME/Library/Logs/cc-notch.log" "$HOME/Library/Logs/lintel.log"
+add "$HOME/Library/Logs/cc-notch.log" "$HOME/Library/Logs/lintel.log" "$HOME/Library/Logs/cc-notch-widgets.log"
 
 echo "This removes cc-notch and everything it saved: settings, the Discord, mail and calendar sign-ins, to-dos and the shelf. It can't be undone."
 if ((${#found[@]})); then echo "Besides the program itself, it deletes:"; printf '  %s\n' "${found[@]}"; fi
@@ -21,6 +21,7 @@ if [[ ${1:-} != --yes ]]; then
 fi
 ./install.sh remove >/dev/null
 if ((${#found[@]})); then rm -rf -- "${found[@]}"; fi
+rm -rf "$HOME/Library/Containers/com.circuitcamel.cc-notch.widgets.extension" 2>/dev/null || true   # where macOS keeps pictures of the widgets; it may not allow this
 rmdir "$HOME/.config/caml" ${XDG_CONFIG_HOME:+"$XDG_CONFIG_HOME/caml"} 2>/dev/null || true   # only if nothing else is in there
 if [[ $(uname) == Darwin ]]; then tccutil reset All com.circuitcamel.cc-notch.listener >/dev/null 2>&1 || true; fi   # the permission to hear the sound
 echo "Everything is gone. You can delete this folder too."

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from PySide6.QtCore import Property, QObject, QRect, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QCursor, QGuiApplication
 import core
+from shiboken6 import isValid
 from core import MessagesBase, MusicBase, ToolsBase, launch, out, prop, spawn
 from mail import MailBase
 from sound import RATE, SoundBase
@@ -430,6 +431,7 @@ class Widgets:
         setStyle(h, Shape.EX, getStyle(h, Shape.EX) | (Shape.NOACTIVATE if win.flags() & Qt.WindowType.WindowDoesNotAcceptFocus else 0)); self.sink(h); self.timer.start()
     def sink(self, h, over=False): setPos(h, -1 if over else 1, 0, 0, 0, 0, 0x13)
     def look(self):
+        self.all = [w for w in self.all if isValid(w)]  # a widget that's turned off takes its window with it
         name = ctypes.create_unicode_buffer(80); f = inFront(); className(f, name, 80); desktop = name.value in self.DESKTOP; shown = [int(w.winId()) for w in self.all if w.isVisible()]
         for h in shown:
             if desktop and not getStyle(h, Shape.EX) & 8 and self.under(h): self.sink(h, True)  # 8: topmost

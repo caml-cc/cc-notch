@@ -42,7 +42,7 @@ def main():
     core.put_on(window, system.pick_screen(app, conf)); window.show()  # a Wayland panel stays on the screen it first appears on
     parts["Shape"].attach(window); window.reshape()
     if parts["Desk"].drawn: engine.load(QUrl.fromLocalFile(str(HERE / "ui" / "Desktop.qml")))
-    else: parts["Widgets"] = system.Widgets(parts["Desk"])
+    elif hasattr(system, "Widgets"): parts["Widgets"] = system.Widgets(parts["Desk"])
     def apply(key):  # the rest is read from Config as it's needed
         if key == "lyrics": parts["Music"].setLyrics(conf[key])
         elif key == "message_apps": parts["Messages"].listenFor(conf[key])

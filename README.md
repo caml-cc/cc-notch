@@ -51,7 +51,7 @@ New things land on the `unstable` branch first, and come to `main` once they've 
     git fetch
     git switch unstable
 
-From then on **Check for Updates** follows `unstable`. To go back, do the same with `git switch main`. What's left to try is in [TODO.md](TODO.md).
+From then on **Check for Updates** follows `unstable`. To go back, do the same with `git switch main`.
 
 ### Removing it
 
@@ -67,7 +67,8 @@ The second one also deletes the settings, the Discord, mail and calendar sign-in
 They show the same things as the notch and have working buttons, so the notch has to be running.
 
 - **KDE:** the installer adds them to Plasma like any others. Right-click the desktop, **Add or Manage Widgets**, and search for cc-notch; or press the button under **Settings > Widgets** in the notch. They can be resized, and they also go in a panel. They need Plasma 6.3 or later. After an update, ones already on the desktop change at the next login.
-- **macOS and Windows:** turn them on under **Settings > Widgets** in the notch, and drag them where you want them. They sit on the desktop behind your windows. They aren't in the system's own widget list, because that only takes apps made for it. Messages isn't there on macOS.
+- **macOS 14 or later:** they're macOS's own. Right-click the desktop, **Edit Widgets**, and search for cc-notch. The installer builds them on your Mac, which needs Xcode from the App Store: install it, open it once, and run `./install.sh` again. Buttons work, but macOS decides how often a widget is drawn again, so a song or a call can take a while to change, and to-dos can't be typed in one. macOS keeps pictures of its widgets on disk, including the mail and events they show.
+- **Windows, and a Mac without those:** turn them on under **Settings > Widgets** in the notch, and drag them where you want them. They sit on the desktop behind your windows. They aren't in the system's own widget list, because that only takes apps made for it. Messages isn't there on macOS.
 
 ## Linking Discord
 

@@ -1,5 +1,5 @@
 """macOS logic. Uses a fake AppKit, so it runs anywhere; it can't prove how a real Mac draws or places the window."""
-import sys, unittest
+import json, socket, sys, threading, unittest
 from pathlib import Path
 from types import SimpleNamespace as N
 from test_core import Base, core, until
@@ -7,7 +7,7 @@ from fake_spotify import Spotify
 sys.path.insert(0, str(Path(__file__).parent / "fake_macos"))
 for m in ("AppKit", "Foundation", "objc", "plat_mac"): sys.modules.pop(m, None)
 import AppKit, objc, plat_mac
-from PySide6.QtCore import QEventLoop, QObject, QTimer
+from PySide6.QtCore import QEventLoop, QObject, QTimer, Signal
 from PySide6.QtQml import QQmlComponent
 from PySide6.QtQuick import QQuickView
 
@@ -41,6 +41,33 @@ class MacTest(Base):
         plat_mac.NSRunningApplication = N(runningApplicationsWithBundleIdentifier_=lambda b: [N(localizedName=lambda: "Google Chrome")] if b == "com.google.Chrome" else [], runningApplicationWithProcessIdentifier_=lambda p: None)
         r = t.sounds(); self.assertEqual((r["outputs"], r["inputs"]), ([{"id": "10", "name": "Speakers", "on": True}], [{"id": "11", "name": "Microphone", "on": True}])); self.assertEqual([(p["name"], p["volume"]) for p in r["players"]], [("Google Chrome", -1), ("Safari", -1)])
         done = []; t.loadControls = lambda: done.append(1); t.useDevice(False, "11"); until(lambda: done); self.assertEqual(Audio.used, [("dIn ", 11)])
+    def native(self):
+        sent = []; real = plat_mac.spawn; self.addCleanup(setattr, plat_mac, "spawn", real); plat_mac.spawn = lambda *a: sent.append(a[5:])
+        class Desk(QObject):
+            told = Signal(str)
+            def __init__(s): super().__init__(); s.did, s.now = [], "one"
+            def text(s, kind): return json.dumps({"kind": kind, "title": s.now})
+            def do(s, *a): s.did.append(a)
+        desk = Desk(); w = plat_mac.Widgets(desk); self.addCleanup(w.server.close); self.addCleanup(w.timer.stop); return w, desk, sent
+    def ask(self, w, line):
+        got = []
+        def go():
+            with socket.create_connection(("127.0.0.1", w.server.serverPort()), 3) as s:
+                s.sendall(line); b = b""
+                try:
+                    while part := s.recv(9999): b += part
+                except ConnectionResetError: pass
+            got.append(b)
+        threading.Thread(target=go, daemon=True).start(); until(lambda: got); return got[0]
+    def test_native_widgets(self):
+        w, desk, sent = self.native(); f = core.STATE / "widgets.json"; door = json.loads(f.read_text()); self.assertEqual((f.stat().st_mode & 0o777, door["port"], sent), (0o600, w.server.serverPort(), [()])); self.assertEqual(w.server.serverAddress().toString(), "127.0.0.1")
+        say = lambda **d: self.ask(w, json.dumps({"key": door["key"], **d}).encode() + b"\n"); self.assertFalse(desk.waiting("todo")); self.assertEqual(json.loads(say(read="todo"))["title"], "one"); self.assertTrue(desk.waiting("todo"))
+        self.assertEqual(say(kind="todo", do="toggle", arg="é"), b"{}"); self.assertEqual(desk.did, [("todo", "toggle", "é")])
+        for bad in (b'{"read": "todo"}\n', b'{"key": "wrong", "read": "todo"}\n', b"[]\n", b"\xff\n", b'{"key": 1}\n', b"x" * 18000, json.dumps({"key": door["key"], "read": "nonsense"}).encode() + b"\n"): self.assertEqual(self.ask(w, bad), b"", bad[:40])
+        self.assertEqual(len(desk.did), 1)
+    def test_native_widgets_hear_only_what_is_news(self):
+        w, desk, sent = self.native(); sent.clear(); w.answer("todo"); w.tell("todo"); w.timer.stop(); w.send(); self.assertEqual(sent, [])  # it already has that
+        desk.now = "two"; w.tell("todo"); w.tell("mail"); w.timer.stop(); w.send(); self.assertEqual(sent, [("mail", "todo")]); desk.now = "three"; w.tell("mail"); w.timer.stop(); w.send(); self.assertEqual(len(sent), 1); self.assertGreater(w.timer.interval(), 200000)  # mail waits
     def test_widgets_sit_on_the_desktop(self):
         did = {}
         class Ns:

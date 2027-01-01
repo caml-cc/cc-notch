@@ -220,7 +220,7 @@ class Agenda(QObject):
             if e["whole"]: b -= timedelta(seconds=1); when = "All day" if b.date() <= a.date() else f"Until {b:%a} {b.day} {b:%b}"
             elif a.date() < today: when = f"Until {self.clock(e['end'])}" if b.date() == today else f"Until {b:%a} {self.clock(e['end'])}"
             else: when = self.clock(e["start"]) + (f" – {self.clock(e['end'])}" if e["end"] > e["start"] else "")
-            items.append({"day": name if name != last else "", "when": when, "title": e["title"], "place": re.sub(r"\s+", " ", e["place"]), "colour": colours.get(e["calendar"], COLOURS[0]), "now": not e["whole"] and e["start"] <= time.time()}); last = name
+            items.append({"day": name if name != last else "", "when": when, "title": e["title"], "place": re.sub(r"\s+", " ", e["place"]), "colour": colours.get(e["calendar"], COLOURS[0]), "now": not e["whole"] and e["start"] <= time.time(), "start": e["start"], "end": e["end"], "whole": e["whole"]}); last = name
         if items != self._items: self._items = items; self.changed.emit()
     def remind(self):
         ahead, now = self.conf["calendar_remind"] * 60, time.time(); self.told = {k: t for k, t in self.told.items() if t > now - 3600}

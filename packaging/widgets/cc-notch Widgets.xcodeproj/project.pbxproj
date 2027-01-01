@@ -1,0 +1,167 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		F2C0DA1758960FF8C223C94F /* Notch.swift in App */ = {isa = PBXBuildFile; fileRef = CAEB60C93250297A8E494A6B /* Notch.swift */; };
+		7392369B8C31AF410C080312 /* App.swift in App */ = {isa = PBXBuildFile; fileRef = 4EAACD43A79DE0C9D8FFA042 /* App.swift */; };
+		DAF680747D8DBF4D77E938C6 /* Notch.swift in Ext */ = {isa = PBXBuildFile; fileRef = CAEB60C93250297A8E494A6B /* Notch.swift */; };
+		D208653AEC8428223D9AFE6E /* Widgets.swift in Ext */ = {isa = PBXBuildFile; fileRef = 4618B07C707B678C82084816 /* Widgets.swift */; };
+		994EAD708DF189853CF12201 /* WidgetKit.framework in Ext */ = {isa = PBXBuildFile; fileRef = 94275EEC8B0C780C90854517 /* WidgetKit.framework */; };
+		5356C33350BC2990C5ABE30B /* SwiftUI.framework in Ext */ = {isa = PBXBuildFile; fileRef = DEC2DABAD66563AB17892A7A /* SwiftUI.framework */; };
+		5213B2D6196C564AE3B4C20B /* Widgets.appex in Embed */ = {isa = PBXBuildFile; fileRef = 33B836024F1770184D06CB3F /* Widgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		3528BF88B79B7089CD5D0BD2 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = EDB9D360006A14968F900FCE /* Project object */; proxyType = 1; remoteGlobalIDString = 747488604E226EA028A44DD6; remoteInfo = Widgets; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		60143334E26E7AFC06EEF5F1 /* Embed Foundation Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (5213B2D6196C564AE3B4C20B, ); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		CAEB60C93250297A8E494A6B /* Notch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notch.swift"; sourceTree = "<group>"; };
+		4EAACD43A79DE0C9D8FFA042 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App.swift"; sourceTree = "<group>"; };
+		4618B07C707B678C82084816 /* Widgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Widgets.swift"; sourceTree = "<group>"; };
+		9C6FBE031C3AAA8CEDCCBDA7 /* App-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "App-Info.plist"; sourceTree = "<group>"; };
+		8AB02194E8248523EDC157D0 /* Widgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widgets-Info.plist"; sourceTree = "<group>"; };
+		9554F0B9C49D6592CF0CFEA6 /* Widgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Widgets.entitlements"; sourceTree = "<group>"; };
+		94275EEC8B0C780C90854517 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		DEC2DABAD66563AB17892A7A /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		5F88AB510A314C361B8B237D /* cc-notch Widgets.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "cc-notch Widgets.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		33B836024F1770184D06CB3F /* Widgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Widgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		CA8528181E4AADCD747ECDF4 /* fwApp */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		1A2F4092771F4A4748F34DFF /* fwExt */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (994EAD708DF189853CF12201, 5356C33350BC2990C5ABE30B, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		9E3211286F3A25ED40176E6F = {isa = PBXGroup; children = (CAEB60C93250297A8E494A6B /* Notch.swift */, 4EAACD43A79DE0C9D8FFA042 /* App.swift */, 4618B07C707B678C82084816 /* Widgets.swift */, 9C6FBE031C3AAA8CEDCCBDA7 /* App-Info.plist */, 8AB02194E8248523EDC157D0 /* Widgets-Info.plist */, 9554F0B9C49D6592CF0CFEA6 /* Widgets.entitlements */, F51F250CE8DEB32180AF9A0A /* Frameworks */, 6C94EF73B4A6A959354F4D48 /* Products */, ); sourceTree = "<group>"; };
+		F51F250CE8DEB32180AF9A0A /* Frameworks */ = {isa = PBXGroup; children = (94275EEC8B0C780C90854517 /* WidgetKit.framework */, DEC2DABAD66563AB17892A7A /* SwiftUI.framework */, ); name = Frameworks; sourceTree = "<group>"; };
+		6C94EF73B4A6A959354F4D48 /* Products */ = {isa = PBXGroup; children = (5F88AB510A314C361B8B237D /* cc-notch Widgets.app */, 33B836024F1770184D06CB3F /* Widgets.appex */, ); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		01D54CC13A4F4EEE4F0FC940 /* cc-notch Widgets */ = {isa = PBXNativeTarget; buildConfigurationList = 91173F2813E8599D49E80805; buildPhases = (C33C58D990201720149C1AE1, CA8528181E4AADCD747ECDF4, 60143334E26E7AFC06EEF5F1, ); buildRules = (); dependencies = (8617C9962E7C07F639B0AFAE, ); name = "cc-notch Widgets"; productName = "cc-notch Widgets"; productReference = 5F88AB510A314C361B8B237D /* cc-notch Widgets.app */; productType = "com.apple.product-type.application"; };
+		747488604E226EA028A44DD6 /* Widgets */ = {isa = PBXNativeTarget; buildConfigurationList = 5E63BD01407AB1230799D7B1; buildPhases = (78B3F3964C52709AD6F9B20F, 1A2F4092771F4A4748F34DFF, ); buildRules = (); dependencies = (); name = "Widgets"; productName = "Widgets"; productReference = 33B836024F1770184D06CB3F /* Widgets.appex */; productType = "com.apple.product-type.app-extension"; };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EDB9D360006A14968F900FCE /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; }; buildConfigurationList = A70263075C7C898257963EF8; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = 9E3211286F3A25ED40176E6F; productRefGroup = 6C94EF73B4A6A959354F4D48; projectDirPath = ""; projectRoot = ""; targets = (01D54CC13A4F4EEE4F0FC940, 747488604E226EA028A44DD6, ); };
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C33C58D990201720149C1AE1 /* srcApp */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (F2C0DA1758960FF8C223C94F, 7392369B8C31AF410C080312, ); runOnlyForDeploymentPostprocessing = 0; };
+		78B3F3964C52709AD6F9B20F /* srcExt */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (DAF680747D8DBF4D77E938C6, D208653AEC8428223D9AFE6E, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		8617C9962E7C07F639B0AFAE = {isa = PBXTargetDependency; target = 747488604E226EA028A44DD6; targetProxy = 3528BF88B79B7089CD5D0BD2; };
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		105535A95D2747D2015A2E6E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = singlefile;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D2FB7AF8E5012BD23964CF06 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F8BC1C24DC258BD6A4E870B6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = "App-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.circuitcamel.cc-notch.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		BE8AD47874136DA989F9C792 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = "App-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.circuitcamel.cc-notch.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		691C8D07F6C0C55CB2015B25 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Widgets.entitlements;
+				INFOPLIST_FILE = "Widgets-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
+				PRODUCT_BUNDLE_IDENTIFIER = "com.circuitcamel.cc-notch.widgets.extension";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		CDB99202002599965C924372 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Widgets.entitlements;
+				INFOPLIST_FILE = "Widgets-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
+				PRODUCT_BUNDLE_IDENTIFIER = "com.circuitcamel.cc-notch.widgets.extension";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A70263075C7C898257963EF8 = {isa = XCConfigurationList; buildConfigurations = (105535A95D2747D2015A2E6E /* Debug */, D2FB7AF8E5012BD23964CF06 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		91173F2813E8599D49E80805 = {isa = XCConfigurationList; buildConfigurations = (F8BC1C24DC258BD6A4E870B6 /* Debug */, BE8AD47874136DA989F9C792 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		5E63BD01407AB1230799D7B1 = {isa = XCConfigurationList; buildConfigurations = (691C8D07F6C0C55CB2015B25 /* Debug */, CDB99202002599965C924372 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = EDB9D360006A14968F900FCE /* Project object */;
+}

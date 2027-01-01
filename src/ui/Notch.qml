@@ -745,10 +745,10 @@ Item {
                             }
                             ColumnLayout { spacing: 8
                                 Card {
-                                    Line { visible: !Desk.drawn; label: "On the desktop"; Btn { size: 24; label: "Add Widgets…"; onHit: { win.open = false; Desk.add() } } }
+                                    Line { visible: !Desk.drawn; label: "On the desktop"; note: Desk.gallery ? "In macOS's own widget list" : ""; Btn { visible: !Desk.gallery; size: 24; label: "Add Widgets…"; onHit: { win.open = false; Desk.add() } } }
                                     Repeater { model: Desk.drawn ? Desk.kinds : []; Line { id: widget; required property var modelData; label: modelData.name; Toggle { label: widget.label; on: Desk.shown.includes(widget.modelData.key); onHit: Desk.toggle(widget.modelData.key) } } }
                                 }
-                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Desk.drawn ? "They sit on the desktop, behind your windows. Drag one to move it." : "Opens Plasma's list of widgets. Search for cc-notch, then drag one to the desktop or a panel." }
+                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Desk.drawn ? "They sit on the desktop, behind your windows. Drag one to move it." : Desk.gallery ? "Right-click the desktop, choose Edit Widgets, and search for cc-notch. macOS decides how often they're drawn again, so a song or a call can take a while to change." : "Opens Plasma's list of widgets. Search for cc-notch, then drag one to the desktop or a panel." }
                                 Item { Layout.fillHeight: true }
                             }
                             RowLayout { id: deep; spacing: 10

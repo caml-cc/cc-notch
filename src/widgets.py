@@ -10,7 +10,7 @@ def tall(kind): return TALL if kind in ("todo", "messages", "mail", "calendar") 
 class Desk(QObject):
     changed = Signal(); told = Signal(str)  # told: this one has something new to show
     def __init__(self, conf, parts, system):
-        super().__init__(); self.conf, self.parts = conf, parts; self.settle_, self.more = getattr(system, "settle", None), getattr(system, "explore", None)
+        super().__init__(); self.conf, self.parts = conf, parts; self.native = bool(getattr(system, "native", lambda: False)()); self.settle_, self.more = None if self.native else getattr(system, "settle", None), getattr(system, "explore", None)
         self.said, self.zero, self.dirty, self.waiting = {}, 0.0, set(), lambda kind: False  # waiting: somebody outside is asking about this one
         self.timer = QTimer(self, singleShot=True, interval=40); self.timer.timeout.connect(self.flush)
         for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed"), ("calendar", "Calendar", "changed")):
@@ -18,6 +18,7 @@ class Desk(QObject):
         conf.edited.connect(self.edited)
         app = QGuiApplication.instance()
         for s in (app.screenAdded, app.screenRemoved, app.primaryScreenChanged): s.connect(lambda _: QTimer.singleShot(500, self.changed.emit))
+    gallery = Property(bool, lambda s: s.native, constant=True)  # in macOS's own list
     drawn = Property(bool, lambda s: bool(s.settle_), constant=True)  # by the notch itself, not by Plasma
     kinds = Property("QVariantList", lambda s: [{"key": k, "name": n, "icon": i} for k, (n, _, i) in KINDS.items() if k != "messages" or s.parts["Messages"].available], constant=True)
     shown = Property("QVariantList", lambda s: [k for k in KINDS if k in s.conf["widgets"]] if s.settle_ else [], notify=changed)

@@ -20,7 +20,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `main` is the stable version, which people's Update button installs. Move it only when the user says so, by fast-forwarding it to `unstable`. Never commit to it directly.
 - No branch or repo for each system: the differences live in `plat_*.py` and `ui/<system>/`.
 - No GitHub Actions; the user tests by hand.
-- No new features until the user says the lists in `TODO.md` are done.
+- New features only when the user asks for one; don't suggest more.
 
 ## Layout
 
@@ -35,6 +35,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/sound.py` bar heights from what's playing: `Bands` measures, `SoundBase` starts and stops the listening.
 - `src/widgets.py` the widgets on the desktop: what each one shows (`look()`) and what its buttons do (`do()`). `src/ui/Card.qml` draws all of them everywhere.
 - `src/plasmoids.py` packs them for Plasma, with `src/ui/plasma/main.qml`; `install.sh` runs it. `src/ui/Desktop.qml` puts them in windows on macOS and Windows.
+- `packaging/widgets` macOS's own widgets: an Xcode project with an app that has no window and the widgets inside it. `install.sh` builds it into `~/Applications`. `Notch.swift` asks `plat_mac.Widgets` over the loopback. When it's there, `Desk.native` is true and nothing is drawn by the notch.
 - `packaging/listener` the macOS app that hears other apps and sends the sound to `plat_mac.Sound` over a socket. `install.sh` builds it.
 - `src/plat_linux.py` MPRIS, notification monitoring, Klipper, wpctl, nmcli, PowerDevil.
 - `src/fullscreen.js` runs inside KWin and tells `plat_linux.Fullscreen` which screens have a fullscreen window in front, and which app is in front.
@@ -64,6 +65,8 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 - Don't name a QML property `on` plus a capital letter. Qt reads it as a signal handler, and on Fedora's Qt it silently comes back empty.
 - `Card.qml`, `DotClock.qml` and `Glyph.qml` are copied into Plasma's widgets, so they can't use `Platform`, `win` or the context objects. Everything comes in through `now`. Nothing in `look()` may change by itself (seconds, positions), or the widgets are told about it all the time.
 - Plasma's widgets ask over D-Bus with `Read` and the notch answers when there's something new, so messages and mail are never broadcast. `Do` can be called by any program of the user: `Desk.do()` allows only what's listed there. Don't add anything that opens Discord's approval window or takes a path or an address.
+- macOS's widgets are sandboxed: the entitlements let them read `widgets.json` (port and a password, new each time the notch starts) and connect out, nothing else. macOS allows only so many redraws a day: `plat_mac.Widgets.send()` leaves out what a widget already has and holds back mail and calendar. Anything a widget shows ends up in macOS's own cache on disk.
+- A widget the notch draws has a window only while it's on (`Desktop.qml`), so Python must expect those windows to go away.
 - Plasma's widgets must work on Plasma 6.3, whose D-Bus module has no `SignalWatcher`. Plasma keeps old copies of a widget until it starts again; never restart plasmashell for the user.
 - In the sound tab, `setPlayer()` must not change `players`: that makes the rows anew and the slider is lost while it's being dragged. `gotControls()` drops answers that were asked for before the last change.
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.
@@ -100,8 +103,9 @@ Messages, mail, events and clipboard stay in memory. Sound is captured only whil
 
 ## Status
 
-`TODO.md` has what still has to be tried on real computers, for each system. Keep it up to date: something new that couldn't be tried for real gets a line there, marked **new**. Only the user ticks a box, after trying it.
+Parts that have never run on a real computer, so look there first when something breaks:
 
 - Linux: runs on Fedora 44, Plasma 6. Widgets ran in Plasma 6.3 (X11, without a graphics card).
-- macOS: written without a Mac to hand. Logic is tested against `tests/fake_macos`.
-- Windows: written without Windows to hand. The window, hover, focus, hiding for fullscreen, clipboard, widgets, sound and Discord's pipe were run with Windows' Python under Wine (Qt 6.8, no graphics card).
+- macOS: written without a Mac to hand; the logic is tested against `tests/fake_macos`. The user has run the notch and the drawn widgets (too heavy). Never tried: `packaging/listener`, `packaging/widgets` (built only against stand-ins for Apple's frameworks), screenshots to the shelf, choosing sound devices.
+- Windows: written without Windows to hand. The window, hover, focus, hiding for fullscreen, clipboard, widgets, sound and Discord's pipe were run with Windows' Python under Wine (Qt 6.8, no graphics card). Never tried: media controls, notifications, switching sound devices, Wi-Fi, brightness, `install.ps1`, Win+D, drawing with a graphics card.
+- Calendar: tried with Radicale only.

@@ -1,5 +1,5 @@
 """macOS 12 and later. Spotify and Music, clipboard, volume and Wi-Fi, and a window that wraps the camera housing."""
-import ctypes, glob, os, re, shutil, socket, subprocess, tempfile, time, urllib.parse
+import ctypes, glob, hmac, json, os, re, secrets, shutil, socket, subprocess, tempfile, time, urllib.parse
 from pathlib import Path
 from types import SimpleNamespace
 import objc
@@ -9,8 +9,11 @@ from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSCur
 from Foundation import NSDistributedNotificationCenter, NSMakeRect, NSNotificationSuspensionBehaviorDeliverImmediately, NSObject
 from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, QPointF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QMouseEvent
+from PySide6.QtNetwork import QHostAddress, QTcpServer
+import core
 from core import MessagesBase, MusicBase, ToolsBase, out, prop, spawn
 from mail import MailBase
+from plasmoids import KINDS
 from sound import SoundBase
 
 DESKTOP_ICONS = -2147483603  # kCGDesktopIconWindowLevel
@@ -316,6 +319,41 @@ class Shape(QObject):
         QCoreApplication.sendEvent(self.qt, QMouseEvent(QEvent.Type.MouseMove, QPointF(*at), QPointF(*at), none, none, Qt.KeyboardModifier.NoModifier) if at else QEvent(QEvent.Type.Leave))
     @Slot(int, int, int, int)
     def set(self, x, y, w, h): self.rect = (x, y, w, h)
+
+def native(): return Widgets.APP.exists()
+
+class Widgets(QObject):
+    """macOS's own widgets (packaging/widgets, built by install.sh) ask here what to show, over this Mac's loopback. The port and a password, new each time, are in a file only this user can read."""
+    APP = Path.home() / "Applications/cc-notch Widgets.app"; FILE = property(lambda s: core.STATE / "widgets.json")
+    GAPS = {"mail": 300, "calendar": 300}  # macOS only draws them again so many times a day, so these don't use that up
+    def __init__(self, desk):
+        super().__init__(); self.desk, self.key, self.asked, self.sent, self.has, self.soon = desk, secrets.token_hex(24), {}, {}, {}, set()
+        self.timer = QTimer(self, singleShot=True); self.timer.timeout.connect(self.send)
+        self.server = QTcpServer(self); self.server.newConnection.connect(self.meet); self.server.listen(QHostAddress(QHostAddress.SpecialAddress.LocalHost), 0)
+        core.write_private(self.FILE, {"port": self.server.serverPort(), "key": self.key}); desk.waiting = lambda kind: time.monotonic() - self.asked.get(kind, -1e9) < 90000; desk.told.connect(self.tell)  # one that hasn't asked for a day isn't on any desktop
+        self.reload()
+    def meet(self):
+        while s := self.server.nextPendingConnection():
+            s.setReadBufferSize(20000); s.readyRead.connect(lambda s=s: self.hear(s)); s.disconnected.connect(s.deleteLater); QTimer.singleShot(5000, s, s.abort)
+    def hear(self, s):
+        if not s.canReadLine(): return s.abort() if s.bytesAvailable() > 16000 else None
+        try: d = json.loads(bytes(s.readLine().data())); ok = isinstance(d, dict) and all(isinstance(v, str) for v in d.values()) and hmac.compare_digest(d.get("key", "").encode(), self.key.encode())
+        except ValueError: ok = False
+        if not ok: return s.abort()
+        kind = d.get("read", "")
+        if kind in KINDS: self.asked[kind] = time.monotonic(); s.write(self.answer(kind).encode())
+        elif d.get("kind") in KINDS: self.desk.do(d["kind"], d.get("do", ""), d.get("arg", "")); s.write(b"{}")
+        s.disconnectFromHost()
+    def answer(self, kind): self.has[kind] = t = self.desk.text(kind); return t
+    def tell(self, kind):
+        self.soon.add(kind)
+        if not self.timer.isActive(): self.timer.start(1000)  # after a button on a widget macOS draws it again by itself, and then there's nothing left to say
+    def send(self):
+        """Passes on what's new, all at once, but not too often for the same one."""
+        self.soon = {k for k in self.soon if self.desk.text(k) != self.has.get(k)}; now = time.monotonic(); left = {k: self.sent.get(k, -1e9) + self.GAPS.get(k, 2) - now for k in self.soon}; go = {k for k, w in left.items() if w <= 0}
+        if go: self.soon -= go; self.sent.update(dict.fromkeys(go, now)); self.reload(*sorted(go))
+        if self.soon: self.timer.start(int(min(left[k] for k in self.soon) * 1000) + 50)
+    def reload(self, *kinds): spawn("open", "-g", "-n", str(self.APP), "--args", *kinds)
 
 def settle(win):
     """Puts a widget on the desktop: over the icons, under every window, on every space."""
