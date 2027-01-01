@@ -47,6 +47,7 @@ The list is kept in `~/.local/state/cc-notch/todo.json`.
 ## What differs on macOS
 
 - Music works with Spotify and Apple Music. macOS doesn't let apps see what other players or browsers are playing.
+- While music plays, the closed notch shows only the cover and the bars, plus the lyric if you want it, not the song's title.
 - No messages: macOS has no supported way to read another app's notifications.
 - No brightness slider, and the Wi-Fi network's name isn't shown.
 - The notch wraps the camera housing when it's at the top centre, and is a plain pill anywhere else.

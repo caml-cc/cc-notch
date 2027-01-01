@@ -53,7 +53,7 @@ Item {
     onCallingChanged: if (calling) { since = Date.now(); talked = 0; if (!open) tab = 7 } else if (tab === 7) tab = 0
     Timer { interval: 1000; repeat: true; running: win.calling; onTriggered: win.talked = Math.round((Date.now() - win.since) / 1000) }
     // What the closed notch says about the music: the line being sung, or else the title
-    readonly property string said: Config.values.show_lyric && Music.line ? Music.line : Music.title
+    readonly property string said: Config.values.show_lyric && Music.line ? Music.line : Look.titled ? Music.title : ""
     readonly property bool sung: !!(Music.line || Music.after)
     // The light in the corner: the cover's colour for music, one for each of the other tabs
     readonly property color shade: peek && !open ? noteShade : ({ 0: Music.tint || "#5b5b66", 1: "#1f8f5a", 2: "#a35f26", 3: "#236ea8", 4: "#5f4bb0", 5: "#2563cc", 6: "#555560", 7: calling ? "#5754d4" : "#555560", 8: "#b3472b", 9: "#2c8a57" })[tab]
@@ -65,7 +65,7 @@ Item {
     function inkOn(c) { return c.r * .299 + c.g * .587 + c.b * .114 > .7 ? "#1c1c1e" : "white" }
     function clockOf(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") }
     // Where the notch is heading. Shape hears about that once, not about every frame on the way.
-    readonly property int goalWidth: Math.ceil(open ? 580 : peek ? 470 : cutWidth ? cutWidth + 2 * wing : Math.max(150, pill.implicitWidth + 26))
+    readonly property int goalWidth: Math.ceil(open ? 580 : peek ? 470 : cutWidth ? cutWidth + 2 * wing : Math.max(song && !Look.titled ? 90 : 150, pill.implicitWidth + 26))
     readonly property int head: cutHeight ? cutHeight + 4 : 11 // above the tabs
     readonly property int goalHeight: open ? head + 30 + 14 + bodyHeight + 18 : peek ? cutHeight + 84 : cutHeight || 34
     // Just as tall as what's on the tab
@@ -355,14 +355,17 @@ Item {
         component Said: Item {
             id: words
             property string text: win.said
+            readonly property bool due: win.song && !win.calling
+            visible: due && (!!text || slide < 1)
             property string old
             property string shown
             property real slide: 1
             property int size: 13
             property real limit: 340
             property bool centred: true
+            Layout.preferredWidth: implicitWidth // said outright, because a layout takes an implicit width of nothing for "don't know"
             implicitWidth: Math.min(limit, fresh.implicitWidth); implicitHeight: fresh.implicitHeight + 8; clip: true
-            onTextChanged: { old = shown; shown = text; if (visible) rise.restart(); else { rise.stop(); slide = 1 } }
+            onTextChanged: { old = shown; shown = text; if (due && !win.open) rise.restart(); else { rise.stop(); slide = 1 } }
             Step { id: rise; target: words; property: "slide"; from: 0; to: 1; duration: 420 }
             Words { text: words.old; visible: words.slide < 1; y: 4 - 11 * words.slide; opacity: 1 - words.slide * 1.7 }
             Words { id: fresh; text: words.shown; y: 4 + 11 * (1 - words.slide); opacity: words.slide * 3 - 2 } // once the notch is wide enough
@@ -384,7 +387,8 @@ Item {
             Live { visible: win.calling }
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
             Cover { visible: win.song && !win.calling; size: 22 }
-            Said { visible: win.song && !win.calling; Layout.fillWidth: true }
+            Said { id: pillSaid; Layout.fillWidth: true }
+            Item { visible: win.song && !win.calling && !pillSaid.visible; Layout.fillWidth: true }
             Bars { id: pillBars; visible: win.song && !win.calling }
             Ring { visible: win.focusing && !win.calling }
             Remaining { visible: win.focusing && !win.calling; Layout.fillWidth: !win.song; horizontalAlignment: Text.AlignRight }
@@ -399,7 +403,7 @@ Item {
             News {}
             Live { visible: win.calling }
             Cover { visible: win.song && !win.calling; size: 20 }
-            Said { visible: win.song && !win.calling; limit: 130; centred: false; size: 12 }
+            Said { limit: 130; centred: false; size: 12 }
             Ring { visible: win.focusing && !win.song && !win.calling }
             T { visible: win.calling; Layout.maximumWidth: 90; text: Discord.channel; font.pixelSize: 12 }
         }
@@ -571,7 +575,7 @@ Item {
                                     Flip { label: "Clock when nothing is on"; key: "show_clock"; visible: !win.cutWidth }
                                     Flip { label: "Music when closed"; key: "show_song" }
                                     Flip { visible: Sound.available; label: "Bars follow the sound"; key: "bars_follow_sound" }
-                                    Flip { label: "Sing along when closed"; note: "The lyric in place of the title"; key: "show_lyric" }
+                                    Flip { label: "Sing along when closed"; note: Look.titled ? "The lyric in place of the title" : "The lyric beside the cover"; key: "show_lyric" }
                                     Pick { label: "Opens after hovering"; key: "open_delay"; options: [["At once", 0], ["Briefly", 110], ["A moment", 350], ["Longer", 700]] }
                                     Pick { label: "Closes after leaving"; key: "close_delay"; options: [["At once", 100], ["Briefly", 380], ["A moment", 900], ["Longer", 2000]] }
                                 }
