@@ -64,7 +64,18 @@ The second one also deletes the settings, the Discord, mail and calendar sign-in
 
 ## Widgets on the desktop
 
-They show the same things as the notch and have working buttons, so the notch has to be running.
+They show the same things as the notch and have working buttons, so the notch has to be running. Besides one for each tab there are:
+
+- **Clock:** the time, the date and the weather. For the weather, tell it where you are once: `cc-notch weather London` (`cc-notch weather off` stops it). It comes from open-meteo.com.
+- **Habits:** a heart for each of the last seven days; press today's when you've done it.
+- **Photos:** three of the pictures in `Pictures/cc-notch`, others each hour. Press them for others now.
+- **Countdown:** days until something. Type `Trip 1 March`, `Exam 2027-06-10` or `Party in 12 days`.
+- **Water:** glasses today, against the goal under Settings > Advanced > Widgets.
+- **Moon:** tonight's moon, worked out on your computer.
+- **Notes:** one note to type in.
+- **Reading:** the book you're reading, with its cover and author, found by the title at openlibrary.org (off under Advanced > Widgets). **Done** moves on to the next.
+
+What they keep is in `~/.local/state/cc-notch/desk.json`, readable only by you. macOS's own widgets can't be typed into, so there you add from a terminal: `cc-notch habit Stretch`, `cc-notch countdown Trip 1 March`, `cc-notch book <title>`, `cc-notch note <text>`. Photos isn't among macOS's own, because they may only read what the notch sends them.
 
 - **KDE:** the installer adds them to Plasma like any others. Right-click the desktop, **Add or Manage Widgets**, and search for cc-notch; or press the button under **Settings > Widgets** in the notch. They can be resized, and they also go in a panel. They need Plasma 6.3 or later. After an update, ones already on the desktop change at the next login.
 - **macOS 14 or later:** they're macOS's own. Right-click the desktop, **Edit Widgets**, and search for cc-notch. The installer builds them on your Mac, which needs Xcode from the App Store: install it, open it once, and run `./install.sh` again. Buttons work, but macOS decides how often a widget is drawn again, so a song or a call can take a while to change, and to-dos can't be typed in one. macOS keeps pictures of its widgets on disk, including the mail and events they show.
@@ -166,7 +177,7 @@ Hover the notch and press the gear. Changes apply at once:
 
 They're kept in `~/.config/caml/cc-notch/config.json`. You can edit that too, and what you save applies at once. `DEFAULTS` in `src/core.py` and `src/options.py` list every setting. `message_apps` there takes any app's name, not only the ones in the menu.
 
-Lyrics send the song title, artist and length to lrclib.net; turn them off to stop that.
+Lyrics send the song title, artist and length to lrclib.net; turn them off to stop that. The clock widget asks open-meteo.com for the weather at the place you gave it, and the reading widget asks openlibrary.org for a book's cover by its title; neither asks anything until you've given it a place or a book.
 
 The bars listen to everything the computer plays, but only while they're on screen and music is playing. The sound is measured and forgotten, never saved or sent. Turn it off under Look > Bars follow the sound.
 

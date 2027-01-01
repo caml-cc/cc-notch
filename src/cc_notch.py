@@ -4,7 +4,7 @@ import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import caldav, core, mail, shots, sound, store, update, widgets
+import caldav, core, extras, mail, shots, sound, store, update, widgets
 
 def main():
     core.move_old_settings()
@@ -14,7 +14,9 @@ def main():
     if sys.argv[1:] == ["calendar-setup"]: return caldav.setup()
     if sys.argv[1:2] == ["calendar-remove"] and len(sys.argv) < 4: return caldav.remove(*sys.argv[2:])
     if sys.argv[1:2] == ["todo"] and sys.argv[2:]: return core.Tasks().add(" ".join(sys.argv[2:]))
-    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | calendar-setup | calendar-remove [name] | todo <something to do>]")
+    if sys.argv[1:2] == ["weather"] and sys.argv[2:]: return extras.set_place(sys.argv[2:])
+    if sys.argv[1:2] in (["habit"], ["countdown"], ["book"], ["note"]) and sys.argv[2:]: return extras.add(sys.argv[1], sys.argv[2:])
+    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | calendar-setup | calendar-remove [name] | todo <something to do> | weather <town> | weather off | habit <name> | countdown <name> <date> | book <title> | note <text>]")
     if sys.platform == "darwin": import plat_mac as system
     elif sys.platform == "win32": import plat_win as system
     else: import plat_linux as system
@@ -34,6 +36,7 @@ def main():
     parts["Store"] = store.Store(work, parts["Tools"].copy, parts["Tools"].dropFile)
     parts["Shots"] = shots.Shots(work, conf, parts["Tools"], parts["Store"])
     parts["Updates"] = update.Updates(work, HERE)
+    parts["Things"] = extras.Things(work, conf)
     parts["Desk"] = widgets.Desk(conf, parts, system)
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)

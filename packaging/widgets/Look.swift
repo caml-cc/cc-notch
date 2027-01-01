@@ -33,7 +33,7 @@ struct Light {
     }
     func dim(_ k: Double) -> Color { Color(red: min(1, r * k), green: min(1, g * k), blue: min(1, b * k)) }
 }
-let lights: [String: UInt32] = ["music": 0x5b5b66, "call": 0x5754d4, "focus": 0xb3472b, "todo": 0x2c8a57, "mail": 0x2563cc, "calendar": 0xa83a5b]  // `shade` in Notch.qml, for while the notch isn't running
+let lights: [String: UInt32] = ["music": 0x5b5b66, "call": 0x5754d4, "focus": 0xb3472b, "todo": 0x2c8a57, "mail": 0x2563cc, "calendar": 0xa83a5b, "clock": 0x2f6690, "habits": 0xb8325a, "countdown": 0x6b45b0, "water": 0x1b7fb5, "moon": 0x3b3f73, "notes": 0x9a7b18, "reading": 0x8f4430]  // `shade` in Notch.qml, for while the notch isn't running
 
 // Draws the SVG paths the icons are written in: M L H V Q A Z, and the same in small letters
 struct Drawing: Shape {
@@ -59,6 +59,7 @@ struct Drawing: Shape {
             case "H": let x = number(); here.x = small ? here.x + x : x; p.addLine(to: here)
             case "V": let y = number(); here.y = small ? here.y + y : y; p.addLine(to: here)
             case "Q": let c = place(small); let to = place(small); p.addQuadCurve(to: to, control: c); here = to
+            case "C": let c1 = place(small), c2 = place(small), to = place(small); p.addCurve(to: to, control1: c1, control2: c2); here = to
             case "A":
                 let r = number(); _ = number(); _ = number()  // all of them are round
                 let big = number() != 0, sweep = number() != 0, to = place(small); arc(&p, here, to, r, big, sweep); here = to

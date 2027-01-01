@@ -11,6 +11,14 @@ KINDS = {  # name, what it does, icon
     "messages": ("Messages", "Recent chat messages", "dialog-messages"),
     "calendar": ("Calendar", "What's coming up in your calendars", "view-calendar"),
     "mail": ("Mail", "Your unread mail", "mail-message"),
+    "clock": ("Clock", "The time, the date and the weather", "weather-few-clouds"),
+    "habits": ("Habits", "A heart for every day you did it", "emblem-favorite"),
+    "photos": ("Photos", "Your own pictures, as little prints", "image-x-generic"),
+    "countdown": ("Countdown", "Days until the trip, the exam or the birthday", "hourglass"),
+    "water": ("Water", "Glasses of water today", "drop"),
+    "moon": ("Moon", "Tonight's moon", "moon"),
+    "notes": ("Notes", "A note on the desktop", "note"),
+    "reading": ("Reading", "What you're reading, with its cover", "book"),
 }
 ID = "com.circuitcamel.ccnotch."
 

@@ -38,18 +38,21 @@ struct Teller: TimelineProvider {
             var turns: [Date] = [], next = first.date.addingTimeInterval(first.said == nil ? 300 : 1800)
             if let items = first.said?.items, kind == "calendar" {
                 turns = items.flatMap { [$0.start, $0.end] }.compactMap { $0.map(Date.init(timeIntervalSince1970:)) } + [Calendar.current.startOfDay(for: first.date).addingTimeInterval(86400)]
+            } else if kind == "clock" {  // a moment for each minute of the next hour, so the time moves on
+                let minute = Calendar.current.dateInterval(of: .minute, for: first.date)?.start ?? first.date
+                turns = (1...60).map { minute.addingTimeInterval(Double($0) * 60) }; next = minute.addingTimeInterval(3600)
             } else if let until = first.said?.until, first.said?.running == true {
                 let end = Date(timeIntervalSince1970: until / 1000)
                 turns = [end, end - 599, end - 3599]; next = max(end, first.date).addingTimeInterval(5)  // the clock has a digit fewer from there
             }
-            let later = Set(turns).filter { $0 > first.date && $0 < next }.sorted().prefix(20).map { Moment(date: $0, said: first.said, pictures: first.pictures) }
+            let later = Set(turns).filter { $0 > first.date && $0 < next }.sorted().prefix(kind == "clock" ? 60 : 20).map { Moment(date: $0, said: first.said, pictures: first.pictures) }
             completion(Timeline(entries: [first] + later, policy: .after(next)))
         }
     }
     func find(_ done: @escaping (Moment) -> Void) {
         DispatchQueue.global().async {
             let said = Notch.read(kind), all = DispatchGroup(), found = Found()
-            for address in Set(([said?.art] + (said?.people ?? []).prefix(6).map(\.avatar)).compactMap { $0 }) {
+            for address in Set(([said?.art, said?.items?.first?.cover] + (said?.people ?? []).prefix(6).map(\.avatar)).compactMap { $0 }) {
                 guard let url = URL(string: address), url.scheme == "https" else { continue }
                 all.enter()
                 URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 6)) { data, _, _ in
@@ -109,6 +112,13 @@ struct Board: View {
             case "call": if small { smallCall(room) } else { call(room) }
             case "focus": focus(room)
             case "calendar": agenda(room)
+            case "clock": clock(room)
+            case "habits": habits(room)
+            case "countdown": countdown(room)
+            case "water": water(room)
+            case "moon": moon(room)
+            case "notes": notes(room)
+            case "reading": reading(room)
             default: list(room)
             }
         }
@@ -124,11 +134,14 @@ struct Board: View {
         case "call": return said.inCall == true ? nil : ["setup": ("Discord isn't set up", "See Settings in the notch"), "offline": ("Discord isn't running", "Calls show up here once it is"), "connect": ("Discord is running", "Connect it in the notch")][said.status ?? ""] ?? ("No call right now", "Join one and it shows up here")
         case "todo": return items.isEmpty ? ("Nothing to do", "Add something in the notch") : nil
         case "mail": return said.off == true ? ("Mail is off", "It's turned off in the notch") : !items.isEmpty ? nil : setup ? ("No mail yet", "Run cc-notch mail-setup") : trouble ?? ("All read", "New mail shows up here")
+        case "habits": return items.isEmpty ? ("No habits yet", "In a terminal: cc-notch habit Stretch") : nil
+        case "countdown": return items.isEmpty ? ("Nothing to count down to", "In a terminal: cc-notch countdown Trip 1 March") : nil
+        case "reading": return items.isEmpty ? ("What are you reading?", "In a terminal: cc-notch book <title>") : nil
         case "calendar": return said.off == true ? ("The calendar is off", "It's turned off in the notch") : !items.isEmpty ? nil : setup ? ("No calendar yet", "Run cc-notch calendar-setup") : trouble ?? ("Nothing coming up", "")
         default: return nil
         }
     }
-    var icon: String { ["music": "view-media-track", "call": "call-start", "focus": "chronometer", "todo": "view-task", "mail": "mail-message", "calendar": "view-calendar"][kind] ?? "" }
+    var icon: String { ["music": "view-media-track", "call": "call-start", "focus": "chronometer", "todo": "view-task", "mail": "mail-message", "calendar": "view-calendar", "clock": "weather-few-clouds", "habits": "emblem-favorite", "countdown": "hourglass", "water": "drop", "moon": "moon", "notes": "note", "reading": "book"][kind] ?? "" }
     @ViewBuilder func empty(_ top: String, _ below: String) -> some View {
         let sign = Glyph(source: icon, size: small ? 20 : 24).frame(width: small ? 42 : 54, height: small ? 42 : 54).background(Circle().fill(raised))
         let words = VStack(alignment: .leading, spacing: 3) {
@@ -374,6 +387,130 @@ struct Board: View {
         if start < c.startOfDay(for: now.date) { return "Until " + (c.isDate(end, inSameDayAs: now.date) ? "" : short(end) + " ") + clock(end) }
         return clock(start) + (end > start ? " – " + clock(end) : "")
     }
+    // ---- the small ones
+    var timeStyle: Date.FormatStyle {
+        let style = Date.FormatStyle().hour(.defaultDigits(amPM: .omitted)).minute()  // no AM or PM, so it's big enough to read
+        switch said.hours { case "24": return style.locale(Locale(identifier: "en_GB")); case "12": return style.locale(Locale(identifier: "en_US")); default: return style }
+    }
+    @ViewBuilder func weather(_ big: Bool) -> some View {
+        if let w = said.weather {
+            VStack(alignment: big ? .trailing : .leading, spacing: 2) {
+                HStack(spacing: 5) { Glyph(source: w.icon ?? "", size: big ? 26 : 18); Text("\(w.temp ?? 0)°").font(font(big ? 26 : 16, .semibold)) }
+                Text(w.words ?? "").font(font(12)).lineLimit(1)
+                Text("H \(w.high ?? 0)°  L \(w.low ?? 0)°").font(font(11)).foregroundStyle(faint).lineLimit(1)
+                if big, let place = said.place, !place.isEmpty { Text(place).font(font(11)).foregroundStyle(faint).lineLimit(1) }
+            }
+        }
+    }
+    @ViewBuilder func clock(_ room: CGSize) -> some View {
+        let time = Text(now.date.formatted(timeStyle)).font(font(small ? 38 : 50, .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+        let date = Text(now.date.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(font(13)).foregroundStyle(faint).lineLimit(1)
+        if small { VStack(alignment: .leading, spacing: 2) { time; date; Spacer(minLength: 0); weather(false) } }
+        else { HStack(spacing: 10) { VStack(alignment: .leading, spacing: 2) { time; date }; Spacer(minLength: 0); weather(true) }.frame(maxHeight: .infinity) }
+    }
+    func heart(_ on: Bool, _ size: CGFloat, today: Bool) -> some View {
+        Glyph(source: on ? "emblem-favorite-filled" : "emblem-favorite", size: size, tint: on ? Color(0xff5a7a) : faint).opacity(on || today ? 1 : 0.45)
+    }
+    func habits(_ room: CGSize) -> some View {
+        let high: CGFloat = small ? 34 : 38, fit = max(1, Int((room.height - 32 + 5) / (high + 5)))
+        return VStack(alignment: .leading, spacing: 6) {
+            head("Habits", items.filter { $0.hearts?.last == true }.count)
+            VStack(spacing: 5) {
+                ForEach(Array(items.prefix(fit).enumerated()), id: \.offset) { _, h in
+                    HStack(spacing: 4) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(h.name ?? "").font(font(13, .semibold)).lineLimit(1)
+                            if (h.streak ?? 0) > 1, !small { Text("\(h.streak ?? 0) days in a row").font(font(10)).foregroundStyle(faint).lineLimit(1) }
+                        }
+                        Spacer(minLength: 4)
+                        if !small { ForEach(Array((h.hearts ?? []).dropLast().enumerated()), id: \.offset) { _, on in heart(on, 14, today: false).frame(width: 17) } }
+                        Button(intent: Press("habits", "toggle", h.id ?? "")) { heart(h.hearts?.last == true, 18, today: true).frame(width: 24, height: 24) }.buttonStyle(.plain).accessibilityLabel("Done today")
+                    }.padding(.leading, 12).padding(.trailing, 6).frame(height: high).background(RoundedRectangle(cornerRadius: 12).fill(card))
+                }
+            }
+        }
+    }
+    func countdown(_ room: CGSize) -> some View {
+        let first = items.first, days = first?.days ?? 0
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 10) {
+                Text("\(days)").font(font(small ? 40 : 46, .semibold)).monospacedDigit().fixedSize()
+                if !small { Text(days == 0 ? "Today" : days == 1 ? "day until" : "days until").font(font(12)).foregroundStyle(faint) }
+            }
+            Text(first?.name ?? "").font(font(small ? 14 : 17, .semibold)).lineLimit(2)
+            if small { Text(days == 0 ? "Today" : days == 1 ? "day to go" : "days to go").font(font(11)).foregroundStyle(faint) }
+            Spacer(minLength: 0)
+            if !small, items.count > 1 { Text(items.dropFirst().prefix(2).map { "\($0.name ?? "") in \($0.days ?? 0) \($0.days == 1 ? "day" : "days")" }.joined(separator: "  ·  ")).font(font(12)).foregroundStyle(faint).lineLimit(1) }
+        }
+    }
+    func water(_ room: CGSize) -> some View {
+        let had = said.glasses ?? 0, goal = max(1, said.goal ?? 8), size: CGFloat = small ? 16 : goal > 10 ? 20 : 24, across = max(1, Int((room.width + 2) / (size + 2)))
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack { Text("Water").font(font(14, .semibold)); Spacer(minLength: 0); Text("\(had) of \(goal)").font(font(13)).foregroundStyle(faint) }
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(stride(from: 0, to: max(goal, had), by: across)), id: \.self) { row in
+                    HStack(spacing: 2) { ForEach(row..<min(row + across, max(goal, had)), id: \.self) { i in Glyph(source: i < had ? "drop-filled" : "drop", size: size, tint: i < had ? Color(0x5ac8fa) : faint).opacity(i < had ? 1 : 0.5) } }
+                }
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                if !small { Text(had >= goal ? "That's all of them today" : "\(goal - had) more to go").font(font(12)).foregroundStyle(faint).lineLimit(1) }
+                Spacer(minLength: 0)
+                round("list-remove", "One less", Press("water", "less"), 32, glyph: 16)
+                round("list-add", "A glass", Press("water", "add"), 32, glyph: 16, on: true)
+            }
+        }
+    }
+    @ViewBuilder func moon(_ room: CGSize) -> some View {
+        let size = min(small ? room.height - 50 : room.height, small ? room.width : 110)
+        let words = VStack(alignment: .leading, spacing: 3) {
+            Text(said.name ?? "").font(font(small ? 13 : 16, .semibold)).lineLimit(1)
+            Text("\(said.lit ?? 0)% lit").font(font(12)).foregroundStyle(faint)
+            if !small, let full = said.full, full > 0 { Text(full == 1 ? "Full moon tomorrow" : "Full moon in \(full) days").font(font(12)).foregroundStyle(faint) }
+        }
+        if small { VStack(alignment: .leading, spacing: 6) { Disc(part: said.part ?? 0).frame(width: size, height: size); words } }
+        else { HStack(spacing: 18) { Disc(part: said.part ?? 0).frame(width: size, height: size); words; Spacer(minLength: 0) }.frame(maxHeight: .infinity) }
+    }
+    func notes(_ room: CGSize) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            head("Notes", 0)
+            Text((said.text ?? "").isEmpty ? "In a terminal: cc-notch note <text>" : said.text ?? "").font(font(small ? 12 : 14)).foregroundStyle((said.text ?? "").isEmpty ? faint : Color.white).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+    @ViewBuilder func reading(_ room: CGSize) -> some View {
+        let book = items.first, high = room.height, wide = high * 2 / 3
+        let picture = ZStack {
+            RoundedRectangle(cornerRadius: 6).fill(raised)
+            if let data = now.pictures[book?.cover ?? ""], let p = NSImage(data: data) { Image(nsImage: p).resizable().aspectRatio(contentMode: .fill).frame(width: wide, height: high).clipShape(RoundedRectangle(cornerRadius: 6)) }
+            else { Glyph(source: "book", size: 26, tint: faint) }
+        }.frame(width: wide, height: high)
+        let words = VStack(alignment: .leading, spacing: 3) {
+            Text(book?.title ?? "").font(font(small ? 13 : 15, .semibold)).lineLimit(small ? 3 : 2)
+            if let author = book?.author, !author.isEmpty { Text(author).font(font(12)).foregroundStyle(faint).lineLimit(1) }
+            if !small, items.count > 1 { Text("Next: " + items.dropFirst().map { $0.title ?? "" }.joined(separator: ", ")).font(font(11)).foregroundStyle(faint).lineLimit(1) }
+            Spacer(minLength: 0)
+            pill("", "Done", Press("reading", "remove", book?.id ?? ""), height: 30).frame(width: 80)
+        }
+        if small { words } else { HStack(spacing: 14) { picture; words; Spacer(minLength: 0) } }
+    }
+}
+
+// The moon as it looks tonight: `part` of the way from one new moon to the next
+struct Disc: View {
+    let part: Double
+    var body: some View { ZStack { Circle().fill(Color.white.opacity(0.10)); Lit(part: part).fill(Color(0xf2eee3)) } }
+}
+struct Lit: Shape {  // the lit part: half the edge, and the line where light meets dark
+    let part: Double
+    func path(in rect: CGRect) -> Path {
+        let r = min(rect.width, rect.height) / 2 - 1, x = rect.midX, y = rect.midY, side: CGFloat = part < 0.5 ? 1 : -1, a = side * r * CGFloat(cos(2 * .pi * part)), m: CGFloat = 0.5523
+        var p = Path(); p.move(to: CGPoint(x: x, y: y - r))
+        p.addCurve(to: CGPoint(x: x + side * r, y: y), control1: CGPoint(x: x + side * r * m, y: y - r), control2: CGPoint(x: x + side * r, y: y - r * m))
+        p.addCurve(to: CGPoint(x: x, y: y + r), control1: CGPoint(x: x + side * r, y: y + r * m), control2: CGPoint(x: x + side * r * m, y: y + r))
+        p.addCurve(to: CGPoint(x: x + a, y: y), control1: CGPoint(x: x + a * m, y: y + r), control2: CGPoint(x: x + a, y: y + r * m))
+        p.addCurve(to: CGPoint(x: x, y: y - r), control1: CGPoint(x: x + a, y: y - r * m), control2: CGPoint(x: x + a * m, y: y - r))
+        p.closeSubpath(); return p
+    }
 }
 
 func board(_ kind: String, _ name: String, _ about: String, _ sizes: [WidgetFamily]) -> some WidgetConfiguration {
@@ -385,9 +522,19 @@ struct CallWidget: Widget { var body: some WidgetConfiguration { board("call", "
 struct FocusWidget: Widget { var body: some WidgetConfiguration { board("focus", "Focus", "The focus timer", [.systemSmall, .systemMedium]) } }
 struct TodoWidget: Widget { var body: some WidgetConfiguration { board("todo", "To-do", "Your to-do list", [.systemSmall, .systemMedium, .systemLarge]) } }
 struct MailWidget: Widget { var body: some WidgetConfiguration { board("mail", "Mail", "Your unread mail", [.systemMedium, .systemLarge]) } }
+struct ClockWidget: Widget { var body: some WidgetConfiguration { board("clock", "Clock", "The time, the date and the weather", [.systemSmall, .systemMedium]) } }
+struct HabitsWidget: Widget { var body: some WidgetConfiguration { board("habits", "Habits", "A heart for every day you did it", [.systemSmall, .systemMedium, .systemLarge]) } }
+struct CountdownWidget: Widget { var body: some WidgetConfiguration { board("countdown", "Countdown", "Days until the trip, the exam or the birthday", [.systemSmall, .systemMedium]) } }
+struct WaterWidget: Widget { var body: some WidgetConfiguration { board("water", "Water", "Glasses of water today", [.systemSmall, .systemMedium]) } }
+struct MoonWidget: Widget { var body: some WidgetConfiguration { board("moon", "Moon", "Tonight's moon", [.systemSmall, .systemMedium]) } }
+struct NotesWidget: Widget { var body: some WidgetConfiguration { board("notes", "Notes", "A note on the desktop", [.systemSmall, .systemMedium, .systemLarge]) } }
+struct ReadingWidget: Widget { var body: some WidgetConfiguration { board("reading", "Reading", "What you're reading, with its cover", [.systemSmall, .systemMedium]) } }
 struct CalendarWidget: Widget { var body: some WidgetConfiguration { board("calendar", "Calendar", "What's coming up in your calendars", [.systemSmall, .systemMedium, .systemLarge]) } }
 
 @main
 struct All: WidgetBundle {
-    var body: some Widget { MusicWidget(); CallWidget(); FocusWidget(); TodoWidget(); MailWidget(); CalendarWidget() }
+    var body: some Widget { MusicWidget(); CallWidget(); FocusWidget(); TodoWidget(); MailWidget(); CalendarWidget(); More().body }
+}
+struct More: WidgetBundle {  // a bundle's body takes at most ten
+    var body: some Widget { ClockWidget(); HabitsWidget(); CountdownWidget(); WaterWidget(); MoonWidget(); NotesWidget(); ReadingWidget() }
 }

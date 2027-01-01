@@ -3,11 +3,13 @@ import hashlib, json, time
 from PySide6.QtCore import Property, QObject, QPoint, QTimer, Signal, Slot
 from PySide6.QtGui import QCursor, QGuiApplication
 from plasmoids import KINDS
+import extras
 
 WIDE, LOW, TALL, GAP = 320, 150, 300, 20
-LIGHTS = {"music": "#5b5b66", "call": "#5754d4", "focus": "#b3472b", "todo": "#2c8a57", "messages": "#1f8f5a", "mail": "#2563cc", "calendar": "#a83a5b"}  # `shade` in Notch.qml, and `lights` in Look.swift
+LIGHTS = {"music": "#5b5b66", "call": "#5754d4", "focus": "#b3472b", "todo": "#2c8a57", "messages": "#1f8f5a", "mail": "#2563cc", "calendar": "#a83a5b",  # `shade` in Notch.qml, and `lights` in Look.swift
+          "clock": "#2f6690", "habits": "#b8325a", "photos": "#8a5a2b", "countdown": "#6b45b0", "water": "#1b7fb5", "moon": "#3b3f73", "notes": "#9a7b18", "reading": "#8f4430"}  # and these only there
 THEME = ("accent", "font", "glow_from", "glow_cover", "glow", "contrast", "solid", "corner_open")  # settings of the notch that the widgets follow
-def tall(kind): return TALL if kind in ("todo", "messages", "mail", "calendar") else LOW
+def tall(kind): return TALL if kind in ("todo", "messages", "mail", "calendar", "habits", "notes") else LOW
 
 class Desk(QObject):
     changed = Signal(); told = Signal(str); themed = Signal()  # told: this one has something new to show. themed: all of them look different
@@ -17,6 +19,7 @@ class Desk(QObject):
         self.timer = QTimer(self, singleShot=True, interval=40); self.timer.timeout.connect(self.flush)
         for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed"), ("calendar", "Calendar", "changed")):
             for s in signals: getattr(parts[part], s).connect(lambda k=kind: self.mark(k))
+        if "Things" in parts: parts["Things"].changed.connect(self.mark)
         self.calm = QTimer(self, singleShot=True, interval=1500); self.calm.timeout.connect(self.restyle); conf.edited.connect(self.edited)
         app = QGuiApplication.instance()
         for s in (app.screenAdded, app.screenRemoved, app.primaryScreenChanged): s.connect(lambda _: QTimer.singleShot(500, self.changed.emit))
@@ -29,6 +32,8 @@ class Desk(QObject):
         if key == "widgets": self.changed.emit()
         if key in THEME and self.native: self.calm.start()  # macOS draws them only so many times a day, so not at every step of a slider
         elif key in (*THEME, "hidden_tabs", "focus_minutes", "focus_choices"): self.restyle()
+        elif key in ("weather", "weather_units", "clock_hours"): self.mark("clock"); key == "clock_hours" or "Things" in self.parts and self.parts["Things"].ask()
+        elif key == "water_goal": self.mark("water")
     def restyle(self):
         self.themed.emit()
         for k in KINDS: self.mark(k)
@@ -60,6 +65,7 @@ class Desk(QObject):
         elif kind == "mail":
             m = p["Mail"]; d |= {"off": "mail" in self.conf["hidden_tabs"], "status": m.status, "unread": m.unread, "items": [{k: i.get(k, "") for k in ("app", "title", "text", "time", "account", "id")} for i in m.items[:20]]}
         elif kind == "calendar": d |= {"off": "calendar" in self.conf["hidden_tabs"], "status": p["Calendar"].status, "items": p["Calendar"].items[:40]}
+        elif kind in extras.KINDS and "Things" in p: d |= p["Things"].look(kind)
         return d
     @Slot(str, result=str)
     def text(self, kind):
@@ -89,6 +95,7 @@ class Desk(QObject):
             elif what == "clear": p["Messages"].clear()
         elif kind == "calendar":
             if what == "check": p["Calendar"].checkNow()
+        elif kind in extras.KINDS and "Things" in p: p["Things"].do(kind, what, arg)
         elif kind == "mail":
             if what == "check": p["Mail"].checkNow()
             elif what == "open":

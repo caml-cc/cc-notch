@@ -3,7 +3,7 @@
 import json, os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
-import caldav, core, mail, shots, sound, store, update, widgets
+import caldav, core, extras, mail, shots, sound, store, update, widgets
 from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtQuick import QQuickView
@@ -26,6 +26,7 @@ parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub
 shots.Shots.folder = staticmethod(lambda: core.STATE / "nowhere"); parts["Shots"] = shots.Shots(work, C, T, parts["Store"])
 parts["Updates"] = update.Updates(work, core.STATE); G = parts["Calendar"] = caldav.Agenda(work, C); G.timer.stop(); G.tick = lambda: None
 class Here: settle = staticmethod(lambda win: None) if system != "linux" else None
+parts["Things"] = Th = extras.Things(work, C); Th.sky.stop(); Th.folder = lambda: core.CONF / "prints"
 parts["Desk"] = widgets.Desk(C, parts, Here)
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
@@ -68,6 +69,15 @@ root.setProperty("tab", 9); shot("open-todo-empty"); [K.add(x) for x in ("book t
 root.setProperty("tab", 10); shot("open-calendar-empty"); W = caldav.Account({"name": "you@cloud.example.com", "url": "x", "user": "", "password": ""}); W.status = "ready"; W.calendars = [{"id": i, "name": n, "colour": c} for i, n, c in (("a", "Personal", "#30d158"), ("b", "Work", "#ff9f0a"), ("c", "Birthdays", ""))]
 noon = caldav.window(1)[0]; W.events = [{"uid": t, "start": noon + a * 3600, "end": noon + b * 3600, "whole": w, "title": t, "place": p, "calendar": c} for t, a, b, w, p, c in (("Sami's birthday", 0, 24, True, "", "c"), ("Running late", 0, 23.99, False, "", "a"), ("Dentist", 33, 34, False, "12 Example Street", "a"), ("Planning, with a title that goes on for so long that it can't fit", 38, 39.5, False, "Room 2 on the far side of the building", "b"), ("Trip", 72, 144, True, "", "a"))]
 G.all = [W]; G.show(); G.changed.emit(); shot("open-calendar"); G._news = [{"app": "Calendar", "title": "Dentist", "text": "In 10 minutes · 12 Example Street"}]; G.changed.emit(); root.setProperty("open", False); G.arrived.emit(); shot("calendar-peek"); root.setProperty("peek", False); root.setProperty("open", True)
+Th.weather = {"temp": 7, "high": 9, "low": 2, "words": "Partly cloudy", "icon": "weather-few-clouds", "unit": "°C"}
+for h in ("Stretch", "Read 20 pages", "No phone in bed"): Th.do("habits", "add", h)
+for i, hb in enumerate(Th.d["habits"]): hb["days"] = [(Th.day - __import__("datetime").timedelta(n)).isoformat() for n in range(7) if (n + i) % 3]
+for c in ("Trip to the coast in 30 days", "Exam in 12 days", "Sami's birthday in 64 days"): Th.do("countdown", "add", c)
+Th.do("water", "add", ""); Th.do("water", "add", ""); Th.do("water", "add", ""); Th.do("notes", "set", "Call the landlord about the heating\nBuy more coffee\nThe film on Friday starts at 8"); C.set("book_covers", False)
+Th.do("reading", "add", "A Made-up Novel About the Sea"); Th.do("reading", "add", "Another Book"); Th.d["reading"][0]["author"] = "Example Author"; Th.d["reading"][0]["cover"] = (core.CONF / "cover.png").as_uri()
+Th.d["place"] = {"name": "Example Town", "lat": 0, "lon": 0}
+for i, hb in enumerate(Th.d["habits"]): hb["days"] = [(Th.day - __import__("datetime").timedelta(n)).isoformat() for n in range(7) if (n + i) % 3]
+(core.CONF / "prints").mkdir(exist_ok=True); [cover.save(str(core.CONF / "prints" / f"p{i}.png")) for i in range(3)]; Th.save(*extras.KINDS)
 cards(widgets.KINDS); D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 7); shot("open-connect")
 def find(item, test): return next(filter(None, [item if test(item) else None, *(find(c, test) for c in item.childItems())]), None)
 setup = find(root, lambda i: i.property("mailWords") is not None); root.setProperty("tab", 6)
