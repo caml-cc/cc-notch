@@ -23,6 +23,24 @@ class Base(unittest.TestCase):
         core.http_json = fake; real_bytes = core.http_bytes; self.addCleanup(setattr, core, "http_bytes", real_bytes); self.pictures = {}
         core.http_bytes = lambda url: self.pictures[url]
 
+class ReminderTest(Base):
+    def test_times_at_the_start(self):
+        import datetime; now = datetime.datetime(2027, 1, 1, 17, 30); at = lambda t: (lambda r: (datetime.datetime.fromtimestamp(r[0]).strftime("%d %H:%M") if r[0] else None, r[1]))(core.reminder(t, now))
+        self.assertEqual([at(t) for t in ("18:00 call mum", "at 6pm call mum", "9.15 stand-up", "7am gym", "in 20 minutes tea", "in 2h oven", "3 eggs", "25:00 nothing", "buy milk")],
+                         [("01 18:00", "call mum"), ("01 18:00", "call mum"), ("02 09:15", "stand-up"), ("02 07:00", "gym"), ("01 17:50", "tea"), ("01 19:30", "oven"), (None, "3 eggs"), (None, "25:00 nothing"), (None, "buy milk")])
+    def test_a_reminder_comes_once(self):
+        t = core.Tasks(); got = []; t.due.connect(lambda *a: got.append(a)); t.add("in 5 minutes tea"); i = t.items[0]; self.assertEqual((i["text"], i["told"]), ("tea", False))
+        t.remind(); self.assertEqual(got, []); d = core.read_json(core.STATE / "todo.json", []); d[0]["at"] -= 400; core.write_private(core.STATE / "todo.json", d)
+        t.remind(); t.remind(); self.assertEqual([g[0] for g in got], ["tea"]); self.assertTrue(t.items[0]["told"])
+        t.add("12:00 long ago"); d = core.read_json(core.STATE / "todo.json", []); d[0]["at"] -= 86400 * 2; core.write_private(core.STATE / "todo.json", d); t.remind(); self.assertEqual(len(got), 1)  # slept through it
+
+class FocusSprintTest(Base):
+    def test_sprints_go_on_by_themselves(self):
+        c = core.Config(); c.set("focus_sprints", True); c.set("sprint_minutes", 10); c.set("sprint_break", 3); f = core.Focus(c); ends = []; f.finished.connect(lambda: ends.append(f.resting))
+        self.assertEqual(f.length, 600); f.toggle(); f.ends = time.time() - 1; f.tick(); self.assertEqual((f.resting, f.running, f.length, ends), (True, True, 180, [True]))
+        f.ends = time.time() - 1; f.tick(); self.assertEqual((f.resting, f.running, f.length), (False, True, 600)); f.reset(); self.assertFalse(f.resting)
+        c.set("focus_sprints", False); f.reset(); self.assertEqual(f.length, c["focus_minutes"] * 60)
+
 class ControlsTest(Base):
     def test_apps_and_devices(self):
         t = core.ToolsBase(core.Worker()); did = []; told = []; t.soundsChanged.connect(lambda: told.append(1)); t.sendPlayer = lambda *a: did.append(a); t.mutePlayer = lambda *a: did.append(a); t.useDevice = lambda *a: did.append(a)

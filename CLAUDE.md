@@ -34,6 +34,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/shots.py` puts new screenshots on the shelf: watches the folder the system saves them in, on a worker, because macOS can hold the first look until the user allows it.
 - `src/sound.py` bar heights from what's playing: `Bands` measures, `SoundBase` starts and stops the listening.
 - `src/extras.py` the widgets that aren't tabs: clock and weather, habits, photos, countdown, water, moon, notes, reading. What they keep is in `desk.json`; `change()` is the one place it's changed, from a widget or from `cc-notch habit` and the like.
+- `src/pc.py` night light, turbo and screen recording in the controls tab; the systems' `night()`, `turbo()`, `record()` do the work. What they change is kept in `before.json`, and turning off or uninstalling puts it back (both uninstall scripts read it).
 - `src/widgets.py` the widgets on the desktop: what each one shows (`look()`) and what its buttons do (`do()`). `src/ui/Card.qml` draws all of them everywhere.
 - `src/plasmoids.py` packs them for Plasma, with `src/ui/plasma/main.qml`; `install.sh` runs it. `src/ui/Desktop.qml` puts them in windows on macOS and Windows.
 - `packaging/widgets` macOS's own widgets: an Xcode project with an app that has no window and the widgets inside it. `install.sh` builds it into `~/Applications`. `Notch.swift` asks `plat_mac.Widgets` over the loopback. `Widgets.swift` draws each one as its tab in `Notch.qml`; change both together. `art.py` makes its icons and clock font from `Glyph.qml` and `DotClock.qml`. When it's there, `Desk.native` is true and nothing is drawn by the notch. Each build needs a higher version, and the running extension and `chronod` have to be ended after it, or macOS can go on showing the old widgets.
@@ -44,7 +45,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/plat_win.py` Windows' media controls, notification centre, sound (plain COM through ctypes), clipboard, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
-QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Calendar`, `Tools`, `Store`, `Shots`, `Shape`, `Sound`, `Updates`, `Desk`, `Config`.
+QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Calendar`, `Tools`, `Store`, `Shots`, `Shape`, `Sound`, `Updates`, `Desk`, `PC`, `Things`, `Config`.
 
 ## Rules that aren't obvious
 

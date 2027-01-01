@@ -120,7 +120,7 @@ It can only read: the notch has no way to add, change or delete an event, and re
 
 ## To-do list
 
-Press + and type; Enter adds it and Esc stops. That's the only time the notch takes the keyboard. You can also add from a terminal:
+Press + and type; Enter adds it and Esc stops. Start with a time and it's a reminder too, which drops down from the notch when it's time: `18:00 call mum`, `at 6pm gym`, `in 20 minutes tea`. That's the only time the notch takes the keyboard. You can also add from a terminal:
 
     cc-notch todo gym at 6
 

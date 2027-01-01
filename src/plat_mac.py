@@ -391,4 +391,22 @@ def settle(win):
     ns.setLevel_(DESKTOP_ICONS + 1); ns.setHidesOnDeactivate_(False); ns.setHasShadow_(False)
     ns.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle); ns.orderFrontRegardless()
 
+# ---- PC: night light, turbo, screen recording
+class Shift:
+    """Night Shift, through the private framework that System Settings uses. If that goes away, the button does nothing."""
+    client = None
+    @classmethod
+    def get(cls):
+        if cls.client is None:
+            try: found = {}; objc.loadBundle("CoreBrightness", found, bundle_path="/System/Library/PrivateFrameworks/CoreBrightness.framework"); cls.client = objc.lookUpClass("CBBlueLightClient").alloc().init()
+            except Exception: cls.client = False
+        return cls.client
+def night(on=None, before=None):
+    c = Shift.get()
+    if not c: return None
+    if on is None: return bool(before)  # macOS gives its state in a struct that's awkward to read from here, so the notch remembers its own
+    c.setEnabled_(bool(on)); return on
+def turbo(on=None, before=None): return None  # Low Power Mode can only be changed as an administrator
+def record(): spawn("open", "-b", "com.apple.screenshot.launcher"); return True  # the Screenshot toolbar, which records too
+
 def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(), "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": Shape(conf), "Sound": Sound()}

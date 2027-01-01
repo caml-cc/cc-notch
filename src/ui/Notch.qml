@@ -60,7 +60,7 @@ Item {
     readonly property bool sung: !!(Music.line || Music.after)
     // The light in the corner: the cover's colour for music, one for each of the other tabs
     readonly property color shade: opt.glow_from === "accent" && !(open && tab === 0 && opt.glow_cover && Music.tint) ? accent : peek && !open ? noteShade : ({ 0: opt.glow_cover && Music.tint || "#5b5b66", 1: "#1f8f5a", 2: "#a35f26", 3: "#236ea8", 4: "#5f4bb0", 5: "#2563cc", 6: "#555560", 7: calling ? "#5754d4" : "#555560", 8: "#b3472b", 9: "#2c8a57", 10: "#a83a5b" })[tab]
-    readonly property color noteShade: noteTab === 10 ? "#a83a5b" : noteTab === 5 ? "#2f7bf6" : noteTab === 3 ? "#236ea8" : ({ focus: "#d2603c", telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
+    readonly property color noteShade: noteTab === 10 ? "#a83a5b" : noteTab === 9 ? "#2c8a57" : noteTab === 5 ? "#2f7bf6" : noteTab === 3 ? "#236ea8" : ({ focus: "#d2603c", telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
     function minutesOf(s) { return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0") }
     function dim(c, k) { return Qt.rgba(Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k), 1) }
     function hueOf(name) { let n = 0; for (const c of String(name)) n = (n * 31 + c.charCodeAt(0)) % 360; return n / 360 }
@@ -95,7 +95,8 @@ Item {
     Connections { target: Messages; function onArrived() { if (win.open && win.tab === 1) Messages.read(); else if (!win.open && win.has("messages") && Config.values.message_peek) win.peekAt(Messages.items, 1) } }
     Connections { target: Mail; function onArrived() { if (win.open && win.tab === 5) Mail.read(); else if (!win.open && win.has("mail") && Config.values.mail_peek) win.peekAt(Mail.news, 5) } }
     Connections { target: Calendar; function onArrived() { if (!win.open && win.has("calendar")) win.peekAt(Calendar.news, 10) } }
-    Connections { target: Focus; function onFinished() { if (!win.open && win.opt.focus_peek) win.peekAt([{ app: "Focus", title: "Time's up", text: Config.values.focus_minutes + " minutes done. Take a break." }], 8) } }
+    Connections { target: Focus; function onFinished() { if (!win.open && win.opt.focus_peek) win.peekAt([Config.values.focus_sprints ? (Focus.resting ? { app: "Focus", title: "Break", text: Config.values.sprint_break + " minutes off. Stand up, look away." } : { app: "Focus", title: "Back to it", text: "The next " + Config.values.sprint_minutes + " minutes" }) : { app: "Focus", title: "Time's up", text: Config.values.focus_minutes + " minutes done. Take a break." }], 8) } }
+    Connections { target: Tasks; function onDue(what, when) { if (!win.open) win.peekAt([{ app: "Reminder", title: what, text: when }], 9) } }
     Connections { target: Store; function onFinished(title, text) { if (!win.open && win.opt.link_peek) win.peekAt([{ app: "cc-store", title: title, text: text }], 3) } }
     Connections { target: Shots; function onArrived(name, url) { if (!win.open && Config.values.screenshot_peek) win.peekAt([{ app: "Shelf", title: "Screenshot", text: name, picture: url }], 3) } }
     Connections { target: Config; function onEdited(key) { if (["screen", "edge", "position"].includes(key)) { win.settling = true; settled.restart(); if (!win.pointer) closer.restart() } } }
@@ -636,7 +637,11 @@ Item {
                                             Track { visible: !player.fixed; Layout.fillWidth: true; opacity: player.modelData.muted ? .5 : 1; value: player.level; onPressedChanged: controls.sliding = pressed; onMoved: v => { player.level = v; Tools.setPlayer(player.modelData.id, v) }; Component.onDestruction: controls.sliding = false; Accessible.name: player.modelData.name }
                                             Btn { visible: !player.fixed; size: 26; glyph: .55; icon: player.modelData.muted ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic"; on: player.modelData.muted; Accessible.name: "Mute " + player.modelData.name; onHit: Tools.togglePlayer(player.modelData.id) } } } } }
                             Track { id: sun; visible: Tools.brightness >= 0; Layout.fillWidth: true; icon: "brightness-high-symbolic"; label: "Brightness"; value: Tools.brightness; onMoved: v => Tools.setBrightness(v) }
-                            T { Layout.fillWidth: true; visible: Tools.brightness < 0 && !!Tools.brightnessNote; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Tools.brightnessNote } }
+                            T { Layout.fillWidth: true; visible: Tools.brightness < 0 && !!Tools.brightnessNote; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Tools.brightnessNote }
+                            RowLayout { Layout.fillWidth: true; spacing: 8; uniformCellSizes: true
+                                Btn { visible: PC.hasNight; Layout.fillWidth: true; size: 34; label: "Night light"; on: PC.nightLight; onHit: PC.toggleNight() }
+                                Btn { visible: PC.hasTurbo; Layout.fillWidth: true; size: 34; label: "Turbo"; on: PC.turbo; Accessible.description: "The fastest power setting, for games"; onHit: PC.toggleTurbo() }
+                                Btn { visible: PC.canRecord; Layout.fillWidth: true; size: 34; label: "Record screen"; onHit: { win.open = false; PC.record() } } } }
                         }
                     }
 
@@ -839,10 +844,10 @@ Item {
                     RowLayout { spacing: 8
                         ColumnLayout { spacing: 8
                             DotClock { time: win.minutesOf(Focus.left); dot: 5.4 }
-                            T { font.pixelSize: 12; color: win.faint; text: Focus.running ? "Until " + Qt.formatTime(new Date(Focus.until), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : Focus.started ? "Paused" : "Minutes to focus for" } }
+                            T { font.pixelSize: 12; color: win.faint; text: (Focus.resting ? "Break until " : Focus.running ? "Until " : "") + (Focus.running ? Qt.formatTime(new Date(Focus.until), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : Focus.started ? "Paused" : Config.values.focus_sprints ? "Sprints of " + Config.values.sprint_minutes + " minutes" : "Minutes to focus for") } }
                         Item { Layout.fillWidth: true }
                         Repeater { model: win.opt.focus_choices.split(" ").map(Number)
-                            Btn { required property int modelData; visible: !Focus.started; size: 38; implicitWidth: 46; label: modelData; on: Config.values.focus_minutes === modelData; onHit: Focus.pick(modelData) } }
+                            Btn { required property int modelData; visible: !Focus.started && !Config.values.focus_sprints; size: 38; implicitWidth: 46; label: modelData; on: Config.values.focus_minutes === modelData; onHit: Focus.pick(modelData) } }
                         Btn { visible: Focus.started; size: 38; glyph: .48; icon: "view-refresh"; Accessible.name: "Start over"; onHit: Focus.reset() }
                         Btn { Layout.leftMargin: 8; size: 56; glyph: .42; on: true; icon: Focus.running ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: Focus.toggle() }
                     }
@@ -864,7 +869,8 @@ Item {
                                     TapHandler { onTapped: Tasks.toggle(task.modelData.id) }
                                     Rectangle { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 20; height: 20; radius: 10; color: task.modelData.done ? win.ink : "transparent"; border.width: task.modelData.done ? 0 : 1.5; border.color: win.faint
                                         Glyph { visible: task.modelData.done; anchors.centerIn: parent; width: 14; height: 14; source: "dialog-ok"; tint: "#1c1c1e" } }
-                                    T { x: 44; width: parent.width - 90; height: parent.height; verticalAlignment: Text.AlignVCenter; text: task.modelData.text; font.pixelSize: 14; font.weight: Font.Medium; font.strikeout: task.modelData.done; color: task.modelData.done ? win.faint : win.ink }
+                                    T { x: 44; width: parent.width - 90 - (at.visible ? at.implicitWidth + 10 : 0); height: parent.height; verticalAlignment: Text.AlignVCenter; text: task.modelData.text; font.pixelSize: 14; font.weight: Font.Medium; font.strikeout: task.modelData.done; color: task.modelData.done ? win.faint : win.ink }
+                                    T { id: at; visible: !!task.modelData.at && !th.hovered; anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; text: task.modelData.at ? Qt.formatTime(new Date(task.modelData.at * 1000), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : ""; font.pixelSize: 12; color: task.modelData.told ? win.faint : win.accent }
                                     Btn { visible: th.hovered; anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter; plain: true; size: 24; icon: "window-close-symbolic"; Accessible.name: "Remove"; onHit: Tasks.remove(task.modelData.id) }
                                     Accessible.role: Accessible.CheckBox; Accessible.name: modelData.text; Accessible.checked: modelData.done } } }
                     }

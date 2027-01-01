@@ -15,6 +15,10 @@ Write-Host "Files you uploaded stay on your server and their links keep working,
 if (-not $Yes -and (Read-Host "Delete all of it? [y/N]") -notmatch "^[yY]") { Write-Host "Nothing was deleted."; exit 1 }
 
 & "$PSScriptRoot\install.ps1" remove 6> $null   # it would say that the settings are kept
+# Put back the power plan that Turbo changed (pc.py keeps it in before.json)
+foreach ($b in @("$HOME\.local\state\cc-notch\before.json") + $(if ($env:XDG_STATE_HOME) { "$env:XDG_STATE_HOME\cc-notch\before.json" } else { @() })) {
+    if (Test-Path -LiteralPath $b) { try { $p = (Get-Content -Raw -LiteralPath $b | ConvertFrom-Json).turbo; if ($p -match "^[0-9a-f-]{36}$") { powercfg /setactive $p } } catch { } }
+}
 foreach ($f in $found) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Recurse -Force } }
 # These two go only if nothing else is in them
 foreach ($d in "$HOME\.config\caml", $B) { if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) { Remove-Item -LiteralPath $d } }

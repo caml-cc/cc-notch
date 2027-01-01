@@ -1,8 +1,8 @@
 """Everything that is the same on every system: settings, Discord calls, lyrics timing, the file shelf."""
-import getpass, json, math, os, re, struct, subprocess, sys, threading, time, uuid
+import datetime, getpass, json, math, os, re, struct, subprocess, sys, threading, time, uuid
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
-from PySide6.QtCore import Property, QFileSystemWatcher, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QFileSystemWatcher, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtNetwork import QLocalSocket
 import options
@@ -414,16 +414,24 @@ class Focus(QObject):
     changed = Signal(); finished = Signal()
     def __init__(self, conf, chime=lambda name: None):
         super().__init__(); self.conf, self.chime, self.ends = conf, chime, 0.0
-        self._running, self._started, self._left = False, False, conf["focus_minutes"] * 60
+        self._running, self._started, self._rest = False, False, False; self._left = self.minutes() * 60
         self.timer = QTimer(self, interval=250); self.timer.timeout.connect(self.tick)
+    def minutes(self):
+        """Sprints are short, with a short break after each; otherwise it's the minutes chosen."""
+        if not self.conf["focus_sprints"]: return self.conf["focus_minutes"]
+        return self.conf["sprint_break"] if self._rest else self.conf["sprint_minutes"]
     running = prop(bool, "_running", changed); started = prop(bool, "_started", changed)  # started stays true while paused
-    left = prop(int, "_left", changed); length = Property(int, lambda s: s.conf["focus_minutes"] * 60, notify=changed)
+    resting = prop(bool, "_rest", changed)  # in the break between two sprints
+    left = prop(int, "_left", changed); length = Property(int, lambda s: s.minutes() * 60, notify=changed)
     until = Property(float, lambda s: s.ends * 1000, notify=changed)
     def tick(self):
         left = max(0, round(self.ends - time.time()))
         if left != self._left: self._left = left; self.changed.emit()
         if not left:
-            self.reset(); self.finished.emit()
+            if self.conf["focus_sprints"]:  # straight on to the break, or back from it
+                self._rest = not self._rest; self._left = self.length; self.ends = time.time() + self._left; self.changed.emit()
+            else: self.reset()
+            self.finished.emit()
             if self.conf["focus_sound"]: self.chime(self.conf["focus_chime"])
     @Slot()
     def toggle(self):
@@ -432,25 +440,49 @@ class Focus(QObject):
         else: self.timer.stop()
         self.changed.emit()
     @Slot()
-    def reset(self): self.timer.stop(); self._running = self._started = False; self._left = self.length; self.changed.emit()
+    def reset(self): self.timer.stop(); self._running = self._started = self._rest = False; self._left = self.length; self.changed.emit()
     @Slot(int)
     def pick(self, minutes): self.conf.set("focus_minutes", minutes); self.reset()
 
+def reminder(text, now=None):
+    """A time at the start makes a to-do a reminder: "18:00 call mum", "at 6pm call mum", "in 20 minutes tea". Gives the moment (the next one) and the rest of the words."""
+    now = now or datetime.datetime.now()
+    if m := re.match(r"in (\d{1,3}) ?(m|min|mins|minutes?|h|hours?)\b\.? *(.+)", text, re.I):
+        return (now + datetime.timedelta(**{"hours" if m[2].lower().startswith("h") else "minutes": int(m[1])})).timestamp(), m[3]
+    m = re.match(r"(?:at )?(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)?\b\.? *(.+)", text, re.I)
+    if not m or not (m[2] or m[3]): return None, text  # "3 eggs" is no time
+    h, mins = int(m[1]), int(m[2] or 0)
+    if m[3]: h = h % 12 + (12 if m[3].lower() == "pm" else 0)
+    if h > 23 or mins > 59: return None, text
+    at = now.replace(hour=h, minute=mins, second=0, microsecond=0)
+    return (at if at > now else at + datetime.timedelta(1)).timestamp(), m[4]
+
 class Tasks(QObject):
-    """The to-do list. Read again before every change, because `cc-notch todo` writes to the same file."""
-    changed = Signal()
-    def __init__(self): super().__init__(); self._items = []; self.load()
+    """The to-do list. Read again before every change, because `cc-notch todo` writes to the same file. A to-do with a time is also a reminder: `due` says so when it comes."""
+    changed = Signal(); due = Signal(str, str)  # what, and when
+    def __init__(self):
+        super().__init__(); self._items = []; self.chime = lambda: None; self.load()
+        self.clock = QTimer(self, interval=15000); self.clock.timeout.connect(self.remind)
+        if QCoreApplication.instance(): self.clock.start()  # not for `cc-notch todo`
+    def remind(self):
+        now = time.time(); self.load(); told = [i for i in self._items if i.get("at") and not i["done"] and not i.get("told") and i["at"] <= now]
+        if not told: return
+        self.save([{**i, "told": True} if i in told else i for i in self._items])
+        for i in told:
+            if now - i["at"] < 3600: self.due.emit(i["text"], time.strftime("%H:%M", time.localtime(i["at"]))); self.chime()  # not one the computer slept through long ago
     items = prop("QVariantList", "_items", changed)
     done = Property(int, lambda s: sum(i["done"] for i in s._items), notify=changed)
     @Slot()
     def load(self):
         raw = read_json(STATE / "todo.json", [])
-        self._items = [{"id": str(i["id"]), "text": i["text"], "done": bool(i.get("done"))} for i in (raw if isinstance(raw, list) else []) if isinstance(i, dict) and isinstance(i.get("text"), str) and i.get("id")]; self.changed.emit()
+        self._items = [{"id": str(i["id"]), "text": i["text"], "done": bool(i.get("done")), **({"at": float(i["at"]), "told": bool(i.get("told"))} if isinstance(i.get("at"), (int, float)) else {})}
+                       for i in (raw if isinstance(raw, list) else []) if isinstance(i, dict) and isinstance(i.get("text"), str) and i.get("id")]; self.changed.emit()
     def save(self, items): self._items = sorted(items, key=lambda i: i["done"]); write_private(STATE / "todo.json", self._items); self.changed.emit()
     @Slot(str)
     def add(self, text):
         text = re.sub(r"\s+", " ", text).strip()[:300]; self.load()
-        if text: self.save([{"id": uuid.uuid4().hex, "text": text, "done": False}] + self._items)
+        at, words = reminder(text)
+        if text: self.save([{"id": uuid.uuid4().hex, "text": words, "done": False, **({"at": at, "told": False} if at else {})}] + self._items)
     @Slot(str)
     def toggle(self, id): self.load(); self.save([{**i, "done": not i["done"]} if i["id"] == id else i for i in self._items])
     @Slot(str)

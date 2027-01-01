@@ -4,7 +4,7 @@ import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import caldav, core, extras, mail, shots, sound, store, update, widgets
+import caldav, core, extras, mail, pc, shots, sound, store, update, widgets
 
 def main():
     core.move_old_settings()
@@ -36,7 +36,7 @@ def main():
     parts["Store"] = store.Store(work, parts["Tools"].copy, parts["Tools"].dropFile)
     parts["Shots"] = shots.Shots(work, conf, parts["Tools"], parts["Store"])
     parts["Updates"] = update.Updates(work, HERE)
-    parts["Things"] = extras.Things(work, conf)
+    parts["Things"] = extras.Things(work, conf); parts["PC"] = pc.PC(work, system); parts["Tasks"].chime = lambda: system.chime(conf["focus_chime"])
     parts["Desk"] = widgets.Desk(conf, parts, system)
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)
@@ -67,7 +67,7 @@ def main():
         elif key in ("screenshots", "hidden_tabs"): parts["Shots"].apply()
         elif key in ("screen", "edge", "position", "over_fullscreen", "call_over_fullscreen"): parts["Shape"].arrange(); [s.arrange() for _, s, _ in copies.values()]; key == "screen" and spread()
         elif key == "focus_chime": system.chime(conf[key])
-        elif key == "focus_minutes" and not parts["Focus"].started: parts["Focus"].reset()
+        elif key in ("focus_minutes", "focus_sprints", "sprint_minutes", "sprint_break") and not parts["Focus"].started: parts["Focus"].reset()
         elif key in ("mail_shown", "gmail_primary"): parts["Mail"].checkNow()
         tune()
     def tune():  # for the parts that don't have the settings themselves

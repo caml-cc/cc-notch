@@ -20,6 +20,18 @@ if [[ ${1:-} != --yes ]]; then
     [[ $a == [yY]* ]] || { echo "Nothing was deleted."; exit 1; }
 fi
 ./install.sh remove >/dev/null
+# Put back what the notch's turbo and night light changed (pc.py keeps it in before.json)
+for b in "$HOME/.local/state/cc-notch/before.json" ${XDG_STATE_HOME:+"$XDG_STATE_HOME/cc-notch/before.json"}; do
+    [[ -f $b ]] || continue
+    while IFS='=' read -r k v; do
+        case $k in turbo) command -v powerprofilesctl >/dev/null && powerprofilesctl set "$v" 2>/dev/null || true;;
+            Active|Mode) command -v kwriteconfig6 >/dev/null && kwriteconfig6 --file kwinrc --group NightColor --key "$k" "$v" || true;; esac
+    done < <(python3 -c 'import json, sys
+d = json.load(open(sys.argv[1]))
+for k, v in d.items():
+    if k == "turbo" and isinstance(v, str) and v.replace("-", "").isalnum(): print("turbo=" + v)
+    if k == "night" and isinstance(v, dict): [print(a + "=" + b) for a, b in v.items() if a in ("Active", "Mode") and isinstance(b, str) and b.isalnum()]' "$b" 2>/dev/null || true)
+done
 if ((${#found[@]})); then rm -rf -- "${found[@]}"; fi
 rm -rf "$HOME/Library/Containers/com.circuitcamel.cc-notch.widgets.extension" 2>/dev/null || true   # where macOS keeps pictures of the widgets; it may not allow this
 rmdir "$HOME/.config/caml" ${XDG_CONFIG_HOME:+"$XDG_CONFIG_HOME/caml"} 2>/dev/null || true   # only if nothing else is in there

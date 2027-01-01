@@ -269,6 +269,29 @@ def explore():
     try: dbus.SessionBus().get_object("org.kde.plasmashell", "/PlasmaShell", introspect=False).toggleWidgetExplorer(dbus_interface="org.kde.PlasmaShell", **IGNORE)
     except dbus.DBusException: pass  # Plasma isn't running
 
+# ---- PC: night light, turbo, screen recording. Each blocks, so pc.PC runs them on the worker
+def kwin(key, value=None):
+    if value is None: return out("kreadconfig6", "--file", "kwinrc", "--group", "NightColor", "--key", key).strip()
+    subprocess.run(["kwriteconfig6", "--file", "kwinrc", "--group", "NightColor", "--key", key, value], check=True, timeout=6)
+def night(on=None, before=None):
+    """KWin's Night Light, as if set in System Settings: on all the time, and back to how it was when off."""
+    if not shutil.which("kreadconfig6"): return None
+    if on is None: return kwin("Active") == "true" and kwin("Mode") == "Constant"
+    if on: kwin("Active", "true"); kwin("Mode", "Constant")
+    else: kwin("Active", (before or {}).get("Active") or "false"); kwin("Mode", (before or {}).get("Mode") or "Automatic")
+    subprocess.run(["dbus-send", "--session", "--type=method_call", "--dest=org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"], timeout=6)
+    return on
+def night_before(): return {"Active": kwin("Active"), "Mode": kwin("Mode")}
+def turbo(on=None, before=None):
+    """The performance power profile, through power-profiles-daemon (or tuned's stand-in for it)."""
+    if not shutil.which("powerprofilesctl"): return None
+    if on is None: return out("powerprofilesctl", "get").strip() == "performance"
+    subprocess.run(["powerprofilesctl", "set", "performance" if on else (before or "balanced")], check=True, timeout=6); return on
+def turbo_before(): return out("powerprofilesctl", "get").strip()
+def record():
+    if shutil.which("spectacle"): spawn("spectacle", "--record", "region"); return True
+    return False
+
 def build(work, conf):
     messages, shape = Messages(conf["message_apps"]), Shape(conf); shape.watch.front = messages.front
     return {"Music": Music(work, conf["lyrics"]), "Messages": messages, "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": shape, "Sound": Sound()}
