@@ -170,18 +170,20 @@ Item {
         required property var who
         property int size: 50
         property color ring: who.speaking ? win.live : "transparent"
+        property int inset: 4 // between the ring and the picture
+        property bool plain: false // small ones have no halo and no badge, whoever is muted is only faded
         readonly property bool quiet: !!(who.mute || who.deaf)
         implicitWidth: size; implicitHeight: size
-        Rectangle { anchors.fill: parent; anchors.margins: -3; radius: width / 2; color: "transparent"; border.width: 3; border.color: Qt.alpha(face.ring, face.ring.a * .35); Behavior on border.color { ColorAnimation { duration: 90 } } }
+        Rectangle { visible: !face.plain; anchors.fill: parent; anchors.margins: -3; radius: width / 2; color: "transparent"; border.width: 3; border.color: Qt.alpha(face.ring, face.ring.a * .35); Behavior on border.color { ColorAnimation { duration: 90 } } }
         Rectangle { anchors.fill: parent; radius: width / 2; color: "transparent"; border.width: 2; border.color: face.ring; Behavior on border.color { ColorAnimation { duration: 90 } } }
-        Rectangle { anchors.fill: parent; anchors.margins: 4; radius: width / 2; opacity: face.quiet ? .6 : 1
+        Rectangle { anchors.fill: parent; anchors.margins: face.inset; radius: width / 2; opacity: face.quiet ? .6 : 1
             gradient: Gradient { GradientStop { position: 0; color: Qt.hsla(win.hueOf(face.who.name), .55, .62, 1) } GradientStop { position: 1; color: Qt.hsla(win.hueOf(face.who.name), .55, .38, 1) } }
-            T { anchors.centerIn: parent; text: face.who.name.charAt(0).toUpperCase(); font.pixelSize: face.size * .36; font.weight: Font.DemiBold }
+            T { visible: pic.status !== Image.Ready; anchors.centerIn: parent; text: face.who.name.charAt(0).toUpperCase(); font.pixelSize: face.size * .36; font.weight: Font.DemiBold }
             Image { id: pic; anchors.fill: parent; source: face.who.avatar; asynchronous: true; visible: false; sourceSize.width: 64 }
             Rectangle { id: round; anchors.fill: parent; radius: width / 2; visible: false; layer.enabled: true }
             MultiEffect { anchors.fill: parent; source: pic; visible: pic.status === Image.Ready; maskEnabled: true; maskThresholdMin: .5; maskSpreadAtMin: 1; maskSource: round }
         }
-        Rectangle { visible: face.quiet; width: face.size * .38; height: width; radius: width / 2; anchors.right: parent.right; anchors.bottom: parent.bottom; color: win.stop
+        Rectangle { visible: face.quiet && !face.plain; width: face.size * .38; height: width; radius: width / 2; anchors.right: parent.right; anchors.bottom: parent.bottom; color: win.stop
             Glyph { anchors.centerIn: parent; width: parent.width * .7; height: width; source: face.who.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: "white" } }
     }
     component Art: Image { asynchronous: true; visible: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: 192 }
@@ -435,13 +437,24 @@ Item {
             Vector.ShapePath { strokeColor: "#ff8a5c"; strokeWidth: 2.5; fillColor: "transparent"; capStyle: Vector.ShapePath.RoundCap; PathAngleArc { centerX: 8; centerY: 8; radiusX: 6.5; radiusY: 6.5; startAngle: -90; sweepAngle: 360 * Focus.left / Math.max(1, Focus.length) } } }
         component Remaining: T { text: win.minutesOf(Focus.left); font.weight: Font.DemiBold; font.features: { "tnum": 1 }; opacity: Focus.running ? 1 : .5 }
         component Live: Item { implicitWidth: 18; implicitHeight: 18; Rectangle { anchors.fill: parent; radius: 9; color: win.live; opacity: .25 } Rectangle { anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: win.live } }
+        component Faces: Row {
+            id: crowd
+            property int size: 22
+            readonly property int shown: Math.min(Discord.people.length, win.opt.call_faces_most)
+            visible: win.calling && win.opt.call_faces && shown > 0; spacing: 3
+            // By number, not by person: a list would make every picture anew each time somebody speaks
+            Repeater { model: crowd.shown; Face { required property int index; who: Discord.people[index] || ({ name: "", avatar: "" }); size: crowd.size; inset: 2; plain: true } }
+            T { visible: Discord.people.length > crowd.shown; anchors.verticalCenter: parent.verticalCenter; leftPadding: 2; text: "+" + (Discord.people.length - crowd.shown); color: win.faint; font.pixelSize: 12; font.weight: Font.DemiBold }
+        }
         component Hushed: Glyph { visible: Discord.mute || Discord.deaf; implicitWidth: 15; implicitHeight: 15; source: Discord.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: win.stop }
         Closed {
             id: pill; shown: !win.open && !win.peek && !win.cutWidth && !win.tucked
             x: 13; width: parent.width - 26; height: win.opt.closed_height; spacing: 10;
             News {}
             Live { visible: win.calling }
-            T { visible: win.calling; Layout.fillWidth: true; Layout.preferredWidth: Math.min(implicitWidth, 150); text: Discord.channel; font.weight: Font.Medium }
+            T { visible: win.calling && win.opt.call_name; Layout.fillWidth: true; Layout.preferredWidth: Math.min(implicitWidth, 150); text: Discord.channel; font.weight: Font.Medium }
+            Item { visible: win.calling && !win.opt.call_name; Layout.fillWidth: true }
+            Faces { size: win.opt.closed_height - 10 }
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
             Cover { visible: win.song && !win.calling && win.opt.show_cover; size: win.opt.closed_height - 12 }
             Said { id: pillSaid; limit: win.opt.text_limit; Layout.fillWidth: true }
@@ -461,11 +474,12 @@ Item {
             Cover { visible: win.song && !win.calling && win.opt.show_cover; size: 20 }
             Said { limit: win.opt.wing_text; centred: false; size: 12 }
             Ring { visible: win.focusing && !win.song && !win.calling }
-            T { visible: win.calling; Layout.maximumWidth: 90; text: Discord.channel; font.pixelSize: 12 }
+            T { visible: win.calling && win.opt.call_name; Layout.maximumWidth: 90; text: Discord.channel; font.pixelSize: 12 }
         }
         RowLayout {
             id: rightWing
             opacity: leftWing.opacity; visible: leftWing.visible; anchors.right: parent.right; anchors.rightMargin: 13; height: win.cutHeight; spacing: 8
+            Faces { size: 22 }
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
             Bars { id: wingBars; visible: win.song && !win.calling && win.opt.show_bars }
             Remaining { visible: win.focusing && !win.calling && win.opt.focus_time; font.pixelSize: 12 }

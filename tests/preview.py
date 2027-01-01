@@ -74,6 +74,7 @@ for i, name in enumerate(("place", "look", "content", "alerts", "mail", "calenda
 V = parts["Updates"]; V._version = "Version b48e97d, 2027-01-01"; V.set("latest", "This is the newest version."); shot("settings-update-latest"); V.set("new", "", ["A made-up improvement", "A fix with a title so long that it can't fit on one line of this page and is cut off at the end of the row", "Another", "One more", "And this", "The last"]); shot("settings-update-new")
 V.set("new", "Files in /home/someone/projects/cc-notch were changed, so git left it as it was.", ["A made-up improvement"]); shot("settings-update-trouble")
 deep = find(setup, lambda i: i.property("sure") is not None and i.property("groups") is not None)
+setup.setProperty("page", 7)
 for i, g in enumerate([g["name"].lower() for g in C.advanced] + ["all"]): deep.setProperty("group", i); shot(f"advanced-{g}")
 setup.setProperty("page", 0); C.set("accent", "#f0a04b"); C.set("edge", "bottom"); C.set("position", 0); view.setInitialProperties({}); root.setProperty("cutWidth", 0); root.setProperty("cutHeight", 0); shot("bottom-left-open"); root.setProperty("open", False); shot("bottom-left-closed")
 root.setProperty("open", True); root.setProperty("tab", 9); root.setProperty("typing", True); shot("open-todo-typing"); root.setProperty("typing", False); root.setProperty("open", False); M.show(); D.changed.emit(); shot("closed-focus"); F.finished.emit(); shot("focus-peek")
