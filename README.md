@@ -118,3 +118,9 @@ The bars listen to everything the computer plays, but only while they're on scre
 ## Working on it
 
 `./dev.sh` (`dev.ps1` on Windows) runs the checkout. See `CLAUDE.md` for the layout, tests and previews.
+
+## License
+
+Copyright (C) 2026-2027 caml.cc
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes without any warranty. See [LICENSE](LICENSE).
