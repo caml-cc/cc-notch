@@ -4,5 +4,6 @@ __pycache__/
 preview/
 .DS_Store
 .claude/settings.local.json
-# secrets live in ~/.config/lintel, never here
+# secrets live in ~/.config/caml/cc-notch, never here
 discord.json
+mail.json

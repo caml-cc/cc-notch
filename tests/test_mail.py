@@ -1,0 +1,59 @@
+"""Mail against a made-up mailbox, and the settings file. No network."""
+import imaplib, json, unittest
+from test_core import Base, core, until
+import mail
+
+def row(n, uid, who, subject, seen=False, late=False):
+    flags = b"FLAGS (\\Seen)" if seen else b"FLAGS ()"; when = b'INTERNALDATE "01-Jan-2024 10:00:00 +0000"'
+    head = f"From: {who}\r\nSubject: {subject}\r\nMessage-ID: <{uid}@example.com>\r\n\r\n".encode()
+    return [(b"%d (UID %d %s BODY[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)] {%d}" % (n, uid, b"" if late else flags + b" " + when, len(head)), head), b" " + flags + b" " + when + b")" if late else b")"]
+
+class FakeBox:
+    def __init__(self): self.rows, self.refuse, self.down, self.calls, self.valid = [], False, False, [], b"7"
+    def login(self, user, password):
+        self.calls.append("login")
+        if self.down: raise OSError("no route")
+        if self.refuse: raise imaplib.IMAP4.error(f"bad password for {user}")
+    def select(self, name, readonly=False): assert readonly; return "OK", [str(len(self.rows)).encode()]
+    def response(self, code): return code, [self.valid]
+    def search(self, charset, what): return "OK", [b" ".join(b"1" for r in self.rows if b"Seen" not in r[0][0] + r[1])]
+    def fetch(self, which, parts): assert "BODY.PEEK" in parts; return "OK", [x for r in self.rows for x in r]
+    def logout(self): pass
+
+class MailTest(Base):
+    def setUp(self):
+        super().setUp(); self.fake = FakeBox(); self.addCleanup(setattr, mail, "connect", mail.connect); mail.connect = lambda host: self.fake
+        self.conf = core.Config(); self.m = mail.MailBase(core.Worker(), self.conf); self.addCleanup(self.m.timer.stop); self.peeks = []; self.m.arrived.connect(lambda: self.peeks.append(1))
+    def sign_in(self): core.write_private(core.CONF / "mail.json", {"address": "me@example.com", "host": "imap.example.com", "password": "p"})
+    def check(self): n = len(self.fake.calls); self.m.checkNow(); until(lambda: len(self.fake.calls) > n and not self.m.busy)
+    def test_only_mail_that_arrives_later_is_announced(self):
+        self.m.tick(); self.assertEqual(self.m.status, "setup"); self.sign_in()
+        self.fake.rows = [row(1, 5, "Noor <noor@example.com>", "Old", seen=True), row(2, 6, "sami@example.com", "=?utf-8?q?Caf=C3=A9?=", late=True)]
+        self.check(); self.assertEqual((self.m.status, self.m.unread, self.m.fresh, self.peeks), ("ready", 1, 0, []))
+        self.assertEqual([(i["title"], i["text"], i["new"]) for i in self.m.items], [("sami@example.com", "Café", True), ("Noor", "Old", False)])
+        self.fake.rows.append(row(3, 9, "Noor <noor@example.com>", "New")); self.check(); self.assertEqual((self.m.fresh, self.peeks, self.m.items[0]["id"]), (1, [1], "9@example.com"))
+        self.check(); self.assertEqual(self.peeks, [1]); self.m.read(); self.assertEqual(self.m.fresh, 0)
+        self.fake.valid = b"8"; self.fake.rows = [row(1, 50, "a@example.com", "Renumbered")]; self.check(); self.assertEqual(self.peeks, [1])
+    def test_a_refused_sign_in_is_not_repeated(self):
+        self.sign_in(); self.fake.refuse = True; self.check(); self.assertEqual(self.m.status, "refused"); n = len(self.fake.calls)
+        self.m.due = 0; self.m.tick(); self.assertFalse(self.m.busy); self.assertEqual(len(self.fake.calls), n)
+    def test_offline_then_back(self):
+        self.sign_in(); self.fake.down = True; self.check(); self.assertEqual(self.m.status, "offline"); self.fake.down = False; self.check(); self.assertEqual(self.m.status, "ready")
+    def test_hidden_tab_stops_checking(self):
+        self.sign_in(); self.conf.set("hidden_tabs", ["mail"]); self.m.tick(); self.assertEqual(self.fake.calls, [])
+
+class ConfigTest(Base):
+    def test_bad_values_fall_back_and_changes_are_saved(self):
+        f = core.CONF / "config.json"; core.write_private(f, {"edge": "sideways", "peek_seconds": "5", "position": 20.0, "mine": 1})
+        c = core.Config(); self.assertEqual((c["edge"], c["peek_seconds"], c["position"]), ("top", 5, 20)); told = []; c.edited.connect(told.append)
+        c.set("edge", "bottom"); c.set("edge", "bottom"); c.set("position", 900); c.toggleIn("hidden_tabs", "shelf"); self.assertEqual(told, ["edge", "hidden_tabs"])
+        c = core.Config(); self.assertEqual((c["edge"], c["position"], c["hidden_tabs"]), ("bottom", 20, ["shelf"])); self.assertEqual(json.loads(f.read_text())["mine"], 1)
+    def test_a_file_with_a_typo_is_kept(self):
+        f = core.CONF / "config.json"; f.parent.mkdir(parents=True); f.write_text('{"lyrics": false,}'); core.Config().set("edge", "bottom")
+        self.assertEqual(f.with_suffix(".broken.json").read_text(), '{"lyrics": false,}'); self.assertEqual(core.Config()["edge"], "bottom")
+    def test_settings_from_before_the_rename_move_over(self):
+        home = core.CONF.parent; core.CONF, core.STATE = home / ".config/caml/cc-notch", home / "state/cc-notch"
+        core.write_private(home / ".config/lintel/discord.json", {"client_id": "1"}); core.write_private(home / "state/lintel/shelf.json", [])
+        core.move_old_settings(); core.move_old_settings(); self.assertEqual(core.read_json(core.CONF / "discord.json", {}), {"client_id": "1"}); self.assertTrue((core.STATE / "shelf.json").exists()); self.assertFalse((home / ".config/lintel").exists())
+
+if __name__ == "__main__": unittest.main()

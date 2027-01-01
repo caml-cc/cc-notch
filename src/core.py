@@ -5,18 +5,34 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtNetwork import QLocalSocket
 
-CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "lintel"
-STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "lintel"
+CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "caml" / "cc-notch"
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "cc-notch"
 REDIRECT = "http://localhost"
-AGENT = "lintel-notch/1.1"
+AGENT = "cc-notch/1.2"
 TOKEN_URL = "https://discord.com/api/oauth2/token"
 LYRICS_URL = "https://lrclib.net/api/get"
 DEFAULTS = {
     "message_apps": ["whatsapp", "zapzap", "telegram"],  # matched against the sending app; add "discord" if you want those too
     "lyrics": True,            # sends song title and artist to lrclib.net
+    "message_peek": True,      # drop down for a moment when a message arrives
+    "mail_peek": True,
     "peek_seconds": 5,
-    "over_fullscreen": False,  # true keeps the notch above fullscreen apps and games
+    "mail_minutes": 2,         # how often to look for new mail
     "screen": "",              # e.g. "DP-1"; empty means the main one
+    "edge": "top",             # or "bottom"
+    "position": 50,            # along that edge: 0 is the left end, 100 the right
+    "over_fullscreen": False,  # true keeps the notch above fullscreen apps and games
+    "accent": "",              # e.g. "#5fb3d9"; empty follows the system
+    "show_clock": True,        # on the closed notch
+    "show_song": True,         # on the closed notch
+    "open_delay": 110,         # milliseconds of hovering before it opens
+    "close_delay": 380,
+    "hidden_tabs": [],         # any of: music, messages, mail, clipboard, shelf, controls
+}
+ALLOWED = {
+    "edge": lambda v: v in ("top", "bottom"), "position": lambda v: 0 <= v <= 100, "accent": lambda v: not v or re.fullmatch(r"#[0-9a-fA-F]{6}", v),
+    "peek_seconds": lambda v: 1 <= v <= 60, "mail_minutes": lambda v: 1 <= v <= 1440, "open_delay": lambda v: 0 <= v <= 5000, "close_delay": lambda v: 0 <= v <= 10000,
+    "message_apps": lambda v: all(isinstance(a, str) for a in v), "hidden_tabs": lambda v: all(isinstance(a, str) for a in v),
 }
 
 def read_json(path, default):
@@ -28,6 +44,11 @@ def write_private(path, data):
     tmp = path.with_suffix(".tmp"); tmp.unlink(missing_ok=True)
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f: json.dump(data, f, indent=2)
     os.replace(tmp, path)
+
+def move_old_settings():
+    """This used to be called lintel. Brings its settings and shelf along the first time."""
+    for new, old in ((CONF, CONF.parent.parent / "lintel"), (STATE, STATE.parent / "lintel")):
+        if old.is_dir() and not new.exists(): new.parent.mkdir(parents=True, exist_ok=True, mode=0o700); old.rename(new)
 
 def http_json(url, form=None):
     req = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode() if form else None, headers={"User-Agent": AGENT})
@@ -43,6 +64,7 @@ def discord_setup():
     write_private(CONF / "discord.json", {"client_id": cid, "client_secret": secret})
     print("\nSaved, readable only by you. Now hover the notch and press Connect; Discord will ask you to approve.")
 
+def put_on(window, screen): window.setScreen(screen); window.setPosition(screen.geometry().topLeft())  # some systems go by one, some by the other
 def spawn(*a): subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 def out(*a): return subprocess.run(a, capture_output=True, text=True, timeout=6, check=True, env={**os.environ, "LC_ALL": "C.UTF-8" if sys.platform != "darwin" else "en_US.UTF-8"}).stdout
 
@@ -59,6 +81,33 @@ class Worker(QObject):
 
 def prop(kind, name, sig):
     return Property(kind, lambda s: getattr(s, name), notify=sig)
+
+class Config(QObject):
+    """config.json. The Settings tab changes it through set(); `edited` carries the name of what changed."""
+    changed = Signal(); edited = Signal(str)
+    def __init__(self):
+        super().__init__(); self.file = CONF / "config.json"; self.saved = read_json(self.file, {})
+        if not isinstance(self.saved, dict): self.saved = {}
+        self._values = {k: self.clean(k, self.saved[k], d) if k in self.saved else d for k, d in DEFAULTS.items()}
+    values = prop("QVariantMap", "_values", changed)
+    def __getitem__(self, key): return self._values[key]
+    @staticmethod
+    def clean(key, v, otherwise):
+        """v if it's usable for this setting, so a slip in a hand-edited file can't stop the notch from starting."""
+        d = DEFAULTS[key]
+        if isinstance(d, int) and not isinstance(d, bool) and isinstance(v, float): v = round(v)
+        return v if type(v) is type(d) and ALLOWED.get(key, lambda v: True)(v) else otherwise
+    @Slot(str, "QVariant")
+    def set(self, key, v):
+        if key not in DEFAULTS: return
+        if hasattr(v, "toVariant"): v = v.toVariant()  # QML hands lists over wrapped
+        v = self.clean(key, v, self._values[key])
+        if v == self._values[key]: return
+        self._values = {**self._values, key: v}; self.saved[key] = v
+        if self.file.exists() and not isinstance(read_json(self.file, None), dict): os.replace(self.file, self.file.with_suffix(".broken.json"))  # a typo in it shouldn't cost the rest
+        write_private(self.file, self.saved); self.changed.emit(); self.edited.emit(key)
+    @Slot(str, str)
+    def toggleIn(self, key, item): self.set(key, [x for x in self[key] if x != item] if item in self[key] else self[key] + [item])
 
 class Discord(QObject):
     changed = Signal()
@@ -242,9 +291,13 @@ class MusicBase(QObject):
         q = {"track_name": key[0], "artist_name": key[1]}
         if length: q["duration"] = round(length)
         def done(r):
-            if key != self.key or not isinstance(r, dict): return
+            if key != self.key or not self.want or not isinstance(r, dict): return
             self.words = [(int(m) * 60 + float(s), t.strip()) for m, s, t in re.findall(r"^\[(\d+):(\d+(?:\.\d+)?)\](.*)$", r.get("syncedLyrics") or "", re.M)]
         self.work.run(lambda: http_json(LYRICS_URL + "?" + urllib.parse.urlencode(q)), done)
+    def setLyrics(self, on):
+        self.want, self.words = on, []
+        if on and self.key: self.fetch(self.key, self._len)
+        self.tick()
     def send(self, action, seconds=0.0): raise NotImplementedError  # toggle, next, previous, seek
     @Slot()
     def toggle(self): self.send("toggle")
@@ -271,6 +324,7 @@ class MessagesBase(QObject):
     @Slot(str)
     def open(self, entry): self.launch(entry)
     def launch(self, entry): pass
+    def listenFor(self, apps): pass
 
 class ToolsBase(QObject):
     """Clipboard, shelf and controls. Systems fill in the methods at the bottom."""

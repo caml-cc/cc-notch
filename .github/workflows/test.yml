@@ -23,4 +23,4 @@ jobs:
       - run: pip install -r requirements-mac.txt
       - run: python -m unittest discover tests
       - name: The real macOS libraries have everything plat_mac.py imports
-        run: PYTHONPATH=src python -c "import plat_mac; plat_mac.Shape({'screen':'','over_fullscreen':False}); print('ok')"
+        run: PYTHONPATH=src python -c "import core, plat_mac; plat_mac.Shape(core.DEFAULTS); print('ok')"

@@ -1,6 +1,6 @@
-# Lintel
+# cc-notch
 
-A notch for the top of the screen: Discord call controls, music with timed lyrics, messages, clipboard, file shelf, quick controls. Python + Qt Quick (PySide6). Two targets: KDE Plasma 6 on Wayland (Fedora) and macOS 12+ (Apple silicon, wraps the camera housing).
+A notch for the edge of the screen: Discord call controls, music with timed lyrics, messages, mail, clipboard, file shelf, quick controls. Python + Qt Quick (PySide6). Two targets: KDE Plasma 6 on Wayland (Fedora) and macOS 12+ (Apple silicon, wraps the camera housing).
 
 ## Commands
 
@@ -8,22 +8,28 @@ A notch for the top of the screen: Discord call controls, music with timed lyric
 - `./install.sh` installs or updates for the current user; `./install.sh remove` removes.
 - `python -m unittest discover tests` runs the tests. They need PySide6 and run on any system, without Discord or a Mac.
 - `python tests/preview.py mac|linux preview` draws every state to PNGs. **After any change to the interface, run it and look at the images.** `mac` works anywhere; `linux` needs Kirigami.
-- Logs: `journalctl --user -u lintel -f` on Linux, `~/Library/Logs/lintel.log` on macOS.
+- Logs: `journalctl --user -u cc-notch -f` on Linux, `~/Library/Logs/cc-notch.log` on macOS.
 
 On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plasma's layershell and Kirigami modules. On macOS use `.venv/bin/python`, which `dev.sh` creates.
 
 ## Layout
 
-- `src/lintel.py` starts up, picks the system, hands the objects to QML.
-- `src/core.py` everything shared: `Discord`, and the bases `MusicBase`, `MessagesBase`, `ToolsBase`.
+- `src/cc_notch.py` starts up, picks the system, hands the objects to QML.
+- `src/core.py` everything shared: `Config`, `Discord`, and the bases `MusicBase`, `MessagesBase`, `ToolsBase`.
+- `src/mail.py` mail over IMAP: `mail-setup`, the checking, and `MailBase`.
 - `src/plat_linux.py` MPRIS, notification monitoring, Klipper, wpctl, nmcli, PowerDevil.
 - `src/plat_mac.py` Spotify/Music, pasteboard, volume, Wi-Fi, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Glyph` (icons) and `Look` (accent, font).
 
-QML sees these context objects: `Discord`, `Music`, `Messages`, `Tools`, `Shape`, `Config`.
+QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Tools`, `Shape`, `Config`.
 
 ## Rules that aren't obvious
 
+- A new setting goes in `DEFAULTS` (and `ALLOWED` if it has limits) in `core.py`. QML reads `Config.values.x` and writes `Config.set("x", v)`; if Python has to react, add it to `apply()` in `cc_notch.py`.
+- The notch takes no keyboard input, so settings are buttons and sliders. Anything typed belongs in a terminal command such as `mail-setup`.
+- A tab's number is its place in the `StackLayout`, not its place in the column of buttons. See `tabs` in `Notch.qml`.
+- The window is as wide as the screen and the notch moves inside it. Only the edge and the screen belong to the window.
+- "lintel" is the old name. It stays only in `core.move_old_settings()` and `retire()` in `install.sh`.
 - `Notch.qml` must not import Kirigami, layershell or anything else that exists on one system. Put differences in `Platform/` or behind a property such as `Messages.available`.
 - A new icon name must also be drawn in `src/ui/mac/Platform/Glyph.qml`; macOS has no icon theme.
 - Don't name a QML property `on` plus a capital letter. Qt reads it as a signal handler, and on Fedora's Qt it silently comes back empty.
@@ -35,13 +41,17 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Tools`, `Shape`
 
 ## Discord
 
-Uses Discord's documented local RPC socket with the user's own application. Creds and tokens are in `~/.config/lintel/discord.json`, mode 600. Never print, log or commit them. Don't use user tokens, client mods or another app's client ID.
+Uses Discord's documented local RPC socket with the user's own application. Creds and tokens are in `~/.config/caml/cc-notch/discord.json`, mode 600. Never print, log or commit them. Don't use user tokens, client mods or another app's client ID.
 
 Discord reports voice settings changed by one RPC app as locked to other RPC apps while it stays connected.
 
+## Mail
+
+The address and app password are in `~/.config/caml/cc-notch/mail.json`, mode 600. Never print, log or commit them. Open the inbox read-only and fetch with `BODY.PEEK`, so nothing is marked read. After a refused sign-in, don't retry until the user asks: it can lock the account.
+
 ## Privacy
 
-Messages and clipboard stay in memory. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
+Messages, mail and clipboard stay in memory. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail server, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
 
 ## Status
 

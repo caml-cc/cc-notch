@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Lintel: a notch for KDE Plasma and macOS. Run with no arguments to start it."""
+"""cc-notch: a notch for KDE Plasma and macOS. Run with no arguments to start it."""
 import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import core
+import core, mail
 
 def main():
+    core.move_old_settings()
     if sys.argv[1:] == ["discord-setup"]: return core.discord_setup()
-    if len(sys.argv) > 1: sys.exit("use: lintel [discord-setup]")
+    if sys.argv[1:] == ["mail-setup"]: return mail.setup()
+    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup]")
     if sys.platform == "darwin": import plat_mac as system
     else: import plat_linux as system
     from PySide6.QtCore import QUrl
@@ -17,18 +19,24 @@ def main():
 
     signal.signal(signal.SIGINT, signal.SIG_DFL); signal.signal(signal.SIGTERM, signal.SIG_DFL)
     system.prepare()
-    app = QGuiApplication(sys.argv); app.setApplicationName("lintel"); app.setDesktopFileName("lintel")
+    app = QGuiApplication(sys.argv); app.setApplicationName("cc-notch"); app.setDesktopFileName("cc-notch")
+    app.setQuitOnLastWindowClosed(False)  # it hides for a moment when it moves to another screen
     problem = system.check(app)
     if problem: sys.exit(problem)
-    conf = {**core.DEFAULTS, **core.read_json(core.CONF / "config.json", {})}
-    work = core.Worker()
+    conf, work = core.Config(), core.Worker()
     parts = {"Discord": core.Discord(work, system.discord_paths), **system.build(work, conf), "Config": conf}
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)
-    engine.setInitialProperties({"screen": next((s for s in app.screens() if s.name() == conf["screen"]), app.primaryScreen())})
     engine.load(QUrl.fromLocalFile(str(HERE / "ui" / system.UI / "Main.qml")))
     if not engine.rootObjects(): sys.exit(1)
-    window = engine.rootObjects()[0]; parts["Shape"].attach(window); window.reshape()
+    window = engine.rootObjects()[0]
+    core.put_on(window, system.pick_screen(app, conf)); window.show()  # a Wayland panel stays on the screen it first appears on
+    parts["Shape"].attach(window); window.reshape()
+    def apply(key):  # the rest is read from Config as it's needed
+        if key == "lyrics": parts["Music"].setLyrics(conf[key])
+        elif key == "message_apps": parts["Messages"].listenFor(conf[key])
+        elif key in ("screen", "edge", "position", "over_fullscreen"): parts["Shape"].arrange()
+    conf.edited.connect(apply)
     code = app.exec(); del engine  # the interface goes before the objects it reads
     sys.exit(code)
 

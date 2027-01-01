@@ -2,9 +2,10 @@
 import glob, html, os, re, shutil, sys, time
 import dbus, dbus.lowlevel
 from dbus.mainloop.glib import DBusGMainLoop
-from PySide6.QtCore import QObject, QRect, Slot
-from PySide6.QtGui import QRegion
-from core import MessagesBase, MusicBase, ToolsBase, out, spawn
+from PySide6.QtCore import Property, QObject, QRect, Signal, Slot
+from PySide6.QtGui import QGuiApplication, QRegion
+from core import MessagesBase, MusicBase, ToolsBase, out, put_on, spawn
+from mail import MailBase
 
 UI = "linux"
 RUN = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
@@ -12,7 +13,13 @@ IGNORE = dict(reply_handler=lambda *a: None, error_handler=lambda e: None)
 PROPS = "org.freedesktop.DBus.Properties"
 
 def prepare(): DBusGMainLoop(set_as_default=True)
-def check(app): return None if app.platformName() in ("wayland", "offscreen") else "Lintel needs a Plasma Wayland session."
+def check(app): return None if app.platformName() in ("wayland", "offscreen") else "cc-notch needs a Plasma Wayland session."
+def pick_screen(app, conf): return next((s for s in app.screens() if s.name() == conf["screen"]), app.primaryScreen())
+def unless_quiet(bus, show):
+    """Calls show() unless Do Not Disturb is on."""
+    try: bus.get_object("org.freedesktop.Notifications", "/org/freedesktop/Notifications", introspect=False).Get("org.freedesktop.Notifications", "Inhibited",
+        dbus_interface=PROPS, reply_handler=lambda quiet: quiet or show(), error_handler=lambda e: show())
+    except dbus.DBusException: show()  # nothing is handling notifications
 def discord_paths():
     found = []
     for base in ("app/com.discordapp.Discord", ".flatpak/com.discordapp.Discord/xdg-run", ""): found += sorted(glob.glob(os.path.join(RUN, base, "discord-ipc-[0-9]")))
@@ -62,10 +69,11 @@ class Messages(MessagesBase):
     """Listens to desktop notifications as they are sent. Nothing is stored on disk."""
     AVAILABLE = True
     def __init__(self, apps):
-        super().__init__(); self.bus, self.apps = dbus.SessionBus(), [a.lower() for a in apps]
+        super().__init__(); self.bus = dbus.SessionBus(); self.listenFor(apps)
         self.mon = dbus.SessionBus(private=True); self.mon.add_message_filter(self.seen)
         self.mon.call_blocking("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.Monitoring", "BecomeMonitor", "asu",
                                (["type='method_call',interface='org.freedesktop.Notifications',member='Notify'"], 0))
+    def listenFor(self, apps): self.apps = [a.lower() for a in apps]
     def seen(self, conn, m):
         try:
             if m.get_member() == "Notify": self.take(*m.get_args_list()[:7])
@@ -78,10 +86,17 @@ class Messages(MessagesBase):
         if not kind: return
         text = html.unescape(re.sub(r"<[^>]*>", "", body)); text = re.sub(r"^\s*web\.(whatsapp\.com|telegram\.org)\s*", "", text).strip()
         self.add({"app": {"zapzap": "WhatsApp", "whatsapp": "WhatsApp"}.get(kind, kind.capitalize()), "title": str(title), "text": text[:600], "time": time.strftime("%H:%M"), "entry": entry})
-        self.bus.get_object("org.freedesktop.Notifications", "/org/freedesktop/Notifications", introspect=False).Get("org.freedesktop.Notifications", "Inhibited",
-            dbus_interface=PROPS, reply_handler=lambda quiet: quiet or self.arrived.emit(), error_handler=lambda e: self.arrived.emit())
+        unless_quiet(self.bus, self.arrived.emit)
     def launch(self, entry):
         if re.fullmatch(r"[\w.\-]+", entry) and shutil.which("kstart"): spawn("kstart", "--application", entry)
+
+class Mail(MailBase):
+    def announce(self): unless_quiet(dbus.SessionBus(), self.arrived.emit)
+    def launch(self, mid):
+        def go(r):
+            app = r.strip().removesuffix(".desktop") if isinstance(r, str) else ""
+            if app and shutil.which("kstart"): spawn("kstart", "--application", app)
+        self.work.run(lambda: out("xdg-mime", "query", "default", "x-scheme-handler/mailto"), go)
 
 class Tools(ToolsBase):
     BRIGHTNESS_NOTE = "Plasma isn't offering brightness control for this screen."
@@ -119,10 +134,18 @@ class Tools(ToolsBase):
 
 class Shape(QObject):
     """Only the visible notch takes the mouse; the rest of the window lets clicks through."""
-    def __init__(self, conf): super().__init__(); self.win = None
+    changed = Signal()
+    screens = Property("QVariantList", lambda s: [x.name() for x in QGuiApplication.screens()], notify=changed)
+    def __init__(self, conf):
+        super().__init__(); self.conf, self.win, app = conf, None, QGuiApplication.instance()
+        for s in (app.screenAdded, app.screenRemoved): s.connect(lambda _: (self.changed.emit(), self.arrange()))
     def attach(self, win): self.win = win
+    def arrange(self):
+        """Moves to the chosen screen. Wayland fixes a panel's screen when it appears, so it has to appear again."""
+        s = pick_screen(QGuiApplication.instance(), self.conf)
+        if self.win and s and self.win.screen() != s: self.win.hide(); put_on(self.win, s); self.win.show()
     @Slot(int, int, int, int)
     def set(self, x, y, w, h):
         if self.win: self.win.setMask(QRegion(QRect(x, y, w, h)))
 
-def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(conf["message_apps"]), "Tools": Tools(work), "Shape": Shape(conf)}
+def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(conf["message_apps"]), "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": Shape(conf)}

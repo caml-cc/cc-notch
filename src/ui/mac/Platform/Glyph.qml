@@ -10,10 +10,12 @@ Item {
     property bool plain: false
     readonly property var art: ({
         "view-media-track": ["M9 17.5V5.5L19 3.5V15.5", "M9 17.5a2.8 2.8 0 1 1-5.6 0a2.8 2.8 0 1 1 5.6 0ZM19 15.5a2.8 2.8 0 1 1-5.6 0a2.8 2.8 0 1 1 5.6 0Z"],
-        "mail-message": ["M5 5H19Q21 5 21 7V15Q21 17 19 17H11L6 21V17H5Q3 17 3 15V7Q3 5 5 5Z", ""],
+        "dialog-messages": ["M5 5H19Q21 5 21 7V15Q21 17 19 17H11L6 21V17H5Q3 17 3 15V7Q3 5 5 5Z", ""],
+        "mail-message": ["M5 5H19Q21 5 21 7V17Q21 19 19 19H5Q3 19 3 17V7Q3 5 5 5ZM3.5 7L12 13.5L20.5 7", ""],
         "edit-paste": ["M8 5H6Q4 5 4 7V19Q4 21 6 21H18Q20 21 20 19V7Q20 5 18 5H16M9 3H15V7H9ZM8 12H16M8 16H13", ""],
         "folder": ["M3 7Q3 5 5 5H9L11.5 8H19Q21 8 21 10V17Q21 19 19 19H5Q3 19 3 17Z", ""],
-        "configure": ["M3 8H11M17 8H21M3 16H7M13 16H21", "M17 8a3 3 0 1 1-6 0a3 3 0 1 1 6 0ZM13 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0Z"],
+        "configure": ["M10.3 5.2L10.5 2.3L13.5 2.3L13.7 5.2L15.6 6.0L17.8 4.1L19.9 6.2L18.0 8.4L18.8 10.3L21.7 10.5L21.7 13.5L18.8 13.7L18.0 15.6L19.9 17.8L17.8 19.9L15.6 18.0L13.7 18.8L13.5 21.7L10.5 21.7L10.3 18.8L8.4 18.0L6.2 19.9L4.1 17.8L6.0 15.6L5.2 13.7L2.3 13.5L2.3 10.5L5.2 10.3L6.0 8.4L4.1 6.2L6.2 4.1L8.4 6.0ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0Z", ""],
+        "adjustlevels": ["M3 8H11M17 8H21M3 16H7M13 16H21", "M17 8a3 3 0 1 1-6 0a3 3 0 1 1 6 0ZM13 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0Z"],
         "media-playback-start-symbolic": ["", "M7 4.5L19.5 12L7 19.5Z"],
         "media-playback-pause-symbolic": ["", "M6 5H10V19H6ZM14 5H18V19H14Z"],
         "media-skip-backward-symbolic": ["M5 6V18", "M20 5.5V18.5L8 12Z"],

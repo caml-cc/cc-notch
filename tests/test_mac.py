@@ -17,11 +17,15 @@ class MacTest(Base):
             return ""
         plat_mac.out = out; AppKit.NSRunningApplication.open_apps = set()
     def test_wraps_the_housing_and_only_takes_the_mouse_there(self):
-        s = plat_mac.Shape({"screen": "", "over_fullscreen": False}); self.assertEqual((s.cutWidth, s.cutHeight), (180, 32))
+        s = plat_mac.Shape(core.DEFAULTS); self.assertEqual((s.cutWidth, s.cutHeight), (180, 32))
         s.attach(N(winId=lambda: 1, width=lambda: 680, height=lambda: 492)); f = objc.window.frame()
         self.assertEqual((f.origin.x, f.origin.y), (395, 464)); s.set(250, 0, 180, 32)
         AppKit.NSEvent.at = (735, 956); s.look(); self.assertTrue(s.hovered); self.assertFalse(objc.window.ignore)
         AppKit.NSEvent.at = (735, 900); s.look(); self.assertFalse(s.hovered); self.assertTrue(objc.window.ignore)
+    def test_bottom_corner_is_a_plain_pill(self):
+        s = plat_mac.Shape({**core.DEFAULTS, "edge": "bottom", "position": 0}); self.assertEqual((s.cutWidth, s.cutHeight, s.width, s.screens), (0, 0, 1470, ["Built-in"]))
+        s.attach(N(winId=lambda: 1, width=lambda: 1470, height=lambda: 460)); f = objc.window.frame(); self.assertEqual((f.origin.x, f.origin.y, f.size.width), (0, 0, 1470))
+        s.set(0, 428, 150, 32); AppKit.NSEvent.at = (40, 5); s.look(); self.assertTrue(s.hovered); AppKit.NSEvent.at = (40, 200); s.look(); self.assertFalse(s.hovered)
     def test_spotify(self):
         m = plat_mac.Music(core.Worker(), False); self.assertEqual(self.ran, [])  # never launches a player that isn't open
         AppKit.NSRunningApplication.open_apps = {"com.spotify.client"}; self.say = {"com.spotify.client": "playing\nSong\nArtist\n200000\n61,5\nhttps://example.com/a.jpg\n"}

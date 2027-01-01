@@ -1,17 +1,21 @@
-# Lintel
+# cc-notch
 
-A notch for the top of your screen, on KDE Plasma 6 (Wayland) and macOS 12 or later.
+A notch for the edge of your screen, on KDE Plasma 6 (Wayland) and macOS 12 or later.
 
 - **Discord calls:** who's in, who's talking, mute, deafen, leave
 - **Music** with timed lyrics
 - **WhatsApp and Telegram messages** as they arrive (Linux)
+- **New mail** from any IMAP account
 - **Clipboard history**, a **file shelf**, volume, Wi-Fi, brightness (Linux)
 
 ## Install
 
     ./install.sh                        # installs, starts it, and starts it at login
-    ~/.local/bin/lintel discord-setup   # once per computer, to link Discord
+    ~/.local/bin/cc-notch discord-setup     # once per computer, to link Discord
+    ~/.local/bin/cc-notch mail-setup        # once per computer, to read mail
     ./install.sh remove
+
+If you had it as Lintel, this replaces that copy and moves its settings over.
 
 It tells you if a package is missing. On macOS it needs Python 3.10 or later (`brew install python`).
 
@@ -19,34 +23,39 @@ It tells you if a package is missing. On macOS it needs Python 3.10 or later (`b
 
 1. Create an application at https://discord.com/developers/applications (any name). One works for all your computers.
 2. On its OAuth2 page add the redirect `http://localhost` and save. Copy the client ID, and reset the secret to see it.
-3. Run `lintel discord-setup` and enter both.
+3. Run `cc-notch discord-setup` and enter both.
 4. With Discord open, hover the notch, press Connect, and approve in Discord.
 
-The secret and sign-in are kept in `~/.config/lintel/discord.json`, readable only by you.
+The secret and sign-in are kept in `~/.config/caml/cc-notch/discord.json`, readable only by you.
+
+## Linking mail
+
+1. Make an app password in your mail account's security settings. For Gmail that's https://myaccount.google.com/apppasswords.
+2. Run `cc-notch mail-setup` and enter your address and that password. It signs in once to check before saving.
+
+It only looks: nothing is marked read, moved or deleted. Clicking a message opens it in Gmail on the web, or in Mail on macOS; on Linux other accounts open your mail app. The password is kept in `~/.config/caml/cc-notch/mail.json`, readable only by you; delete that file to sign out. One account at a time. Outlook.com doesn't work, because Microsoft no longer accepts passwords from apps.
 
 ## What differs on macOS
 
 - Music works with Spotify and Apple Music. macOS doesn't let apps see what other players or browsers are playing.
 - No messages: macOS has no supported way to read another app's notifications.
 - No brightness slider, and the Wi-Fi network's name isn't shown.
-- macOS asks before Lintel may control Spotify or Music, and may ask about the clipboard.
+- The notch wraps the camera housing when it's at the top centre, and is a plain pill anywhere else.
+- macOS asks before cc-notch may control Spotify or Music, and may ask about the clipboard.
 
 ## Settings
 
-Create `~/.config/lintel/config.json` with any of these, then run `./install.sh` again or restart the service:
+Hover the notch and press the gear. Changes apply at once:
 
-    {
-      "message_apps": ["whatsapp", "zapzap", "telegram"],
-      "lyrics": true,
-      "peek_seconds": 5,
-      "over_fullscreen": false,
-      "screen": ""
-    }
+- **Place:** which screen, top or bottom edge, anywhere along it, and whether it stays above fullscreen apps
+- **Look:** colour, what the closed notch shows, how quickly it opens and closes
+- **Content:** which tabs to show, which apps' messages to show (Linux), lyrics
+- **Alerts:** whether messages and mail drop down, and for how long
+- **Mail:** the account's state and how often to check
 
-- Add `"discord"` to `message_apps` to show Discord messages too (Linux).
-- `lyrics` sends the song title, artist and length to lrclib.net. Set it to `false` to stop that.
-- `over_fullscreen: true` keeps the notch above fullscreen apps.
-- `screen` is a display's name, such as `DP-1`.
+They're kept in `~/.config/caml/cc-notch/config.json`. You can edit that too, then restart the notch. `DEFAULTS` in `src/core.py` lists every setting. `message_apps` there takes any app's name, not only the ones in the menu.
+
+Lyrics send the song title, artist and length to lrclib.net; turn them off to stop that.
 
 ## Working on it
 

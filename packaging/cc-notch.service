@@ -1,10 +1,10 @@
 [Unit]
-Description=Lintel notch
+Description=cc-notch notch
 PartOf=graphical-session.target
 After=graphical-session.target plasma-core.target
 
 [Service]
-ExecStart=/usr/bin/python3 %h/.local/share/lintel/lintel.py
+ExecStart=/usr/bin/python3 %h/.local/share/cc-notch/cc_notch.py
 Restart=on-failure
 RestartSec=3
 

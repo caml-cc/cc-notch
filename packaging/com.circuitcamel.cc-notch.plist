@@ -2,13 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>Label</key><string>com.circuitcamel.lintel</string>
-    <key>ProgramArguments</key><array><string>@HOME@/.local/share/lintel/venv/bin/python</string><string>@HOME@/.local/share/lintel/lintel.py</string></array>
+    <key>Label</key><string>com.circuitcamel.cc-notch</string>
+    <key>ProgramArguments</key><array><string>@HOME@/.local/share/cc-notch/venv/bin/python</string><string>@HOME@/.local/share/cc-notch/cc_notch.py</string></array>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
     <key>ThrottleInterval</key><integer>10</integer>
     <key>LimitLoadToSessionType</key><string>Aqua</string>
-    <key>StandardOutPath</key><string>@HOME@/Library/Logs/lintel.log</string>
-    <key>StandardErrorPath</key><string>@HOME@/Library/Logs/lintel.log</string>
+    <key>StandardOutPath</key><string>@HOME@/Library/Logs/cc-notch.log</string>
+    <key>StandardErrorPath</key><string>@HOME@/Library/Logs/cc-notch.log</string>
 </dict>
 </plist>

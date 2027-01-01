@@ -3,10 +3,11 @@ import org.kde.layershell as LayerShell
 import ".."
 
 Window {
-    width: 680; height: 460; visible: true; color: "transparent"
-    LayerShell.Window.scope: "lintel"
-    LayerShell.Window.anchors: LayerShell.Window.AnchorTop
-    LayerShell.Window.layer: Config.over_fullscreen ? LayerShell.Window.LayerOverlay : LayerShell.Window.LayerTop
+    // As wide as the screen, so the notch can sit anywhere along it. Shape lets clicks through everywhere else.
+    width: Screen.width; height: 460; color: "transparent"
+    LayerShell.Window.scope: "cc-notch"
+    LayerShell.Window.anchors: (Config.values.edge === "bottom" ? LayerShell.Window.AnchorBottom : LayerShell.Window.AnchorTop) | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+    LayerShell.Window.layer: Config.values.over_fullscreen ? LayerShell.Window.LayerOverlay : LayerShell.Window.LayerTop
     LayerShell.Window.exclusionZone: 0
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     function reshape() { view.reshape() }

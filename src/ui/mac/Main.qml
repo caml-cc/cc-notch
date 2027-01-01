@@ -1,9 +1,9 @@
 import QtQuick
 import ".."
 
-// Shape (plat_mac.py) puts this over the camera housing, above the menu bar.
+// Shape (plat_mac.py) puts this along the top or bottom of the screen, above the menu bar. At the top centre it wraps the camera housing.
 Window {
-    width: 680; height: 460 + Shape.cutHeight; visible: true; color: "transparent"
+    width: Shape.width || 680; height: 460 + Shape.cutHeight; color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
     function reshape() { view.reshape() }
     Notch {

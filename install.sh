@@ -3,17 +3,26 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 [[ $EUID -ne 0 ]] || { echo "Run this as your normal user, not with sudo."; exit 1; }
-D="$HOME/.local/share/lintel"; B="$HOME/.local/bin"
+D="$HOME/.local/share/cc-notch"; B="$HOME/.local/bin"
 U="$HOME/.config/systemd/user"                                         # Linux
-L=com.circuitcamel.lintel; A="$HOME/Library/LaunchAgents/$L.plist"     # macOS
+L=com.circuitcamel.cc-notch; A="$HOME/Library/LaunchAgents/$L.plist"     # macOS
 mac() { [[ $(uname) == Darwin ]]; }
-stop() { if mac; then launchctl bootout "gui/$UID/$L" 2>/dev/null || true; else systemctl --user stop lintel.service 2>/dev/null || true; fi; }
+# Before it was called cc-notch this was "lintel". Takes that copy out so two don't run at once; cc-notch moves its settings over itself.
+retire() {
+    if mac; then
+        launchctl bootout "gui/$UID/com.circuitcamel.lintel" 2>/dev/null || true; rm -f "$HOME/Library/LaunchAgents/com.circuitcamel.lintel.plist"
+    elif [[ -f $U/lintel.service ]]; then
+        systemctl --user disable --now lintel.service 2>/dev/null || true; rm -f "$U/lintel.service"; systemctl --user daemon-reload || true
+    fi
+    rm -rf "$HOME/.local/share/lintel"; rm -f "$B/lintel"
+}
+stop() { if mac; then launchctl bootout "gui/$UID/$L" 2>/dev/null || true; else systemctl --user stop cc-notch.service 2>/dev/null || true; fi; }
 
 if [[ ${1:-} == remove ]]; then
-    stop
-    if mac; then rm -f "$A"; else systemctl --user disable lintel.service 2>/dev/null || true; rm -f "$U/lintel.service"; systemctl --user daemon-reload || true; fi
-    rm -rf "$D"; rm -f "$B/lintel"
-    echo "Removed. Your Discord sign-in and settings are still in ~/.config/lintel; delete that folder to clear them."; exit
+    stop; retire
+    if mac; then rm -f "$A"; else systemctl --user disable cc-notch.service 2>/dev/null || true; rm -f "$U/cc-notch.service"; systemctl --user daemon-reload || true; fi
+    rm -rf "$D"; rm -f "$B/cc-notch"
+    echo "Removed. Your settings and the Discord and mail sign-ins are still in ~/.config/caml/cc-notch; delete that folder to clear them."; exit
 fi
 
 if mac; then
@@ -31,7 +40,7 @@ else
     if ((${#need[@]})); then echo "First run:  sudo dnf install ${need[*]}"; echo "then run ./install.sh again."; exit 1; fi
 fi
 
-stop
+stop; retire
 mkdir -p "$D" "$B"
 find "$D" -mindepth 1 -maxdepth 1 ! -name venv -exec rm -rf {} +
 cp -R src/. "$D/"
@@ -40,19 +49,20 @@ if mac; then
     echo "Getting Qt (a minute or two the first time)..."; "$D/venv/bin/python" -m pip install -q --disable-pip-version-check -r requirements-mac.txt
     run="$D/venv/bin/python"
     mkdir -p "$(dirname "$A")" "$HOME/Library/Logs"; sed "s|@HOME@|$HOME|g" packaging/$L.plist > "$A"
-    : > "$HOME/Library/Logs/lintel.log"; launchctl bootstrap "gui/$UID" "$A"
+    : > "$HOME/Library/Logs/cc-notch.log"; launchctl bootstrap "gui/$UID" "$A"
 else
     run=/usr/bin/python3
-    mkdir -p "$U"; cp packaging/lintel.service "$U/"
-    systemctl --user daemon-reload; systemctl --user enable lintel.service; systemctl --user restart lintel.service
+    mkdir -p "$U"; cp packaging/cc-notch.service "$U/"
+    systemctl --user daemon-reload; systemctl --user enable cc-notch.service; systemctl --user restart cc-notch.service
 fi
-printf '#!/bin/sh\nexec "%s" "%s/lintel.py" "$@"\n' "$run" "$D" > "$B/lintel"; chmod 755 "$B/lintel"
+printf '#!/bin/sh\nexec "%s" "%s/cc_notch.py" "$@"\n' "$run" "$D" > "$B/cc-notch"; chmod 755 "$B/cc-notch"
 sleep 4
 if mac; then
-    if launchctl print "gui/$UID/$L" 2>/dev/null | grep -q 'state = running'; then ok=1; else ok=; tail -n 25 "$HOME/Library/Logs/lintel.log"; fi
+    if launchctl print "gui/$UID/$L" 2>/dev/null | grep -q 'state = running'; then ok=1; else ok=; tail -n 25 "$HOME/Library/Logs/cc-notch.log"; fi
 else
-    if systemctl --user is-active -q lintel.service; then ok=1; else ok=; journalctl --user -u lintel.service -n 25 --no-pager; fi
+    if systemctl --user is-active -q cc-notch.service; then ok=1; else ok=; journalctl --user -u cc-notch.service -n 25 --no-pager; fi
 fi
 [[ $ok ]] || { echo "It did not start. The log is above."; exit 1; }
 echo "The notch is running."
-[[ -f $HOME/.config/lintel/discord.json ]] || echo "For Discord, next run:  ~/.local/bin/lintel discord-setup"
+[[ -f $HOME/.config/caml/cc-notch/discord.json ]] || echo "For Discord, next run:  ~/.local/bin/cc-notch discord-setup"
+[[ -f $HOME/.config/caml/cc-notch/mail.json ]] || echo "For mail, next run:  ~/.local/bin/cc-notch mail-setup"

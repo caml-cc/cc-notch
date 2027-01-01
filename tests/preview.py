@@ -3,7 +3,7 @@
 import os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
-import core
+import core, mail
 from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon
 from PySide6.QtQuick import QQuickView
@@ -14,10 +14,12 @@ class Messages(core.MessagesBase): AVAILABLE = system == "linux"
 class Call(core.Discord):
     def dial(self): pass  # stay off the real Discord
 class ShapeStub(QObject):
+    screens = Property("QVariantList", lambda s: ["DP-1", "HDMI-A-1"], constant=True)
     @Slot(int, int, int, int)
     def set(self, *a): pass
+C = core.Config(); E = mail.MailBase(work, C); E.timer.stop()
 D, M, S, T = Call(work, lambda: []), core.MusicBase(work, False), Messages(), core.ToolsBase(work)
-parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Config": core.DEFAULTS}
+parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Config": C, "Mail": E}
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
 cut = (180, 32) if system == "mac" else (0, 0)
@@ -32,10 +34,18 @@ D._status = "ready"; D.changed.emit(); shot("idle")
 M.update("Night Drive", "Example Artist", "", 214, True); M.moved(62); M.words = [(0, "first made-up line"), (70, "second made-up line")]; shot("music")
 D.channel_id, D._channel, D._people = "1", "Late night", [face("111", "circuit", mute=True), face("222", "Noor", speaking=True), face("333", "Sami", deaf=True)]; D._mute = True; D.changed.emit(); shot("call")
 if S.AVAILABLE: S.add({"app": "Telegram", "title": "Noor", "text": "Are you on tonight?", "time": "21:04", "entry": ""}); S.arrived.emit(); shot("peek"); root.setProperty("peek", False)
+E._status, E._address, E._unread, E._fresh = "ready", "you@example.com", 2, 1; E._items = [
+    {"uid": 3, "title": "Noor", "text": "Tickets for Saturday", "time": "21:10", "new": True, "id": "a"}, {"uid": 2, "title": "Example Shop", "text": "Your parcel is on its way, and this subject line is long enough that it has to be cut off somewhere", "time": "18:02", "new": True, "id": "b"},
+    {"uid": 1, "title": "Sami", "text": "Re: notes", "time": "30 Dec", "new": False, "id": "c"}]; E.changed.emit(); shot("mail-closed"); E.arrived.emit(); shot("mail-peek"); root.setProperty("peek", False)
 root.setProperty("open", True); shot("open-music")
 if S.AVAILABLE: root.setProperty("tab", 1); shot("open-messages")
+root.setProperty("tab", 5); shot("open-mail")
 T._clips = ["git push origin main", "https://example.com/some/long/link"]; T.clipsChanged.emit(); root.setProperty("tab", 2); shot("open-clipboard")
 T.addFiles([(Path(__file__).resolve().parent.parent / "README.md").as_uri(), "file:///nowhere/holiday.png"]); root.setProperty("tab", 3); shot("open-shelf")
 T._vol, T._wifi, T._ssid = .58, "enabled", "Home"; T.changed.emit(); root.setProperty("tab", 4); shot("open-controls")
 D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 0); shot("open-connect")
-os._exit(0)
+def find(item, test): return next(filter(None, [item if test(item) else None, *(find(c, test) for c in item.childItems())]), None)
+setup = find(root, lambda i: i.property("mailWords") is not None); root.setProperty("tab", 6)
+for i, name in enumerate(("place", "look", "content", "alerts", "mail")): setup.setProperty("page", i); shot(f"settings-{name}")
+setup.setProperty("page", 0); C.set("accent", "#f0a04b"); C.set("edge", "bottom"); C.set("position", 0); view.setInitialProperties({}); root.setProperty("cutWidth", 0); root.setProperty("cutHeight", 0); shot("bottom-left-open"); root.setProperty("open", False); shot("bottom-left-closed")
+sys.stdout.flush(); os._exit(0)
