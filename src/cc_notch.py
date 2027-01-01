@@ -4,7 +4,7 @@ import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import core, mail, shots, sound, store, update
+import core, mail, shots, sound, store, update, widgets
 
 def main():
     core.move_old_settings()
@@ -31,6 +31,7 @@ def main():
     parts["Store"] = store.Store(work, parts["Tools"].copy, parts["Tools"].dropFile)
     parts["Shots"] = shots.Shots(work, conf, parts["Tools"], parts["Store"])
     parts["Updates"] = update.Updates(work, HERE)
+    parts["Desk"] = widgets.Desk(conf, parts, system)
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)
     engine.load(QUrl.fromLocalFile(str(HERE / "ui" / system.UI / "Main.qml")))
@@ -38,6 +39,8 @@ def main():
     window = engine.rootObjects()[0]
     core.put_on(window, system.pick_screen(app, conf)); window.show()  # a Wayland panel stays on the screen it first appears on
     parts["Shape"].attach(window); window.reshape()
+    if parts["Desk"].drawn: engine.load(QUrl.fromLocalFile(str(HERE / "ui" / "Desktop.qml")))
+    else: parts["Widgets"] = system.Widgets(parts["Desk"])
     def apply(key):  # the rest is read from Config as it's needed
         if key == "lyrics": parts["Music"].setLyrics(conf[key])
         elif key == "message_apps": parts["Messages"].listenFor(conf[key])

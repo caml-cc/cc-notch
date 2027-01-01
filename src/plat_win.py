@@ -15,7 +15,7 @@ def says(dll, name, result, *takes): f = getattr(dll, name); f.restype, f.argtyp
 HWND = wintypes.HWND
 getStyle = says(user32, "GetWindowLongPtrW", ctypes.c_ssize_t, HWND, c_int); setStyle = says(user32, "SetWindowLongPtrW", ctypes.c_ssize_t, HWND, c_int, ctypes.c_ssize_t)
 setAlpha = says(user32, "SetLayeredWindowAttributes", wintypes.BOOL, HWND, wintypes.COLORREF, c_ubyte, wintypes.DWORD); setPos = says(user32, "SetWindowPos", wintypes.BOOL, HWND, HWND, c_int, c_int, c_int, c_int, c_uint)
-inFront = says(user32, "GetForegroundWindow", HWND); toFront = says(user32, "SetForegroundWindow", wintypes.BOOL, HWND); className = says(user32, "GetClassNameW", c_int, HWND, c_wchar_p, c_int)
+nextWindow = says(user32, "GetWindow", HWND, HWND, c_uint); isVisible = says(user32, "IsWindowVisible", wintypes.BOOL, HWND); inFront = says(user32, "GetForegroundWindow", HWND); toFront = says(user32, "SetForegroundWindow", wintypes.BOOL, HWND); className = says(user32, "GetClassNameW", c_int, HWND, c_wchar_p, c_int)
 windowRect = says(user32, "GetWindowRect", wintypes.BOOL, HWND, POINTER(wintypes.RECT)); monitorOf = says(user32, "MonitorFromWindow", c_void_p, HWND, wintypes.DWORD); monitorInfo = says(user32, "GetMonitorInfoW", wintypes.BOOL, c_void_p, c_void_p)
 ownerOf = says(user32, "GetWindowThreadProcessId", wintypes.DWORD, HWND, POINTER(wintypes.DWORD)); openProcess = says(kernel32, "OpenProcess", wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
 imageName = says(kernel32, "QueryFullProcessImageNameW", wintypes.BOOL, wintypes.HANDLE, wintypes.DWORD, c_wchar_p, POINTER(wintypes.DWORD)); closeHandle = says(kernel32, "CloseHandle", wintypes.BOOL, wintypes.HANDLE)
@@ -419,6 +419,33 @@ class Loopback:
 
 class Sound(SoundBase):
     def source(self): return Loopback()
+
+class Widgets:
+    """Keeps the widgets at the bottom. Show Desktop (Win+D) puts the desktop over everything, so then they go to the very top until an app is back in front."""
+    DESKTOP = {"Progman", "WorkerW"}
+    def __init__(self): self.all, self.last = [], None; self.timer = QTimer(interval=400); self.timer.timeout.connect(self.look)
+    def add(self, win):
+        if win not in self.all: self.all.append(win)
+        h = int(win.winId())
+        setStyle(h, Shape.EX, getStyle(h, Shape.EX) | (Shape.NOACTIVATE if win.flags() & Qt.WindowType.WindowDoesNotAcceptFocus else 0)); self.sink(h); self.timer.start()
+    def sink(self, h, over=False): setPos(h, -1 if over else 1, 0, 0, 0, 0, 0x13)
+    def look(self):
+        name = ctypes.create_unicode_buffer(80); f = inFront(); className(f, name, 80); desktop = name.value in self.DESKTOP; shown = [int(w.winId()) for w in self.all if w.isVisible()]
+        for h in shown:
+            if desktop and not getStyle(h, Shape.EX) & 8 and self.under(h): self.sink(h, True)  # 8: topmost
+            elif not desktop and f != self.last and f != h: self.sink(h)
+        self.last = f
+        if not shown: self.timer.stop()
+    def under(self, h):
+        """Whether the desktop itself is somewhere above this window."""
+        name = ctypes.create_unicode_buffer(80)
+        while h := nextWindow(h, 3):  # 3: the one above
+            if className(h, name, 80) and name.value in self.DESKTOP and isVisible(h): return True
+        return False
+desk = None
+def settle(win):
+    global desk
+    desk = desk or Widgets(); desk.add(win)
 
 def build(work, conf):
     rt = Runtime(); messages, shape = Messages(rt, conf["message_apps"]), Shape(conf); shape.front = messages.front

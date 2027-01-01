@@ -248,20 +248,6 @@ Item {
                 Component.onCompleted: if (bars.live) sway()
             } }
     }
-    // Digits made of dots, five by seven
-    component DotClock: Row {
-        id: dots
-        property string time
-        property real dot: 3
-        readonly property var shapes: ({ "0": [14, 17, 17, 17, 17, 17, 14], "1": [4, 12, 4, 4, 4, 4, 14], "2": [14, 17, 1, 2, 4, 8, 31], "3": [14, 17, 1, 6, 1, 17, 14], "4": [2, 6, 10, 18, 31, 2, 2],
-            "5": [31, 16, 30, 1, 1, 17, 14], "6": [14, 16, 16, 30, 17, 17, 14], "7": [31, 1, 2, 4, 4, 4, 4], "8": [14, 17, 17, 14, 17, 17, 14], "9": [14, 17, 17, 15, 1, 1, 14], ":": [0, 0, 1, 0, 1, 0, 0] })
-        spacing: dot * 1.6
-        Repeater { model: dots.time.length
-            Grid { id: digit; required property int index; readonly property string sign: dots.time.charAt(index); readonly property int across: sign === ":" ? 1 : 5; columns: across; spacing: dots.dot * .3
-                Repeater { model: digit.across * 7
-                    Rectangle { required property int index; readonly property bool lit: (dots.shapes[digit.sign] || [])[Math.floor(index / digit.across)] >> (digit.across - 1 - index % digit.across) & 1; width: dots.dot; height: width; radius: width / 2; color: "white"; opacity: lit ? 1 : digit.sign === ":" ? 0 : .12 } } } }
-        Accessible.role: Accessible.StaticText; Accessible.name: time
-    }
     component BarName: Row { property string icon; property string label; property color shade; x: 14; height: 42; spacing: 12; visible: !!label
         Glyph { anchors.verticalCenter: parent.verticalCenter; width: 19; height: 19; source: parent.icon; tint: parent.shade }
         T { anchors.verticalCenter: parent.verticalCenter; text: parent.label; color: parent.shade; font.weight: Font.Medium }
@@ -660,7 +646,7 @@ Item {
                         property int page: 0
                         readonly property var mailWords: ({ setup: "Not set up. In a terminal, run: cc-notch mail-setup", checking: "Signing in…", ready: "To add or remove one, in a terminal run: cc-notch mail-setup or mail-remove",
                             refused: "The server refused the sign-in. Run cc-notch mail-setup again.", offline: "Couldn't reach the mail server. Trying again soon." })
-                        Segments { Layout.alignment: Qt.AlignHCenter; options: ["Place", "Look", "Content", "Alerts", "Mail", "Advanced", "Update"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
+                        Segments { Layout.alignment: Qt.AlignHCenter; options: ["Place", "Look", "Content", "Alerts", "Mail", "Widgets", "Advanced", "Update"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
                         StackLayout { id: pagesOf; Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: setup.page
                             ColumnLayout {
                                 Card {
@@ -733,6 +719,14 @@ Item {
                                     Pick { label: "Look for new mail every"; key: "mail_minutes"; options: [["1 min", 1], ["2 min", 2], ["5 min", 5], ["15 min", 15]] }
                                 }
                                 T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: Mail.status === "refused" ? win.stop : win.faint; text: win.has("mail") ? setup.mailWords[Mail.status] : "Mail is off. Turn its tab on under Content." }
+                                Item { Layout.fillHeight: true }
+                            }
+                            ColumnLayout { spacing: 8
+                                Card {
+                                    Line { visible: !Desk.drawn; label: "On the desktop"; Btn { size: 24; label: "Add Widgets…"; onHit: { win.open = false; Desk.add() } } }
+                                    Repeater { model: Desk.drawn ? Desk.kinds : []; Line { id: widget; required property var modelData; label: modelData.name; Toggle { label: widget.label; on: Desk.shown.includes(widget.modelData.key); onHit: Desk.toggle(widget.modelData.key) } } }
+                                }
+                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Desk.drawn ? "They sit on the desktop, behind your windows. Drag one to move it." : "Opens Plasma's list of widgets. Search for cc-notch, then drag one to the desktop or a panel." }
                                 Item { Layout.fillHeight: true }
                             }
                             RowLayout { id: deep; spacing: 10

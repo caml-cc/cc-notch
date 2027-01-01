@@ -30,7 +30,7 @@ stop() { if mac; then launchctl bootout "gui/$UID/$L" 2>/dev/null || true; else 
 
 if [[ ${1:-} == remove ]]; then
     stop; retire
-    if mac; then rm -f "$A"; else systemctl --user disable cc-notch.service 2>/dev/null || true; rm -f "$U/cc-notch.service"; systemctl --user daemon-reload || true; fi
+    if mac; then rm -f "$A"; else python3 src/plasmoids.py remove || true; systemctl --user disable cc-notch.service 2>/dev/null || true; rm -f "$U/cc-notch.service"; systemctl --user daemon-reload || true; fi
     rm -rf "$D"; rm -f "$B/cc-notch"
     echo "Removed. Your settings and the Discord and mail sign-ins are still in ~/.config/caml/cc-notch; delete that folder to clear them."; exit
 fi
@@ -68,6 +68,7 @@ else
     run=/usr/bin/python3
     mkdir -p "$U"; cp packaging/cc-notch.service "$U/"
     systemctl --user daemon-reload; systemctl --user enable cc-notch.service; systemctl --user restart cc-notch.service
+    "$run" "$D/plasmoids.py" install || true   # the desktop widgets, which Plasma lists under Add Widgets
 fi
 printf '#!/bin/sh\nexec "%s" "%s/cc_notch.py" "$@"\n' "$run" "$D" > "$B/cc-notch"; chmod 755 "$B/cc-notch"
 sleep 4

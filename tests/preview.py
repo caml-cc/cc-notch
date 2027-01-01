@@ -1,9 +1,9 @@
 """Draws the notch in each state with made-up content, so a UI change can be looked at without installing.
    python tests/preview.py [mac|linux|windows] [folder]     mac and windows work anywhere; linux needs KDE's Kirigami"""
-import os, sys, tempfile
+import json, os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
-import core, mail, shots, sound, store, update
+import core, mail, shots, sound, store, update, widgets
 from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtQuick import QQuickView
@@ -24,6 +24,8 @@ D, M, S, T = Call(work, lambda: []), core.MusicBase(work, False), Messages(), co
 parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Sound": sound.SoundBase(), "Config": C, "Mail": E, "Focus": core.Focus(C), "Tasks": core.Tasks(), "Store": store.Store(work, lambda text: None, T.dropFile)}
 shots.Shots.folder = staticmethod(lambda: core.STATE / "nowhere"); parts["Shots"] = shots.Shots(work, C, T, parts["Store"])
 parts["Updates"] = update.Updates(work, core.STATE)
+class Here: settle = staticmethod(lambda win: None) if system != "linux" else None
+parts["Desk"] = widgets.Desk(C, parts, Here)
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
 cut = (180, 32) if system == "mac" else (0, 0)
@@ -32,9 +34,14 @@ view.resize(680, 460); view.setSource(QUrl.fromLocalFile(str(SRC / "ui" / "Notch
 if root is None: sys.exit("\n".join(e.toString() for e in view.errors()))
 def shot(name):
     loop = QEventLoop(); QTimer.singleShot(550, loop.quit); loop.exec(); view.grabWindow().save(str(folder / f"{name}.png")); print(folder / f"{name}.png")
+def cards(names, suffix=""):
+    """The widgets for the desktop, each as its own picture."""
+    for kind in names:
+        v = QQuickView(); v.setColor(QColor("#5d7286")); v.setInitialProperties({"kind": kind, "now": None if suffix == "-away" else json.loads(parts["Desk"].text(kind)), "font": "Inter"}); v.setSource(QUrl.fromLocalFile(str(SRC / "ui" / "Card.qml"))); v.show()
+        loop = QEventLoop(); QTimer.singleShot(350, loop.quit); loop.exec(); v.grabWindow().save(str(folder / f"widget-{kind}{suffix}.png")); print(folder / f"widget-{kind}{suffix}.png"); v.close()
 def face(i, n, **k): return {"id": i, "name": n, "avatar": "", "mute": False, "deaf": False, "speaking": False, **k}
 
-D._status = "ready"; D.changed.emit(); shot("idle")
+cards(widgets.KINDS, "-empty"); cards(["music"], "-away"); D._status = "ready"; D.changed.emit(); shot("idle")
 cover = QImage(200, 200, QImage.Format.Format_RGB32); q = QPainter(cover); g = QLinearGradient(0, 0, 200, 200); g.setColorAt(0, QColor("#e8a05c")); g.setColorAt(.5, QColor("#d2455f")); g.setColorAt(1, QColor("#40204f")); q.fillRect(cover.rect(), g); q.end(); cover.save(str(core.CONF / "cover.png"))
 M.update("Night Drive", "Example Artist", (core.CONF / "cover.png").as_uri(), 214, True); M.moved(62); M.words = [(0, "first made-up line"), (70, "second made-up line")]; shot("music"); root.setProperty("open", True); shot("open-music-alone"); root.setProperty("open", False)
 D.channel_id, D._channel, D._people = "1", "Late night", [face("111", "circuit", mute=True), face("222", "Noor", speaking=True), face("333", "Sami", deaf=True)]; D._mute = True; D.changed.emit(); shot("call")
@@ -57,10 +64,10 @@ fixed = system == "mac"; T._players = [{"id": str(i), "name": n, "volume": -1.0 
 panel = next(iter(root.findChildren(QObject, "controls")), None); panel and panel.setProperty("choosing", "Output"); shot("open-controls-choosing"); panel and panel.setProperty("choosing", "")
 F, K = parts["Focus"], parts["Tasks"]; root.setProperty("tab", 8); shot("open-focus"); F.toggle(); F.ends -= 395; F.tick(); shot("open-focus-running")
 root.setProperty("tab", 9); shot("open-todo-empty"); [K.add(x) for x in ("book the dentist", "gym at 6", "water the plants")]; K.toggle(K.items[0]["id"]); shot("open-todo")
-D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 7); shot("open-connect")
+cards(widgets.KINDS); D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 7); shot("open-connect")
 def find(item, test): return next(filter(None, [item if test(item) else None, *(find(c, test) for c in item.childItems())]), None)
 setup = find(root, lambda i: i.property("mailWords") is not None); root.setProperty("tab", 6)
-for i, name in enumerate(("place", "look", "content", "alerts", "mail", "advanced", "update")): setup.setProperty("page", i); shot(f"settings-{name}")
+for i, name in enumerate(("place", "look", "content", "alerts", "mail", "widgets", "advanced", "update")): setup.setProperty("page", i); shot(f"settings-{name}")
 V = parts["Updates"]; V._version = "Version b48e97d, 2027-01-01"; V.set("latest", "This is the newest version."); shot("settings-update-latest"); V.set("new", "", ["A made-up improvement", "A fix with a title so long that it can't fit on one line of this page and is cut off at the end of the row", "Another", "One more", "And this", "The last"]); shot("settings-update-new")
 V.set("new", "Files in /home/someone/projects/cc-notch were changed, so git left it as it was.", ["A made-up improvement"]); shot("settings-update-trouble")
 deep = find(setup, lambda i: i.property("sure") is not None and i.property("groups") is not None)

@@ -24,6 +24,8 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/update.py` Settings > Update: fetches the folder in `from`, which the installers write, and runs the installer. On Linux through `systemd-run`, because systemd ends whatever the notch started together with it.
 - `src/shots.py` puts new screenshots on the shelf: watches the folder the system saves them in, on a worker, because macOS can hold the first look until the user allows it.
 - `src/sound.py` bar heights from what's playing: `Bands` measures, `SoundBase` starts and stops the listening.
+- `src/widgets.py` the widgets on the desktop: what each one shows (`look()`) and what its buttons do (`do()`). `src/ui/Card.qml` draws all of them everywhere.
+- `src/plasmoids.py` packs them for Plasma, with `src/ui/plasma/main.qml`; `install.sh` runs it. `src/ui/Desktop.qml` puts them in windows on macOS and Windows.
 - `packaging/listener` the macOS app that hears other apps and sends the sound to `plat_mac.Sound` over a socket. `install.sh` builds it.
 - `src/plat_linux.py` MPRIS, notification monitoring, Klipper, wpctl, nmcli, PowerDevil.
 - `src/fullscreen.js` runs inside KWin and tells `plat_linux.Fullscreen` which screens have a fullscreen window in front, and which app is in front.
@@ -31,7 +33,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/plat_win.py` Windows' media controls, notification centre, sound (plain COM through ctypes), clipboard, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
-QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Store`, `Shots`, `Shape`, `Sound`, `Updates`, `Config`.
+QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Store`, `Shots`, `Shape`, `Sound`, `Updates`, `Desk`, `Config`.
 
 ## Rules that aren't obvious
 
@@ -51,6 +53,9 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 - The look follows Windrobe's notch (windrobe.yunocreates.pro) on both systems: black at the screen's edge, a light in the far corner (`shade`, the cover's colour for music), tabs along the edge, white pills for what's on, and only as tall as the tab needs (`bodyHeight`). Use our own drawings, not theirs, and no app logos. Don't use the desktop's icon theme; a new icon has to be drawn in `Glyph.qml`.
 - `Shape` in QML is our own object. Import QtQuick.Shapes under a name (`Vector`), or it hides ours and clicks stop passing through.
 - Don't name a QML property `on` plus a capital letter. Qt reads it as a signal handler, and on Fedora's Qt it silently comes back empty.
+- `Card.qml`, `DotClock.qml` and `Glyph.qml` are copied into Plasma's widgets, so they can't use `Platform`, `win` or the context objects. Everything comes in through `now`. Nothing in `look()` may change by itself (seconds, positions), or the widgets are told about it all the time.
+- Plasma's widgets ask over D-Bus with `Read` and the notch answers when there's something new, so messages and mail are never broadcast. `Do` can be called by any program of the user: `Desk.do()` allows only what's listed there. Don't add anything that opens Discord's approval window or takes a path or an address.
+- Plasma's widgets must work on Plasma 6.3, whose D-Bus module has no `SignalWatcher`. Plasma keeps old copies of a widget until it starts again; never restart plasmashell for the user.
 - In the sound tab, `setPlayer()` must not change `players`: that makes the rows anew and the slider is lost while it's being dragged. `gotControls()` drops answers that were asked for before the last change.
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.
 - The window is bigger than the notch. `Shape.set()` gets the visible rectangle so clicks elsewhere pass through; it's told where the notch is heading (`goal`), once, not on every frame.
@@ -84,6 +89,7 @@ Messages, mail and clipboard stay in memory. Sound is captured only while the ba
 
 - Linux: runs on Fedora 44, Plasma 6.
 - Windows: written without Windows to hand. The window, hover, focus, hiding for fullscreen, clipboard and Discord's pipe were run with Windows' Python under Wine (Qt 6.8, no graphics card). Never tried: media controls, notifications, sound, volume, Wi-Fi, brightness, `install.ps1`, and drawing with a graphics card.
+- Widgets: run in Plasma 6.3 (X11, without a graphics card) and, on Windows, under Wine. Never tried: Show Desktop on real Windows, and anything on a Mac (that they sit over the icons, take clicks, and let you type a to-do).
 - macOS: `packaging/listener` has never been compiled on a Mac or run; check that it builds, asks for permission and sends sound.
 - macOS: screenshots to the shelf has not been tried on a Mac: the folder permission, the mark (`kMDItemIsScreenCapture`) and noticing new files.
 - macOS: written without a Mac to hand. Logic is tested against `tests/fake_macos`. Check on real hardware first: window sits over the housing and above the menu bar, clicks pass through beside it, hover opens it, file drag in and out, permission prompts.

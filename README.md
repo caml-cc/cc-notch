@@ -9,6 +9,7 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland), macOS 12 or late
 - A **focus timer** and a **to-do list**
 - **Sound:** the volume, which speakers and microphone to use, and which apps are playing, each with its own volume (not on macOS)
 - **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, Wi-Fi, brightness (Linux, and laptops on Windows)
+- **Widgets** for the desktop: music, call, focus timer, to-do, messages and mail
 
 ## Install
 
@@ -49,6 +50,13 @@ If it says the folder has gone a different way than GitHub, run this there, whic
 | Deletes everything | `./uninstall.sh` | double-click `uninstall.bat` |
 
 The second one also deletes the settings, the Discord and mail sign-ins, the to-do list, the shelf and the log. It shows what it will delete and asks first. It leaves cc-store, your screenshots and the files on your server alone.
+
+## Widgets on the desktop
+
+They show the same things as the notch and have working buttons, so the notch has to be running.
+
+- **KDE:** the installer adds them to Plasma like any others. Right-click the desktop, **Add or Manage Widgets**, and search for cc-notch; or press the button under **Settings > Widgets** in the notch. They can be resized, and they also go in a panel. They need Plasma 6.3 or later. After an update, ones already on the desktop change at the next login.
+- **macOS and Windows:** turn them on under **Settings > Widgets** in the notch, and drag them where you want them. They sit on the desktop behind your windows. They aren't in the system's own widget list, because that only takes apps made for it. Messages isn't there on macOS.
 
 ## Linking Discord
 

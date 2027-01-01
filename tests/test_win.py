@@ -20,6 +20,17 @@ class Win(QObject):
     def setFlag(self, f, on): self.flags.append(on)
     def requestActivate(self): pass
 
+class WidgetsTest(Base):
+    def test_bottom_and_show_desktop(self):
+        front, above, top, put = [50], {}, set(), []; names = {1: "Progman", 50: "App", 7: "Qt"}
+        def place(h, after, *a): put.append(after); (top.add if after == -1 else top.discard)(h); return 1
+        def name(h, buf, n): buf.value = names[h]; return 1
+        fake.calls.clear(); self.addCleanup(fake.calls.clear); fake.calls.update(GetForegroundWindow=lambda: front[0], GetClassNameW=name, GetWindowLongPtrW=lambda h, i: 8 if h in top else 0, SetWindowPos=place, GetWindow=lambda h, which: above.get(h), IsWindowVisible=lambda h: 1)
+        w = plat_win.Widgets(); win = Win(); win.flags = lambda: plat_win.Qt.WindowType.Tool; w.add(win); w.timer.stop(); self.assertEqual(put, [1]); w.look(); put.clear(); w.look(); self.assertEqual(put, [])  # nothing to do while the same app stays in front
+        front[0] = 1; w.look(); self.assertEqual(put, [])  # the desktop was only clicked
+        above[7] = 1; w.look(); w.look(); self.assertEqual((put, top), ([-1], {7}))  # Win+D put it over the widget
+        front[0], above[7] = 50, None; w.look(); self.assertEqual((put, top), ([-1, 1], set())); win.shown = False; w.timer.start(); w.look(); self.assertFalse(w.timer.isActive())
+
 class WinTest(Base):
     def setUp(self):
         super().setUp(); self.style = 0x80000; self.front = 99; fake.calls.clear(); fake.Listener.allowed, fake.Listener.toasts = 1, []; fake.Manager.sessions, fake.Manager.current = [], None; self.conf = dict(core.DEFAULTS)

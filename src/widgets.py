@@ -1,0 +1,111 @@
+"""The widgets on the desktop. What they show and what their buttons do is the same everywhere; on KDE they are Plasma's own, elsewhere the notch draws them in windows."""
+import hashlib, json, time
+from PySide6.QtCore import Property, QObject, QPoint, QTimer, Signal, Slot
+from PySide6.QtGui import QCursor, QGuiApplication
+from plasmoids import KINDS
+
+WIDE, LOW, TALL, GAP = 320, 150, 300, 20
+def tall(kind): return TALL if kind in ("todo", "messages", "mail") else LOW
+
+class Desk(QObject):
+    changed = Signal(); told = Signal(str)  # told: this one has something new to show
+    def __init__(self, conf, parts, system):
+        super().__init__(); self.conf, self.parts = conf, parts; self.settle_, self.more = getattr(system, "settle", None), getattr(system, "explore", None)
+        self.said, self.zero, self.dirty, self.waiting = {}, 0.0, set(), lambda kind: False  # waiting: somebody outside is asking about this one
+        self.timer = QTimer(self, singleShot=True, interval=40); self.timer.timeout.connect(self.flush)
+        for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed")):
+            for s in signals: getattr(parts[part], s).connect(lambda k=kind: self.mark(k))
+        conf.edited.connect(self.edited)
+        app = QGuiApplication.instance()
+        for s in (app.screenAdded, app.screenRemoved, app.primaryScreenChanged): s.connect(lambda _: QTimer.singleShot(500, self.changed.emit))
+    drawn = Property(bool, lambda s: bool(s.settle_), constant=True)  # by the notch itself, not by Plasma
+    kinds = Property("QVariantList", lambda s: [{"key": k, "name": n, "icon": i} for k, (n, _, i) in KINDS.items() if k != "messages" or s.parts["Messages"].available], constant=True)
+    shown = Property("QVariantList", lambda s: [k for k in KINDS if k in s.conf["widgets"]] if s.settle_ else [], notify=changed)
+
+    def edited(self, key):
+        if key == "widgets": self.changed.emit()
+        if key in ("accent", "font", "hidden_tabs", "focus_minutes"):
+            for k in KINDS: self.mark(k)
+    def mark(self, kind):
+        if kind in self.shown or self.waiting(kind): self.dirty.add(kind); self.timer.isActive() or self.timer.start()
+    def flush(self):
+        kinds, self.dirty = self.dirty, set()
+        for k in kinds:
+            if (t := self.text(k)) != self.said.get(k): self.said[k] = t; self.told.emit(k)
+
+    def look(self, kind):
+        """Everything this widget shows. Nothing in it changes by itself, such as the seconds: the widget counts those."""
+        p = self.parts; d = {"accent": self.conf["accent"], "font": self.conf["font"]}
+        if kind == "music":
+            m = p["Music"]; zero = time.time() - m.now()
+            if abs(zero - self.zero) > .7: self.zero = zero
+            d |= {"title": m.title, "artist": m.artist, "art": m.art, "tint": m.tint, "playing": m.playing, "length": round(m.length), "line": m.line, **({"zero": round(self.zero * 1000)} if m.playing else {"at": round(m.now())})}
+        elif kind == "call":
+            c = p["Discord"]; d |= {"status": c.status, "inCall": c.inCall, "channel": c.channel, "mute": c.mute, "deaf": c.deaf, "people": c.people}
+        elif kind == "focus":
+            f = p["Focus"]; d |= {"running": f.running, "started": f.started, "length": f.length, **({"until": round(f.ends * 1000)} if f.running else {"left": f.left})}
+        elif kind == "todo": d |= {"items": p["Tasks"].items, "done": p["Tasks"].done}
+        elif kind == "messages": d |= {"items": [{k: m.get(k, "") for k in ("app", "title", "text", "time", "entry", "new")} for m in p["Messages"].items[:20]]}
+        elif kind == "mail":
+            m = p["Mail"]; d |= {"off": "mail" in self.conf["hidden_tabs"], "status": m.status, "unread": m.unread, "items": [{k: i.get(k, "") for k in ("app", "title", "text", "time", "account", "id")} for i in m.items[:20]]}
+        return d
+    @Slot(str, result=str)
+    def text(self, kind):
+        """The same as JSON, with a `v` that's different whenever anything else is."""
+        if kind not in KINDS: return "{}"
+        d = self.look(kind); d["v"] = hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:16]; return json.dumps(d)
+
+    @Slot(str, str, str)
+    def do(self, kind, what, arg=""):
+        """A button on a widget. On KDE this comes from outside the notch, so only what's listed here can be done."""
+        p = self.parts; number = float(arg) if arg.replace(".", "", 1).isdecimal() else None
+        if kind == "music":
+            if what in ("toggle", "next", "previous"): getattr(p["Music"], what)()
+            elif what == "seek" and number is not None: p["Music"].seek(min(number, p["Music"].length))
+        elif kind == "call":
+            if what == "mute": p["Discord"].toggleMute()
+            elif what == "deafen": p["Discord"].toggleDeaf()
+            elif what == "leave": p["Discord"].leave()
+        elif kind == "focus":
+            if what in ("toggle", "reset"): getattr(p["Focus"], what)()
+            elif what == "pick" and number is not None and not p["Focus"].started: p["Focus"].pick(int(min(600, max(1, number))))
+        elif kind == "todo":
+            if what in ("add", "toggle", "remove"): getattr(p["Tasks"], what)(arg)
+            elif what == "clear": p["Tasks"].clearDone()
+        elif kind == "messages":
+            if what == "open" and any(m.get("entry") == arg for m in p["Messages"].items): p["Messages"].open(arg)
+            elif what == "clear": p["Messages"].clear()
+        elif kind == "mail":
+            if what == "check": p["Mail"].checkNow()
+            elif what == "open":
+                for m in p["Mail"].items:
+                    if m["id"] == arg: p["Mail"].open(m["account"], arg); break
+
+    # The rest is for where the notch draws them itself
+    @Slot(str)
+    def toggle(self, kind):
+        now = dict(self.conf["widgets"])
+        if kind in now: del now[kind]
+        elif kind in KINDS: now[kind] = []  # no place of its own until it's dragged somewhere
+        self.conf.set("widgets", now)
+    @Slot(str, int, int)
+    def place(self, kind, x, y):
+        if kind in self.conf["widgets"]: self.conf.set("widgets", {**self.conf["widgets"], kind: [x, y]})
+    @Slot(str, result="QVariantMap")
+    def spot(self, kind):
+        """Where it goes: where it was left if that's still on a screen, or else in a column on the right."""
+        at = self.conf["widgets"].get(kind) or []; w, h = WIDE, tall(kind); areas = [s.availableGeometry() for s in QGuiApplication.screens()]
+        if at and any(a.left() - w / 2 <= at[0] <= a.right() - w / 2 and a.top() <= at[1] <= a.bottom() - 40 for a in areas): return {"x": at[0], "y": at[1], "w": w, "h": h}
+        main = QGuiApplication.primaryScreen(); a = main.availableGeometry() if main else None; x, y = (a.right() - w - GAP, a.top() + GAP + 30) if a else (0, 0)
+        for k in self.shown:
+            if self.conf["widgets"].get(k) and k != kind: continue
+            if a and y + tall(k) > a.bottom() and y > a.top() + GAP + 30: x, y = x - w - GAP, a.top() + GAP + 30
+            if k == kind: break
+            y += tall(k) + GAP
+        return {"x": x, "y": y, "w": w, "h": h}
+    @Slot(result=QPoint)
+    def pointer(self): return QCursor.pos()
+    @Slot(QObject)
+    def settle(self, window): self.settle_ and self.settle_(window)
+    @Slot()
+    def add(self): self.more and self.more()

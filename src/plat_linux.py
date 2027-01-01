@@ -231,6 +231,28 @@ class Shape(QObject):
     def set(self, x, y, w, h):
         if self.win: self.win.setMask(QRegion(QRect(x, y, w, h)))
 
+class Widgets(dbus.service.Object):
+    """What Plasma's widgets ask. Read answers once there's something other than what the widget has, so nothing is ever sent out to whoever listens."""
+    NAME, PATIENCE = "com.circuitcamel.ccnotch", 15000  # less than the 25 seconds after which the asker gives up
+    def __init__(self, desk):
+        self.desk, self.asking = desk, {}; self.bus = dbus.SessionBus(); self.name = dbus.service.BusName(self.NAME, self.bus); super().__init__(self.name, "/Widgets")
+        desk.waiting = lambda kind: bool(self.asking.get(kind)); desk.told.connect(self.tell)
+    @dbus.service.method(NAME + ".Widgets", in_signature="ss", out_signature="s", async_callbacks=("ok", "bad"))
+    def Read(self, kind, seen, ok, bad):
+        text = self.desk.text(str(kind)); asking = self.asking.setdefault(str(kind), [])
+        if json.loads(text).get("v") != str(seen) or len(asking) > 50: return ok(text)
+        asking.append(ok); QTimer.singleShot(self.PATIENCE, lambda: ok in asking and (asking.remove(ok), ok(self.desk.text(str(kind)))))
+    def tell(self, kind):
+        asking = self.asking.get(kind, []); all_ = asking[:]; asking.clear(); text = self.desk.text(kind) if all_ else ""
+        for ok in all_: ok(text)
+    @dbus.service.method(NAME + ".Widgets", in_signature="sss", out_signature="")
+    def Do(self, kind, what, arg): self.desk.do(str(kind), str(what), str(arg))
+
+def explore():
+    """Plasma's own list of widgets, to drag one from."""
+    try: dbus.SessionBus().get_object("org.kde.plasmashell", "/PlasmaShell", introspect=False).toggleWidgetExplorer(dbus_interface="org.kde.PlasmaShell", **IGNORE)
+    except dbus.DBusException: pass  # Plasma isn't running
+
 def build(work, conf):
     messages, shape = Messages(conf["message_apps"]), Shape(conf); shape.watch.front = messages.front
     return {"Music": Music(work, conf["lyrics"]), "Messages": messages, "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": shape, "Sound": Sound()}

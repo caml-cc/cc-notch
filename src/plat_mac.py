@@ -13,6 +13,7 @@ from core import MessagesBase, MusicBase, ToolsBase, out, prop, spawn
 from mail import MailBase
 from sound import SoundBase
 
+DESKTOP_ICONS = -2147483603  # kCGDesktopIconWindowLevel
 UI = "mac"
 
 def prepare(): pass
@@ -315,5 +316,11 @@ class Shape(QObject):
         QCoreApplication.sendEvent(self.qt, QMouseEvent(QEvent.Type.MouseMove, QPointF(*at), QPointF(*at), none, none, Qt.KeyboardModifier.NoModifier) if at else QEvent(QEvent.Type.Leave))
     @Slot(int, int, int, int)
     def set(self, x, y, w, h): self.rect = (x, y, w, h)
+
+def settle(win):
+    """Puts a widget on the desktop: over the icons, under every window, on every space."""
+    ns = objc.objc_object(c_void_p=ctypes.c_void_p(int(win.winId()))).window(); ns.setStyleMask_(ns.styleMask() | NSWindowStyleMaskNonactivatingPanel)
+    ns.setLevel_(DESKTOP_ICONS + 1); ns.setHidesOnDeactivate_(False); ns.setHasShadow_(False)
+    ns.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle); ns.orderFrontRegardless()
 
 def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(), "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": Shape(conf), "Sound": Sound()}

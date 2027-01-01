@@ -41,6 +41,12 @@ class MacTest(Base):
         plat_mac.NSRunningApplication = N(runningApplicationsWithBundleIdentifier_=lambda b: [N(localizedName=lambda: "Google Chrome")] if b == "com.google.Chrome" else [], runningApplicationWithProcessIdentifier_=lambda p: None)
         r = t.sounds(); self.assertEqual((r["outputs"], r["inputs"]), ([{"id": "10", "name": "Speakers", "on": True}], [{"id": "11", "name": "Microphone", "on": True}])); self.assertEqual([(p["name"], p["volume"]) for p in r["players"]], [("Google Chrome", -1), ("Safari", -1)])
         done = []; t.loadControls = lambda: done.append(1); t.useDevice(False, "11"); until(lambda: done); self.assertEqual(Audio.used, [("dIn ", 11)])
+    def test_widgets_sit_on_the_desktop(self):
+        did = {}
+        class Ns:
+            def __getattr__(self, n): return lambda *a: did.__setitem__(n, a) or 0
+        real = plat_mac.objc.objc_object; self.addCleanup(setattr, plat_mac.objc, "objc_object", real); plat_mac.objc.objc_object = lambda c_void_p: N(window=lambda: Ns())
+        plat_mac.settle(N(winId=lambda: 1)); self.assertEqual((did["setLevel_"], did["setHidesOnDeactivate_"]), ((plat_mac.DESKTOP_ICONS + 1,), (False,))); self.assertIn("orderFrontRegardless", did); self.assertNotIn("makeKeyWindow", did)
     def test_wraps_the_housing_and_only_takes_the_mouse_there(self):
         s = plat_mac.Shape(core.DEFAULTS); self.assertEqual((s.cutWidth, s.cutHeight), (180, 32))
         s.attach(Win(winId=lambda: 1, width=lambda: 680, height=lambda: 492)); f = objc.window.frame()
