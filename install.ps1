@@ -33,7 +33,7 @@ if ($Action -eq "remove") {
     Stop-Notch
     foreach ($f in $Link, "$B\cc-notch.cmd") { if (Test-Path $f) { Remove-Item $f } }
     if (Test-Path $D) { Remove-Item $D -Recurse -Force }
-    Write-Host "Removed. Your settings and the Discord and mail sign-ins are still in $HOME\.config\caml\cc-notch; delete that folder to clear them."
+    Write-Host "Removed. Your settings and the Discord, mail and calendar sign-ins are still in $HOME\.config\caml\cc-notch; delete that folder to clear them."
     exit
 }
 if ($Action) { Write-Host "use: install.ps1 [remove]"; exit 1 }
@@ -67,6 +67,7 @@ if (-not (Running)) { if (Test-Path $Log) { Get-Content $Log -Tail 25 }; Write-H
 Write-Host "The notch is running."
 if (-not (Test-Path "$HOME\.config\caml\cc-notch\discord.json")) { Write-Host "For Discord, open a new terminal and run:  cc-notch discord-setup" }
 if (-not (Test-Path "$HOME\.config\caml\cc-notch\mail.json")) { Write-Host "For mail, open a new terminal and run:  cc-notch mail-setup" }
+if (-not (Test-Path "$HOME\.config\caml\cc-notch\calendar.json")) { Write-Host "For calendars, open a new terminal and run:  cc-notch calendar-setup" }
 # Links to files are made by cc-store, which is a separate program and has no ready-made Windows version.
 if (-not ((Get-Command cc-store -ErrorAction SilentlyContinue) -or (Test-Path "$HOME\.cargo\bin\cc-store.exe") -or (Test-Path "$B\cc-store.exe"))) {
     $a = ""

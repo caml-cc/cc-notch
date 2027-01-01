@@ -32,7 +32,7 @@ if [[ ${1:-} == remove ]]; then
     stop; retire
     if mac; then rm -f "$A"; else python3 src/plasmoids.py remove || true; systemctl --user disable cc-notch.service 2>/dev/null || true; rm -f "$U/cc-notch.service"; systemctl --user daemon-reload || true; fi
     rm -rf "$D"; rm -f "$B/cc-notch"
-    echo "Removed. Your settings and the Discord and mail sign-ins are still in ~/.config/caml/cc-notch; delete that folder to clear them."; exit
+    echo "Removed. Your settings and the Discord, mail and calendar sign-ins are still in ~/.config/caml/cc-notch; delete that folder to clear them."; exit
 fi
 
 if mac; then
@@ -81,6 +81,7 @@ fi
 echo "The notch is running."
 [[ -f $HOME/.config/caml/cc-notch/discord.json ]] || echo "For Discord, next run:  ~/.local/bin/cc-notch discord-setup"
 [[ -f $HOME/.config/caml/cc-notch/mail.json ]] || echo "For mail, next run:  ~/.local/bin/cc-notch mail-setup"
+[[ -f $HOME/.config/caml/cc-notch/calendar.json ]] || echo "For calendars, next run:  ~/.local/bin/cc-notch calendar-setup"
 # Links to files are made by cc-store, which is a separate program. Only asks when there's someone to answer.
 if ! PATH="$PATH:$B:/usr/local/bin:$HOME/.cargo/bin" command -v cc-store >/dev/null; then
     a=; [[ -t 0 ]] && read -rp "Getting a link to a file needs cc-store (github.com/caml-cc/cc-store). Download it now? [y/N] " a || true

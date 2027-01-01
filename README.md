@@ -6,16 +6,18 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland), macOS 12 or late
 - **Music** with timed lyrics
 - **WhatsApp and Telegram messages** as they arrive (Linux, and Windows if it allows it)
 - **Unread mail** from any number of IMAP accounts
+- **Calendars** over CalDAV, only ever read: what's coming up, and a reminder before it starts
 - A **focus timer** and a **to-do list**
 - **Sound:** the volume, which speakers and microphone to use, and which apps are playing, each with its own volume (not on macOS)
 - **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, Wi-Fi, brightness (Linux, and laptops on Windows)
-- **Widgets** for the desktop: music, call, focus timer, to-do, messages and mail
+- **Widgets** for the desktop: music, call, focus timer, to-do, messages, mail and calendar
 
 ## Install
 
     ./install.sh                        # installs, starts it, and starts it at login
     ~/.local/bin/cc-notch discord-setup     # once per computer, to link Discord
     ~/.local/bin/cc-notch mail-setup        # once per computer, to read mail
+    ~/.local/bin/cc-notch calendar-setup    # once per computer, to read calendars
     ./install.sh remove
 
 If you had it as Lintel, this replaces that copy and moves its settings over.
@@ -49,7 +51,7 @@ If it says the folder has gone a different way than GitHub, run this there, whic
 | Keeps your settings and sign-ins | `./install.sh remove` | `.\install.bat remove` |
 | Deletes everything | `./uninstall.sh` | double-click `uninstall.bat` |
 
-The second one also deletes the settings, the Discord and mail sign-ins, the to-do list, the shelf and the log. It shows what it will delete and asks first. It leaves cc-store, your screenshots and the files on your server alone.
+The second one also deletes the settings, the Discord, mail and calendar sign-ins, the to-do list, the shelf and the log. It shows what it will delete and asks first. It leaves cc-store, your screenshots and the files on your server alone.
 
 ## Widgets on the desktop
 
@@ -82,6 +84,18 @@ The envelope and the speech bubble on the closed notch go away when you look at 
 The tab shows the unread mail in your inboxes, all accounts together, newest first. Mail you read elsewhere leaves it at the next check.
 
 It only looks: nothing is marked read, moved or deleted. Clicking a message opens it in Gmail on the web, or in Mail on macOS; on Linux other accounts open your mail app. The passwords are kept in `~/.config/caml/cc-notch/mail.json`, readable only by you; `cc-notch mail-remove` takes one account out again. Outlook.com doesn't work, because Microsoft no longer accepts passwords from apps.
+
+## Linking a calendar
+
+Run `cc-notch calendar-setup` and enter one of these. Run it again for each other one.
+
+- **Your server's address**, such as `https://cloud.example.com`, for Nextcloud, Radicale, Baikal and others that speak CalDAV. It finds the calendars itself.
+- **An iCloud, Fastmail or Yahoo address**, with an app password from the account's security settings.
+- **A private iCal link**, for Google and others that don't let apps sign in with a password. In Google Calendar on the web, open the calendar's settings and copy **Secret address in iCal format**. Google can take hours to put changes in there.
+
+The tab shows the next two weeks. **Settings > Calendar** turns single calendars off, **Settings > Alerts** sets how long before an event the notch drops down, and how far it looks ahead and how often it checks are under **Advanced > Content**.
+
+It can only read: the notch has no way to add, change or delete an event, and refuses to send the server any request that would. Events stay in memory. The sign-in or link is kept in `~/.config/caml/cc-notch/calendar.json`, readable only by you; `cc-notch calendar-remove` takes one out again.
 
 ## To-do list
 

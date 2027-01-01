@@ -4,15 +4,17 @@ import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import core, mail, shots, sound, store, update, widgets
+import caldav, core, mail, shots, sound, store, update, widgets
 
 def main():
     core.move_old_settings()
     if sys.argv[1:] == ["discord-setup"]: return core.discord_setup()
     if sys.argv[1:] == ["mail-setup"]: return mail.setup()
     if sys.argv[1:2] == ["mail-remove"] and len(sys.argv) < 4: return mail.remove(*sys.argv[2:])
+    if sys.argv[1:] == ["calendar-setup"]: return caldav.setup()
+    if sys.argv[1:2] == ["calendar-remove"] and len(sys.argv) < 4: return caldav.remove(*sys.argv[2:])
     if sys.argv[1:2] == ["todo"] and sys.argv[2:]: return core.Tasks().add(" ".join(sys.argv[2:]))
-    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | todo <something to do>]")
+    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | calendar-setup | calendar-remove [name] | todo <something to do>]")
     if sys.platform == "darwin": import plat_mac as system
     elif sys.platform == "win32": import plat_win as system
     else: import plat_linux as system
@@ -27,7 +29,7 @@ def main():
     problem = system.check(app)
     if problem: sys.exit(problem)
     conf, work = core.Config(), core.Worker()
-    parts = {"Discord": core.Discord(work, system.discord_paths), **system.build(work, conf), "Focus": core.Focus(conf, system.chime), "Tasks": core.Tasks(), "Config": conf}
+    parts = {"Discord": core.Discord(work, system.discord_paths), **system.build(work, conf), "Focus": core.Focus(conf, system.chime), "Tasks": core.Tasks(), "Calendar": caldav.Agenda(work, conf, getattr(system, "politely", None) and (lambda show: system.politely(conf, show))), "Config": conf}
     parts["Store"] = store.Store(work, parts["Tools"].copy, parts["Tools"].dropFile)
     parts["Shots"] = shots.Shots(work, conf, parts["Tools"], parts["Store"])
     parts["Updates"] = update.Updates(work, HERE)

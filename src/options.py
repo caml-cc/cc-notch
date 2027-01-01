@@ -8,7 +8,7 @@ def slide(key, default, label, low, high, by=1, unit="", note="", **k): return {
 def pick(key, default, label, options, note="", **k): return {"key": key, "kind": "pick", "default": default, "label": label, "options": options, "note": note, **k}
 def step(key, default, label, options, note="", **k): return {**pick(key, default, label, options, note, **k), "kind": "step"}
 
-TABS = [["Call", "call"], ["Music", "music"], ["Focus", "focus"], ["To-do", "todo"], ["Messages", "messages"], ["Mail", "mail"], ["Clipboard", "clipboard"], ["Shelf", "shelf"], ["Controls", "controls"]]
+TABS = [["Call", "call"], ["Music", "music"], ["Focus", "focus"], ["To-do", "todo"], ["Messages", "messages"], ["Mail", "mail"], ["Calendar", "calendar"], ["Clipboard", "clipboard"], ["Shelf", "shelf"], ["Controls", "controls"]]
 FONTS = [["Default", ""]] + [[f, f] for f in {"mac": ("Helvetica Neue", "Avenir Next", "Futura", "Georgia", "Menlo"), "windows": ("Segoe UI", "Bahnschrift", "Calibri", "Georgia", "Consolas"), "linux": ("Inter", "Noto Sans", "Noto Serif", "Adwaita Sans", "Hack")}[HERE]]
 CHIMES = [[n, n if n != "Default" else ""] for n in {"mac": ("Default", "Ping", "Hero", "Submarine", "Blow", "Funk", "Purr", "Tink"), "windows": ("Default", "chord", "ding", "notify", "tada", "Alarm01", "Alarm05", "Ring03"), "linux": ("Default", "bell", "message", "alarm-clock-elapsed", "service-login", "dialog-information")}[HERE]]
 
@@ -69,8 +69,8 @@ GROUPS = [
     ]),
     ("Alerts", [
         slide("peek_seconds", 5, "Stay down for", 1, 60, 1, "s", shared=True),
-        flip("peek_private", False, "Keep the words private", "Messages and mail drop down with only who they're from"),
-        flip("respect_dnd", True, "Respect Do Not Disturb", "Messages and mail don't drop down while it's on", only=("linux",)),
+        flip("peek_private", False, "Keep the words private", "Messages and mail say only who they're from, and events only when"),
+        flip("respect_dnd", True, "Respect Do Not Disturb", "Messages, mail and events don't drop down while it's on", only=("linux",)),
         flip("focus_peek", True, "Drop down when focus ends"),
         step("focus_chime", "", "Sound when focus ends", CHIMES, "Plays as you choose"),
         flip("link_peek", True, "Drop down for links", "When a link is copied or an upload fails"),
@@ -82,6 +82,8 @@ GROUPS = [
         slide("mail_shown", 20, "Mail per account", 5, 50, 5, "", "The newest unread ones"),
         flip("mail_eager", True, "Check more after new mail", "Every 30 seconds for five minutes, so the icon goes once it's read"),
         flip("gmail_primary", False, "Gmail: only Primary", "Leaves out Promotions, Social, Updates and Forums"),
+        slide("calendar_days", 14, "Calendar looks ahead", 1, 90, 1, "days"),
+        slide("calendar_minutes", 15, "Check calendars every", 5, 120, 5, "min", shared=True),
         slide("message_keep", 30, "Messages kept", 5, 100, 5, only=("linux", "windows")),
         slide("message_lines", 3, "Lines per message", 1, 10, 1, only=("linux", "windows")),
         slide("clip_keep", 24, "Clipboard entries", 5, 100, 1, "", "Up to what Klipper itself keeps" if HERE == "linux" else ""),

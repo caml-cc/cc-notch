@@ -3,7 +3,7 @@ import json, os, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace as N
 from test_core import Base, core, until
-import mail, plasmoids, widgets
+import caldav, mail, plasmoids, widgets
 
 class Call(core.Discord):
     def dial(self): pass
@@ -12,7 +12,7 @@ class DeskTest(Base):
     def desk(self, **system):
         w = core.Worker(); self.conf = c = core.Config(); self.did = did = []
         m = core.MusicBase(w, False); m.send = lambda a, s=0.0: did.append((a, s)); box = mail.MailBase(w, c); box.timer.stop(); box.tick = lambda: None; talk = core.MessagesBase(); talk.launch = did.append
-        self.parts = {"Music": m, "Discord": Call(w, lambda: []), "Focus": core.Focus(c), "Tasks": core.Tasks(), "Messages": talk, "Mail": box}; d = widgets.Desk(c, self.parts, N(**system)); self.told = []; d.told.connect(self.told.append); return d
+        self.parts = {"Music": m, "Discord": Call(w, lambda: []), "Focus": core.Focus(c), "Tasks": core.Tasks(), "Messages": talk, "Mail": box, "Calendar": caldav.Agenda(w, c)}; self.addCleanup(self.parts["Calendar"].timer.stop); d = widgets.Desk(c, self.parts, N(**system)); self.told = []; d.told.connect(self.told.append); return d
     def test_only_tells_what_is_new_and_looked_at(self):
         d = self.desk(); self.parts["Tasks"].add("one"); self.assertFalse(d.timer.isActive())  # nobody is asking
         d.waiting = lambda kind: kind in ("music", "focus"); m = self.parts["Music"]; m.update("Song", "Artist", "", 200, True); until(lambda: self.told); self.assertEqual(self.told, ["music"])
@@ -51,7 +51,7 @@ class PlasmaTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             old = dict(os.environ); self.addCleanup(lambda: (os.environ.clear(), os.environ.update(old))); tool = Path(t, "bin/kpackagetool6"); tool.parent.mkdir(); os.environ.update(XDG_DATA_HOME=t + "/data", PATH=f"{tool.parent}:{old['PATH']}", LOG=t + "/log")
             tool.write_text('#!/bin/sh\necho "$3" >> "$LOG"; d="$XDG_DATA_HOME/plasma/plasmoids"; mkdir -p "$d"\ncase $3 in --remove) rm -r "$d/$4";; *) rm -rf "$d/${4##*/}"; cp -r "$4" "$d/";; esac\n'); tool.chmod(0o755); log = Path(t, "log")
-            self.assertFalse(plasmoids.install()); self.assertEqual(log.read_text().split(), ["--install"] * 6); log.write_text(""); self.assertFalse(plasmoids.install()); self.assertEqual(log.read_text(), "")  # nothing new
+            self.assertFalse(plasmoids.install()); self.assertEqual(log.read_text().split(), ["--install"] * len(plasmoids.KINDS)); log.write_text(""); self.assertFalse(plasmoids.install()); self.assertEqual(log.read_text(), "")  # nothing new
             (plasmoids.home() / "com.circuitcamel.ccnotch.todo/contents/ui/Card.qml").write_text("old"); self.assertTrue(plasmoids.install()); self.assertEqual(log.read_text().split(), ["--upgrade"])
             other = plasmoids.home() / "org.example.other"; other.mkdir(); plasmoids.remove(); self.assertEqual(list(plasmoids.home().iterdir()), [other]); plasmoids.remove()
 

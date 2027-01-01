@@ -9,6 +9,7 @@ KINDS = {  # name, what it does, icon
     "focus": ("Focus", "The focus timer", "chronometer"),
     "todo": ("To-do", "Your to-do list", "view-task"),
     "messages": ("Messages", "Recent chat messages", "dialog-messages"),
+    "calendar": ("Calendar", "What's coming up in your calendars", "view-calendar"),
     "mail": ("Mail", "Your unread mail", "mail-message"),
 }
 ID = "com.circuitcamel.ccnotch."

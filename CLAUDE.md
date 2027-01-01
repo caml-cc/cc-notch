@@ -20,6 +20,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/core.py` everything shared: `Config`, `Discord`, `Focus`, `Tasks`, and the bases `MusicBase`, `MessagesBase`, `ToolsBase`.
 - `src/options.py` every setting under Settings > Advanced.
 - `src/mail.py` mail over IMAP: `mail-setup`, `mail-remove`, the checking, and `MailBase`.
+- `src/caldav.py` calendars: `calendar-setup`, `calendar-remove`, `Reader` (the requests) and `Agenda` (the QML object `Calendar`). `src/ical.py` reads the files and works out repeating events.
 - `src/store.py` links to files, by running the user's `cc-store upload` and `cc-store delete`. Which file has which ids is kept in `links.json`, so × on the shelf can delete them.
 - `src/update.py` Settings > Update: fetches the folder in `from`, which the installers write, and runs the installer. On Linux through `systemd-run`, because systemd ends whatever the notch started together with it.
 - `src/shots.py` puts new screenshots on the shelf: watches the folder the system saves them in, on a worker, because macOS can hold the first look until the user allows it.
@@ -33,7 +34,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/plat_win.py` Windows' media controls, notification centre, sound (plain COM through ctypes), clipboard, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
-QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Store`, `Shots`, `Shape`, `Sound`, `Updates`, `Desk`, `Config`.
+QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Calendar`, `Tools`, `Store`, `Shots`, `Shape`, `Sound`, `Updates`, `Desk`, `Config`.
 
 ## Rules that aren't obvious
 
@@ -77,19 +78,24 @@ Discord reports voice settings changed by one RPC app as locked to other RPC app
 
 The addresses and app passwords of all accounts are in `~/.config/caml/cc-notch/mail.json`, mode 600. Never print, log or commit them. Open the inbox read-only and fetch with `BODY.PEEK`, so nothing is marked read. After a refused sign-in, don't retry until the user asks: it can lock the account. "Check now" leaves a refused account alone while another one works; only its own "Try Again" signs in again.
 
+## Calendar
+
+Read-only, as the user asked: never add writing, not even behind a setting. Everything goes out through `Reader.ask()`, which refuses any method but PROPFIND, REPORT and GET; `tests/test_caldav.py` checks that there's no other way out. Sign-ins and private links are in `~/.config/caml/cc-notch/calendar.json`, mode 600. Never print, log or commit them; a private link is as good as a password. The password goes only where `Reader.trusted()` says, also after a redirect. After a refused sign-in, don't retry until the user asks. Google takes no passwords for CalDAV, only the private link.
+
 ## Links
 
 Only through the `cc-store` command and its own settings: don't talk to the server directly, ask for the key, or copy it anywhere. Nothing is uploaded unless the user drops it on "Get a link" or presses the link button. Without cc-store, say so and offer it; never install it unasked.
 
 ## Privacy
 
-Messages, mail and clipboard stay in memory. Sound is captured only while the bars show and music plays, and is never kept. Screenshots are never opened except to draw their small picture, and only their place is saved. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail servers, uploads by cc-store to the user's own server, a `git fetch` when the user presses Check for Updates, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
+Messages, mail, events and clipboard stay in memory. Sound is captured only while the bars show and music plays, and is never kept. Screenshots are never opened except to draw their small picture, and only their place is saved. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail and calendar servers, uploads by cc-store to the user's own server, a `git fetch` when the user presses Check for Updates, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
 
 ## Status
 
 - Linux: runs on Fedora 44, Plasma 6.
 - Windows: written without Windows to hand. The window, hover, focus, hiding for fullscreen, clipboard and Discord's pipe were run with Windows' Python under Wine (Qt 6.8, no graphics card). Never tried: media controls, notifications, sound, volume, Wi-Fi, brightness, `install.ps1`, and drawing with a graphics card.
 - Widgets: run in Plasma 6.3 (X11, without a graphics card) and, on Windows, under Wine. Never tried: Show Desktop on real Windows, and anything on a Mac (that they sit over the icons, take clicks, and let you type a to-do).
+- Calendar: tried with Radicale and a made-up server. Never tried: iCloud, Fastmail, Yahoo, Nextcloud, a real Google link.
 - macOS: `packaging/listener` has never been compiled on a Mac or run; check that it builds, asks for permission and sends sound.
 - macOS: screenshots to the shelf has not been tried on a Mac: the folder permission, the mark (`kMDItemIsScreenCapture`) and noticing new files.
 - macOS: written without a Mac to hand. Logic is tested against `tests/fake_macos`. Check on real hardware first: window sits over the housing and above the menu bar, clicks pass through beside it, hover opens it, file drag in and out, permission prompts.

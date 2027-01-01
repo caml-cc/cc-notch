@@ -5,7 +5,7 @@ from PySide6.QtGui import QCursor, QGuiApplication
 from plasmoids import KINDS
 
 WIDE, LOW, TALL, GAP = 320, 150, 300, 20
-def tall(kind): return TALL if kind in ("todo", "messages", "mail") else LOW
+def tall(kind): return TALL if kind in ("todo", "messages", "mail", "calendar") else LOW
 
 class Desk(QObject):
     changed = Signal(); told = Signal(str)  # told: this one has something new to show
@@ -13,7 +13,7 @@ class Desk(QObject):
         super().__init__(); self.conf, self.parts = conf, parts; self.settle_, self.more = getattr(system, "settle", None), getattr(system, "explore", None)
         self.said, self.zero, self.dirty, self.waiting = {}, 0.0, set(), lambda kind: False  # waiting: somebody outside is asking about this one
         self.timer = QTimer(self, singleShot=True, interval=40); self.timer.timeout.connect(self.flush)
-        for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed")):
+        for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed"), ("calendar", "Calendar", "changed")):
             for s in signals: getattr(parts[part], s).connect(lambda k=kind: self.mark(k))
         conf.edited.connect(self.edited)
         app = QGuiApplication.instance()
@@ -48,6 +48,7 @@ class Desk(QObject):
         elif kind == "messages": d |= {"items": [{k: m.get(k, "") for k in ("app", "title", "text", "time", "entry", "new")} for m in p["Messages"].items[:20]]}
         elif kind == "mail":
             m = p["Mail"]; d |= {"off": "mail" in self.conf["hidden_tabs"], "status": m.status, "unread": m.unread, "items": [{k: i.get(k, "") for k in ("app", "title", "text", "time", "account", "id")} for i in m.items[:20]]}
+        elif kind == "calendar": d |= {"off": "calendar" in self.conf["hidden_tabs"], "status": p["Calendar"].status, "items": p["Calendar"].items[:40]}
         return d
     @Slot(str, result=str)
     def text(self, kind):
@@ -75,6 +76,8 @@ class Desk(QObject):
         elif kind == "messages":
             if what == "open" and any(m.get("entry") == arg for m in p["Messages"].items): p["Messages"].open(arg)
             elif what == "clear": p["Messages"].clear()
+        elif kind == "calendar":
+            if what == "check": p["Calendar"].checkNow()
         elif kind == "mail":
             if what == "check": p["Mail"].checkNow()
             elif what == "open":

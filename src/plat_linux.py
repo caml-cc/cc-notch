@@ -27,6 +27,7 @@ def unless_quiet(bus, show):
     try: bus.get_object("org.freedesktop.Notifications", "/org/freedesktop/Notifications", introspect=False).Get("org.freedesktop.Notifications", "Inhibited",
         dbus_interface=PROPS, reply_handler=lambda quiet: quiet or show(), error_handler=lambda e: show())
     except dbus.DBusException: show()  # nothing is handling notifications
+def politely(conf, show): unless_quiet(dbus.SessionBus(), show) if conf["respect_dnd"] else show()
 def discord_paths():
     found = []
     for base in ("app/com.discordapp.Discord", ".flatpak/com.discordapp.Discord/xdg-run", ""): found += sorted(glob.glob(os.path.join(RUN, base, "discord-ipc-[0-9]")))
@@ -118,7 +119,7 @@ class Messages(MessagesBase):
         if re.fullmatch(r"[\w.\-]+", entry) and shutil.which("kstart"): spawn("kstart", "--application", entry)
 
 class Mail(MailBase):
-    def announce(self): unless_quiet(dbus.SessionBus(), self.arrived.emit) if self.conf["respect_dnd"] else self.arrived.emit()
+    def announce(self): politely(self.conf, self.arrived.emit)
     def launch(self, mid):
         def go(r):
             app = r.strip().removesuffix(".desktop") if isinstance(r, str) else ""

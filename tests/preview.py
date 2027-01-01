@@ -3,7 +3,7 @@
 import json, os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
-import core, mail, shots, sound, store, update, widgets
+import caldav, core, mail, shots, sound, store, update, widgets
 from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtQuick import QQuickView
@@ -23,7 +23,7 @@ C = core.Config(); E = mail.MailBase(work, C); E.timer.stop()
 D, M, S, T = Call(work, lambda: []), core.MusicBase(work, False), Messages(), core.ToolsBase(work)
 parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Sound": sound.SoundBase(), "Config": C, "Mail": E, "Focus": core.Focus(C), "Tasks": core.Tasks(), "Store": store.Store(work, lambda text: None, T.dropFile)}
 shots.Shots.folder = staticmethod(lambda: core.STATE / "nowhere"); parts["Shots"] = shots.Shots(work, C, T, parts["Store"])
-parts["Updates"] = update.Updates(work, core.STATE)
+parts["Updates"] = update.Updates(work, core.STATE); G = parts["Calendar"] = caldav.Agenda(work, C); G.timer.stop(); G.tick = lambda: None
 class Here: settle = staticmethod(lambda win: None) if system != "linux" else None
 parts["Desk"] = widgets.Desk(C, parts, Here)
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
@@ -64,10 +64,13 @@ fixed = system == "mac"; T._players = [{"id": str(i), "name": n, "volume": -1.0 
 panel = next(iter(root.findChildren(QObject, "controls")), None); panel and panel.setProperty("choosing", "Output"); shot("open-controls-choosing"); panel and panel.setProperty("choosing", "")
 F, K = parts["Focus"], parts["Tasks"]; root.setProperty("tab", 8); shot("open-focus"); F.toggle(); F.ends -= 395; F.tick(); shot("open-focus-running")
 root.setProperty("tab", 9); shot("open-todo-empty"); [K.add(x) for x in ("book the dentist", "gym at 6", "water the plants")]; K.toggle(K.items[0]["id"]); shot("open-todo")
+root.setProperty("tab", 10); shot("open-calendar-empty"); W = caldav.Account({"name": "you@cloud.example.com", "url": "x", "user": "", "password": ""}); W.status = "ready"; W.calendars = [{"id": i, "name": n, "colour": c} for i, n, c in (("a", "Personal", "#30d158"), ("b", "Work", "#ff9f0a"), ("c", "Birthdays", ""))]
+noon = caldav.window(1)[0]; W.events = [{"uid": t, "start": noon + a * 3600, "end": noon + b * 3600, "whole": w, "title": t, "place": p, "calendar": c} for t, a, b, w, p, c in (("Sami's birthday", 0, 24, True, "", "c"), ("Running late", 0, 23.99, False, "", "a"), ("Dentist", 33, 34, False, "12 Example Street", "a"), ("Planning, with a title that goes on for so long that it can't fit", 38, 39.5, False, "Room 2 on the far side of the building", "b"), ("Trip", 72, 144, True, "", "a"))]
+G.all = [W]; G.show(); G.changed.emit(); shot("open-calendar"); G._news = [{"app": "Calendar", "title": "Dentist", "text": "In 10 minutes · 12 Example Street"}]; G.changed.emit(); root.setProperty("open", False); G.arrived.emit(); shot("calendar-peek"); root.setProperty("peek", False); root.setProperty("open", True)
 cards(widgets.KINDS); D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 7); shot("open-connect")
 def find(item, test): return next(filter(None, [item if test(item) else None, *(find(c, test) for c in item.childItems())]), None)
 setup = find(root, lambda i: i.property("mailWords") is not None); root.setProperty("tab", 6)
-for i, name in enumerate(("place", "look", "content", "alerts", "mail", "widgets", "advanced", "update")): setup.setProperty("page", i); shot(f"settings-{name}")
+for i, name in enumerate(("place", "look", "content", "alerts", "mail", "calendar", "widgets", "advanced", "update")): setup.setProperty("page", i); shot(f"settings-{name}")
 V = parts["Updates"]; V._version = "Version b48e97d, 2027-01-01"; V.set("latest", "This is the newest version."); shot("settings-update-latest"); V.set("new", "", ["A made-up improvement", "A fix with a title so long that it can't fit on one line of this page and is cut off at the end of the row", "Another", "One more", "And this", "The last"]); shot("settings-update-new")
 V.set("new", "Files in /home/someone/projects/cc-notch were changed, so git left it as it was.", ["A made-up improvement"]); shot("settings-update-trouble")
 deep = find(setup, lambda i: i.property("sure") is not None and i.property("groups") is not None)

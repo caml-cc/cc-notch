@@ -12,7 +12,7 @@ for s in "$HOME/.local/state" ${XDG_STATE_HOME:+"$XDG_STATE_HOME"}; do add "$s/c
 for c in "$HOME/.cache" ${XDG_CACHE_HOME:+"$XDG_CACHE_HOME"} "$HOME/Library/Caches"; do add "$c/cc-notch"; done
 add "$HOME/Library/Logs/cc-notch.log" "$HOME/Library/Logs/lintel.log"
 
-echo "This removes cc-notch and everything it saved: settings, the Discord and mail sign-ins, to-dos and the shelf. It can't be undone."
+echo "This removes cc-notch and everything it saved: settings, the Discord, mail and calendar sign-ins, to-dos and the shelf. It can't be undone."
 if ((${#found[@]})); then echo "Besides the program itself, it deletes:"; printf '  %s\n' "${found[@]}"; fi
 echo "Files you uploaded stay on your server and their links keep working, but the notch's list of them is deleted."
 if [[ ${1:-} != --yes ]]; then

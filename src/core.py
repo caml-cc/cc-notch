@@ -36,14 +36,17 @@ DEFAULTS = {
     "screenshot_peek": True,
     "focus_minutes": 25,
     "focus_sound": True,       # when the time is up
-    "hidden_tabs": [],         # any of: call, music, focus, todo, messages, mail, clipboard, shelf, controls
+    "calendar_minutes": 15,    # how often to look at the calendars
+    "calendar_remind": 10,     # minutes before an event; 0 is never
+    "hidden_calendars": [],
+    "hidden_tabs": [],         # any of: call, music, focus, todo, messages, mail, calendar, clipboard, shelf, controls
     "widgets": {},             # macOS and Windows: which are on the desktop, and where. Plasma keeps its own
     **options.DEFAULTS,        # the ones under Advanced
 }
 ALLOWED = {
     "edge": lambda v: v in ("top", "bottom"), "position": lambda v: 0 <= v <= 100, "accent": lambda v: v in ("", "system") or re.fullmatch(r"#[0-9a-fA-F]{6}", v),
     "peek_seconds": lambda v: 1 <= v <= 60, "focus_minutes": lambda v: 1 <= v <= 600, "mail_minutes": lambda v: 1 <= v <= 1440, "open_delay": lambda v: 0 <= v <= 5000, "close_delay": lambda v: 0 <= v <= 10000,
-    "message_apps": lambda v: all(isinstance(a, str) for a in v), "hidden_tabs": lambda v: all(isinstance(a, str) for a in v),
+    "message_apps": lambda v: all(isinstance(a, str) for a in v), "hidden_tabs": lambda v: all(isinstance(a, str) for a in v), "hidden_calendars": lambda v: all(isinstance(a, str) for a in v), "calendar_minutes": lambda v: 1 <= v <= 1440, "calendar_remind": lambda v: 0 <= v <= 1440,
     "widgets": lambda v: all(isinstance(p, list) and len(p) in (0, 2) and all(type(n) is int for n in p) for p in v.values()),
     **options.ALLOWED,
 }

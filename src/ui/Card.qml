@@ -15,13 +15,14 @@ Item {
     signal grabbed
     signal dragged
     signal dropped
-    readonly property bool list: ["todo", "messages", "mail"].includes(kind)
+    readonly property bool list: ["todo", "messages", "mail", "calendar"].includes(kind)
     readonly property color faint: "#a8ffffff"
     readonly property color raised: "#26ffffff"
     readonly property color glow: kind === "music" && now && now.tint ? now.tint : kind === "call" && now && now.inCall ? "#30d158" : accent
     readonly property color ink: accent.r * .3 + accent.g * .59 + accent.b * .11 > .6 ? "#1c1c1e" : "white" // on the accent colour
     readonly property string words: !now ? missing : kind === "music" && !now.title ? "Nothing is playing" : kind === "call" && !now.inCall ? ({ setup: "Discord isn't set up. In a terminal, run: cc-notch discord-setup", offline: "Discord isn't running", connect: "Connect Discord in the notch" })[now.status] || "Not in a call"
-        : kind === "todo" && !now.items.length ? "Nothing to do" : kind === "messages" && !now.items.length ? "No new messages" : kind === "mail" && now.off ? "Mail is turned off in the notch" : kind === "mail" && !now.items.length ? ({ setup: "Mail isn't set up. In a terminal, run: cc-notch mail-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the mail server", checking: "Checking…" })[now.status] || "No unread mail" : ""
+        : kind === "todo" && !now.items.length ? "Nothing to do" : kind === "messages" && !now.items.length ? "No new messages" : kind === "mail" && now.off ? "Mail is turned off in the notch" : kind === "mail" && !now.items.length ? ({ setup: "Mail isn't set up. In a terminal, run: cc-notch mail-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the mail server", checking: "Checking…" })[now.status] || "No unread mail"
+        : kind === "calendar" && now.off ? "The calendar is turned off in the notch" : kind === "calendar" && !now.items.length ? ({ setup: "No calendar yet. In a terminal, run: cc-notch calendar-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the calendar server", checking: "Checking…" })[now.status] || "Nothing coming up" : ""
     implicitWidth: 320; implicitHeight: list ? 300 : 150
 
     property real clock: Date.now()
@@ -70,9 +71,9 @@ Item {
     MouseArea { anchors.fill: parent; enabled: card.movable; onPressed: card.grabbed(); onPositionChanged: card.dragged(); onReleased: card.dropped(); onCanceled: card.dropped() }
     property bool movable: false
 
-    Loader { anchors.fill: parent; anchors.margins: 16; active: !!card.now && !!card.held.v && (!card.words || card.kind === "todo"); sourceComponent: ({ music: music, call: call, focus: focus, todo: todo, messages: inbox, mail: inbox })[card.kind] || null }
+    Loader { anchors.fill: parent; anchors.margins: 16; active: !!card.now && !!card.held.v && (!card.words || card.kind === "todo"); sourceComponent: ({ music: music, call: call, focus: focus, todo: todo, messages: inbox, mail: inbox, calendar: agenda })[card.kind] || null }
     Column { visible: !!card.words; anchors.centerIn: parent; width: parent.width - 48; spacing: 10
-        Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 26; height: 26; tint: card.faint; source: ({ music: "view-media-track", call: "call-start", focus: "chronometer", todo: "view-task", messages: "dialog-messages", mail: "mail-message" })[card.kind] || "" }
+        Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 26; height: 26; tint: card.faint; source: ({ music: "view-media-track", call: "call-start", focus: "chronometer", todo: "view-task", messages: "dialog-messages", mail: "mail-message", calendar: "view-calendar" })[card.kind] || "" }
         T { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: card.faint; text: card.words } }
 
     Component { id: music
@@ -156,6 +157,17 @@ Item {
                     HoverHandler { cursorShape: Qt.IBeamCursor }
                     Accessible.name: "Add a to-do"
                     T { visible: !field.text; anchors.fill: parent; verticalAlignment: Text.AlignVCenter; text: "Add a to-do"; color: card.faint } } } } }
+
+    Component { id: agenda
+        ColumnLayout { spacing: 8
+            Head { title: "Calendar"; Btn { size: 24; plain: true; icon: "view-refresh"; onHit: card.act("check", "") } }
+            ListView { Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4; boundsBehavior: Flickable.StopAtBounds; model: card.held.items
+                delegate: Column { id: event; required property var modelData; width: ListView.view.width; spacing: 4
+                    T { visible: !!event.modelData.day; text: event.modelData.day; font.pixelSize: 11; font.weight: Font.DemiBold; color: card.faint; topPadding: 4 }
+                    Item { width: parent.width; height: 36
+                        Rectangle { y: 2; width: 4; height: 32; radius: 2; color: event.modelData.colour }
+                        T { x: 14; y: 1; width: parent.width - 14; text: event.modelData.title; font.weight: Font.DemiBold }
+                        T { x: 14; y: 19; width: parent.width - 14; text: event.modelData.when + (event.modelData.place ? " · " + event.modelData.place : ""); font.pixelSize: 11; color: event.modelData.now ? "white" : card.faint } } } } } }
 
     Component { id: inbox
         ColumnLayout { spacing: 8

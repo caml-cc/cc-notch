@@ -32,7 +32,7 @@ Item {
     // In the order shown. `page` is the place in the StackLayout below; the settings have no key because they can't be hidden.
     readonly property var tabs: [{ page: 7, key: "call", name: "Call", icon: "call-start" }, { page: 0, key: "music", name: "Music", icon: "view-media-track" },
         { page: 8, key: "focus", name: "Focus", icon: "chronometer" }, { page: 9, key: "todo", name: "To-do", icon: "view-task" }, { page: 1, key: "messages", name: "Messages", icon: "dialog-messages" },
-        { page: 5, key: "mail", name: "Mail", icon: "mail-message" }, { page: 2, key: "clipboard", name: "Clipboard", icon: "edit-paste" }, { page: 3, key: "shelf", name: "Shelf", icon: "folder" },
+        { page: 5, key: "mail", name: "Mail", icon: "mail-message" }, { page: 10, key: "calendar", name: "Calendar", icon: "view-calendar" }, { page: 2, key: "clipboard", name: "Clipboard", icon: "edit-paste" }, { page: 3, key: "shelf", name: "Shelf", icon: "folder" },
         { page: 4, key: "controls", name: "Controls", icon: "audio-volume-high-symbolic" }, { page: 6, key: "", name: "Settings", icon: "configure" }]
     readonly property var ordered: { const at = t => { const i = opt.tab_order.indexOf(t.key); return !t.key ? 99 : i < 0 ? 50 : i }; return tabs.map((t, i) => [at(t), i, t]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]) }
     readonly property var shown: ordered.filter(t => has(t.key))
@@ -63,8 +63,8 @@ Item {
     readonly property string said: opt.show_lyric && Music.line ? Music.line : opt.song_text === "none" || opt.song_text === "auto" && !Look.titled ? "" : opt.song_text === "both" && Music.artist ? Music.title + " – " + Music.artist : Music.title
     readonly property bool sung: !!(Music.line || Music.after)
     // The light in the corner: the cover's colour for music, one for each of the other tabs
-    readonly property color shade: opt.glow_from === "accent" && !(open && tab === 0 && opt.glow_cover && Music.tint) ? accent : peek && !open ? noteShade : ({ 0: opt.glow_cover && Music.tint || "#5b5b66", 1: "#1f8f5a", 2: "#a35f26", 3: "#236ea8", 4: "#5f4bb0", 5: "#2563cc", 6: "#555560", 7: calling ? "#5754d4" : "#555560", 8: "#b3472b", 9: "#2c8a57" })[tab]
-    readonly property color noteShade: noteTab === 5 ? "#2f7bf6" : noteTab === 3 ? "#236ea8" : ({ focus: "#d2603c", telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
+    readonly property color shade: opt.glow_from === "accent" && !(open && tab === 0 && opt.glow_cover && Music.tint) ? accent : peek && !open ? noteShade : ({ 0: opt.glow_cover && Music.tint || "#5b5b66", 1: "#1f8f5a", 2: "#a35f26", 3: "#236ea8", 4: "#5f4bb0", 5: "#2563cc", 6: "#555560", 7: calling ? "#5754d4" : "#555560", 8: "#b3472b", 9: "#2c8a57", 10: "#a83a5b" })[tab]
+    readonly property color noteShade: noteTab === 10 ? "#a83a5b" : noteTab === 5 ? "#2f7bf6" : noteTab === 3 ? "#236ea8" : ({ focus: "#d2603c", telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
     function minutesOf(s) { return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0") }
     function dim(c, k) { return Qt.rgba(Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k), 1) }
     function hueOf(name) { let n = 0; for (const c of String(name)) n = (n * 31 + c.charCodeAt(0)) % 360; return n / 360 }
@@ -78,7 +78,7 @@ Item {
     // Just as tall as what's on the tab
     readonly property int bodyHeight: { const list = (l, n) => n ? Math.max(50, Math.min(opt.list_height, l.contentHeight)) : 110
         switch (tab) { case 0: return sung && Config.values.lyrics ? 168 : 108; case 1: return list(messageList, Messages.items.length); case 2: return list(clipList, Tools.clips.length); case 3: return (Tools.shelf.length > 5 ? 206 : 110) + (Store.note ? 26 : 0)
-        case 4: return Math.min(370, controls.implicitHeight); case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 7: return calling ? 130 : 84; case 8: return 76; case 9: return Math.min(opt.list_height, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
+        case 4: return Math.min(370, controls.implicitHeight); case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 10: return list(agendaList, Calendar.items.length) + (agendaNote.visible ? 24 : 0); case 7: return calling ? 130 : 84; case 8: return 76; case 9: return Math.min(opt.list_height, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
     readonly property rect goal: Qt.rect(Math.round((width - goalWidth) * Config.values.position / 100), low ? height - goalHeight : 0, goalWidth, goalHeight)
     onGoalChanged: Qt.callLater(reshape)
     function enter() {
@@ -98,6 +98,7 @@ Item {
 
     Connections { target: Messages; function onArrived() { if (win.open && win.tab === 1) Messages.read(); else if (!win.open && win.has("messages") && Config.values.message_peek) win.peekAt(Messages.items, 1) } }
     Connections { target: Mail; function onArrived() { if (win.open && win.tab === 5) Mail.read(); else if (!win.open && win.has("mail") && Config.values.mail_peek) win.peekAt(Mail.news, 5) } }
+    Connections { target: Calendar; function onArrived() { if (!win.open && win.has("calendar")) win.peekAt(Calendar.news, 10) } }
     Connections { target: Focus; function onFinished() { if (!win.open && win.opt.focus_peek) win.peekAt([{ app: "Focus", title: "Time's up", text: Config.values.focus_minutes + " minutes done. Take a break." }], 8) } }
     Connections { target: Store; function onFinished(title, text) { if (!win.open && win.opt.link_peek) win.peekAt([{ app: "cc-store", title: title, text: text }], 3) } }
     Connections { target: Shots; function onArrived(name, url) { if (!win.open && Config.values.screenshot_peek) win.peekAt([{ app: "Shelf", title: "Screenshot", text: name, picture: url }], 3) } }
@@ -150,6 +151,7 @@ Item {
     }
     component Segments: Rectangle {
         id: seg
+        property int pad: 22
         property var options: [] // [words, value] each
         property var chosen
         readonly property Item spotlit: { const n = cells.count; return n ? cells.itemAt(options.findIndex(o => o[1] === chosen)) : null }
@@ -157,10 +159,10 @@ Item {
         implicitWidth: strip.implicitWidth + 4; implicitHeight: 26; radius: 13; color: win.card
         Rectangle { visible: !!seg.spotlit; x: seg.spotlit ? seg.spotlit.x + 2 : 0; y: 2; width: seg.spotlit ? seg.spotlit.width : 0; height: 22; radius: 11; color: "white"; z: 1; clip: true; Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             // The same names again in black, seen only through the pill, so they stay readable while it slides
-            Row { x: 2 - parent.x; Repeater { model: seg.options; Item { required property var modelData; implicitWidth: dark.implicitWidth + 22; implicitHeight: 22; T { id: dark; anchors.centerIn: parent; text: parent.modelData[0]; font.pixelSize: 12; font.weight: Font.Medium; color: "#1c1c1e" } } } } }
+            Row { x: 2 - parent.x; Repeater { model: seg.options; Item { required property var modelData; implicitWidth: dark.implicitWidth + seg.pad; implicitHeight: 22; T { id: dark; anchors.centerIn: parent; text: parent.modelData[0]; font.pixelSize: 12; font.weight: Font.Medium; color: "#1c1c1e" } } } } }
         Row { id: strip; x: 2; y: 2
             Repeater { id: cells; model: seg.options
-                Item { id: cell; required property var modelData; property string label: modelData[0]; signal hit; implicitWidth: words.implicitWidth + 22; implicitHeight: 22; onHit: seg.pick(modelData[1])
+                Item { id: cell; required property var modelData; property string label: modelData[0]; signal hit; implicitWidth: words.implicitWidth + seg.pad; implicitHeight: 22; onHit: seg.pick(modelData[1])
                     T { id: words; anchors.centerIn: parent; text: cell.label; font.pixelSize: 12; font.weight: Font.Medium }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: cell.hit() }
@@ -479,7 +481,7 @@ Item {
             Rectangle { implicitWidth: 54; implicitHeight: 54; radius: 27; color: win.raised; visible: (win.noteTab === 8 || win.noteTab === 3) && noteThumb.status !== Image.Ready; Glyph { anchors.centerIn: parent; width: 28; height: 28; source: win.note.picture ? "image-x-generic" : win.noteTab === 3 ? "insert-link" : "chronometer"; tint: win.ink } }
             Face { visible: win.noteTab !== 8 && win.noteTab !== 3; who: ({ name: win.note.title || "?", avatar: "" }); size: 54; ring: Qt.lighter(win.noteShade, 1.15)
                 Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -3; width: 24; height: 24; radius: 12; color: "black"
-                    Rectangle { anchors.fill: parent; anchors.margins: 2; radius: 10; color: win.noteShade; Glyph { anchors.centerIn: parent; width: 12; height: 12; source: win.noteTab === 5 ? "mail-message" : "dialog-messages"; tint: "white" } } } }
+                    Rectangle { anchors.fill: parent; anchors.margins: 2; radius: 10; color: win.noteShade; Glyph { anchors.centerIn: parent; width: 12; height: 12; source: win.noteTab === 10 ? "view-calendar" : win.noteTab === 5 ? "mail-message" : "dialog-messages"; tint: "white" } } } }
             ColumnLayout { Layout.fillWidth: true; spacing: 3
                 RowLayout { T { Layout.fillWidth: true; text: win.note.title; font.pixelSize: 16; font.weight: Font.DemiBold } T { Layout.maximumWidth: 190; text: win.note.app || "Mail"; color: win.faint; font.pixelSize: 12; font.weight: Font.Medium } }
                 T { Layout.fillWidth: true; text: win.note.text.replace(/\n/g, " "); font.pixelSize: 14; color: "#e6ffffff" } }
@@ -508,6 +510,7 @@ Item {
                 Item { Layout.fillWidth: true }
                 Btn { visible: win.tab === 0; size: 28; label: "Lyrics"; on: Config.values.lyrics; onHit: Config.set("lyrics", !on) }
                 Btn { visible: win.tab === 1 && Messages.items.length > 0; size: 28; label: "Clear"; onHit: Messages.clear() }
+                Btn { visible: win.tab === 10 && Calendar.accounts.length > 0; enabled: !Calendar.busy; size: 28; plain: true; icon: "view-refresh"; Accessible.name: "Check now"; onHit: Calendar.checkNow() }
                 Btn { visible: win.tab === 9 && Tasks.done > 0; size: 28; label: "Clear done"; onHit: Tasks.clearDone() }
                 Btn { visible: win.tab === 9; size: 28; glyph: .6; icon: "list-add"; on: win.typing; Accessible.name: "Add a to-do"; onHit: win.typing = !win.typing }
                 Btn { visible: win.tab === 3 && !!Store.note && Store.status === "missing"; size: 28; label: "Get cc-store"; on: true; onHit: Store.get() }
@@ -644,9 +647,11 @@ Item {
                     ColumnLayout { id: setup; spacing: 12
                         readonly property real pageHeight: { const p = pagesOf.children[page]; return p ? p.implicitHeight : 200 }
                         property int page: 0
+                        readonly property var calendarWords: ({ setup: "Not set up. In a terminal, run: cc-notch calendar-setup", checking: "Signing in…", ready: "Only read, never changed. To add or remove one, in a terminal run: cc-notch calendar-setup or calendar-remove",
+                            refused: "The server refused the sign-in. Run cc-notch calendar-setup again.", offline: "Couldn't reach the calendar server. Trying again later." })
                         readonly property var mailWords: ({ setup: "Not set up. In a terminal, run: cc-notch mail-setup", checking: "Signing in…", ready: "To add or remove one, in a terminal run: cc-notch mail-setup or mail-remove",
                             refused: "The server refused the sign-in. Run cc-notch mail-setup again.", offline: "Couldn't reach the mail server. Trying again soon." })
-                        Segments { Layout.alignment: Qt.AlignHCenter; options: ["Place", "Look", "Content", "Alerts", "Mail", "Widgets", "Advanced", "Update"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
+                        Segments { Layout.alignment: Qt.AlignHCenter; pad: 14; options: ["Place", "Look", "Content", "Alerts", "Mail", "Calendar", "Widgets", "Advanced", "Update"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
                         StackLayout { id: pagesOf; Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: setup.page
                             ColumnLayout {
                                 Card {
@@ -700,6 +705,7 @@ Item {
                                 Card {
                                     Flip { label: "Drop down for messages"; key: "message_peek"; visible: Messages.available }
                                     Flip { label: "Drop down for mail"; key: "mail_peek" }
+                                    Pick { visible: Calendar.accounts.length > 0; label: "Before an event"; key: "calendar_remind"; options: [["Off", 0], ["5 min", 5], ["10 min", 10], ["30 min", 30], ["1 h", 60]] }
                                     Flip { visible: win.has("shelf") && Config.values.screenshots; label: "Drop down for screenshots"; key: "screenshot_peek" }
                                     Flip { label: "Sound when focus ends"; key: "focus_sound" }
                                     Pick { label: "Stay down for"; key: "peek_seconds"; options: [["3 s", 3], ["5 s", 5], ["8 s", 8], ["15 s", 15]] }
@@ -719,6 +725,22 @@ Item {
                                     Pick { label: "Look for new mail every"; key: "mail_minutes"; options: [["1 min", 1], ["2 min", 2], ["5 min", 5], ["15 min", 15]] }
                                 }
                                 T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: Mail.status === "refused" ? win.stop : win.faint; text: win.has("mail") ? setup.mailWords[Mail.status] : "Mail is off. Turn its tab on under Content." }
+                                Item { Layout.fillHeight: true }
+                            }
+                            ColumnLayout { spacing: 8
+                                Card {
+                                    Line { visible: !Calendar.accounts.length; label: "No calendar" }
+                                    Repeater { model: Calendar.accounts.slice(0, 3)
+                                        Line { id: source; required property var modelData; label: modelData.name; note: ({ checking: "Signing in…", ready: modelData.count + (modelData.count === 1 ? " calendar" : " calendars"), refused: "Sign-in refused", offline: "Can't be reached" })[modelData.status]
+                                            Btn { visible: source.modelData.status === "refused"; enabled: !source.modelData.busy; size: 24; label: "Try Again"; onHit: Calendar.retry(source.modelData.name) } } }
+                                    Flickable { visible: Calendar.calendars.length > 0; Layout.fillWidth: true; implicitHeight: Math.min(4, Calendar.calendars.length) * 38; contentHeight: which.implicitHeight; clip: true
+                                        ColumnLayout { id: which; width: parent.width; spacing: 0
+                                            Repeater { model: Calendar.calendars
+                                                Line { id: one; required property var modelData; label: modelData.name
+                                                    Rectangle { implicitWidth: 10; implicitHeight: 10; radius: 5; color: one.modelData.colour }
+                                                    Toggle { label: one.label; on: one.modelData.on; onHit: Config.toggleIn("hidden_calendars", one.modelData.id) } } } } }
+                                }
+                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: Calendar.status === "refused" ? win.stop : win.faint; text: win.has("calendar") ? setup.calendarWords[Calendar.status] : "The calendar is off. Turn its tab on under Content." }
                                 Item { Layout.fillHeight: true }
                             }
                             ColumnLayout { spacing: 8
@@ -831,6 +853,21 @@ Item {
                                     T { x: 44; width: parent.width - 90; height: parent.height; verticalAlignment: Text.AlignVCenter; text: task.modelData.text; font.pixelSize: 14; font.weight: Font.Medium; font.strikeout: task.modelData.done; color: task.modelData.done ? win.faint : win.ink }
                                     Btn { visible: th.hovered; anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter; plain: true; size: 24; icon: "window-close-symbolic"; Accessible.name: "Remove"; onHit: Tasks.remove(task.modelData.id) }
                                     Accessible.role: Accessible.CheckBox; Accessible.name: modelData.text; Accessible.checked: modelData.done } } }
+                    }
+
+                    // ---- calendar
+                    Item {
+                        Empty { anchors.fill: parent; visible: !Calendar.items.length; text: Calendar.status === "ready" ? "Nothing coming up" : (Calendar.trouble && Calendar.accounts.length > 1 ? Calendar.trouble + "\n" : "") + setup.calendarWords[Calendar.status] }
+                        T { id: agendaNote; visible: !!Calendar.trouble && Calendar.items.length > 0; anchors.bottom: parent.bottom; width: parent.width; horizontalAlignment: Text.AlignHCenter; color: win.faint; font.pixelSize: 12; text: Calendar.trouble + (Calendar.status === "refused" ? ": the sign-in was refused" : ": couldn't reach the server") }
+                        ListView { id: agendaList; width: parent.width; height: parent.height - (agendaNote.visible ? 24 : 0); clip: true; spacing: 5; model: Calendar.items; visible: count > 0
+                            delegate: Column { id: event; required property var modelData; width: ListView.view.width; spacing: 5
+                                T { visible: !!event.modelData.day; text: event.modelData.day; leftPadding: 4; topPadding: 3; font.pixelSize: 12; font.weight: Font.DemiBold; color: win.faint }
+                                Rectangle { width: parent.width; height: 42; radius: 12; color: event.modelData.now ? win.raised : win.card
+                                    Rectangle { x: 10; y: 9; width: 4; height: 24; radius: 2; color: event.modelData.colour }
+                                    RowLayout { x: 26; width: parent.width - 40; height: parent.height; spacing: 10
+                                        T { Layout.fillWidth: true; text: event.modelData.title; font.weight: Font.DemiBold }
+                                        T { visible: !!event.modelData.place; Layout.maximumWidth: 170; text: event.modelData.place; color: win.faint; font.pixelSize: 11 }
+                                        T { text: event.modelData.when; font.pixelSize: 12; color: event.modelData.now ? win.ink : win.faint } } } } }
                     }
             }
         }

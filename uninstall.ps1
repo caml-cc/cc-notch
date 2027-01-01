@@ -9,7 +9,7 @@ if ($env:XDG_STATE_HOME) { $places += "$env:XDG_STATE_HOME\cc-notch" }
 if ($env:LOCALAPPDATA) { $places += "$env:LOCALAPPDATA\cc-notch" }   # what Qt prepared, to start faster
 $found = @($places | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique)
 
-Write-Host "This removes cc-notch and everything it saved: settings, the Discord and mail sign-ins, to-dos and the shelf. It can't be undone."
+Write-Host "This removes cc-notch and everything it saved: settings, the Discord, mail and calendar sign-ins, to-dos and the shelf. It can't be undone."
 if ($found) { Write-Host "Besides the program itself, it deletes:"; $found | ForEach-Object { Write-Host "  $_" } }
 Write-Host "Files you uploaded stay on your server and their links keep working, but the notch's list of them is deleted."
 if (-not $Yes -and (Read-Host "Delete all of it? [y/N]") -notmatch "^[yY]") { Write-Host "Nothing was deleted."; exit 1 }
