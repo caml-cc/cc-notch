@@ -1,0 +1,340 @@
+"""Everything that is the same on every system: settings, Discord calls, lyrics timing, the file shelf."""
+import getpass, json, os, re, struct, subprocess, sys, threading, time, uuid
+import urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtNetwork import QLocalSocket
+
+CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "lintel"
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "lintel"
+REDIRECT = "http://localhost"
+AGENT = "lintel-notch/1.1"
+TOKEN_URL = "https://discord.com/api/oauth2/token"
+LYRICS_URL = "https://lrclib.net/api/get"
+DEFAULTS = {
+    "message_apps": ["whatsapp", "zapzap", "telegram"],  # matched against the sending app; add "discord" if you want those too
+    "lyrics": True,            # sends song title and artist to lrclib.net
+    "peek_seconds": 5,
+    "over_fullscreen": False,  # true keeps the notch above fullscreen apps and games
+    "screen": "",              # e.g. "DP-1"; empty means the main one
+}
+
+def read_json(path, default):
+    try: return json.loads(Path(path).read_text())
+    except (OSError, ValueError): return default
+
+def write_private(path, data):
+    path = Path(path); path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = path.with_suffix(".tmp"); tmp.unlink(missing_ok=True)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f: json.dump(data, f, indent=2)
+    os.replace(tmp, path)
+
+def http_json(url, form=None):
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode() if form else None, headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(req, timeout=12) as r: return json.load(r)
+
+def discord_setup():
+    print("Create your own app at https://discord.com/developers/applications , then on its OAuth2 page")
+    print(f"add this redirect exactly and save:  {REDIRECT}\n")
+    cid = input("Client ID: ").strip()
+    if not cid.isdigit(): sys.exit("That does not look like a client ID (digits only).")
+    secret = getpass.getpass("Client secret (hidden): ").strip()
+    if not secret: sys.exit("No secret entered.")
+    write_private(CONF / "discord.json", {"client_id": cid, "client_secret": secret})
+    print("\nSaved, readable only by you. Now hover the notch and press Connect; Discord will ask you to approve.")
+
+def spawn(*a): subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+def out(*a): return subprocess.run(a, capture_output=True, text=True, timeout=6, check=True, env={**os.environ, "LC_ALL": "C.UTF-8" if sys.platform != "darwin" else "en_US.UTF-8"}).stdout
+
+class Worker(QObject):
+    """Runs slow things off the UI thread and hands the result back on it."""
+    done = Signal(object, object)
+    def __init__(self): super().__init__(); self.done.connect(lambda cb, r: cb(r))
+    def run(self, fn, cb):
+        def go():
+            try: r = fn()
+            except Exception as e: r = e
+            self.done.emit(cb, r)
+        threading.Thread(target=go, daemon=True).start()
+
+def prop(kind, name, sig):
+    return Property(kind, lambda s: getattr(s, name), notify=sig)
+
+class Discord(QObject):
+    changed = Signal()
+    SCOPES = ["identify", "rpc", "rpc.voice.read", "rpc.voice.write"]
+    CHANNEL_EVENTS = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"]
+
+    def __init__(self, work, paths):
+        super().__init__()
+        self.work, self.paths, self.buf, self.waiting = work, paths, b"", {}
+        self._status, self._error, self._channel, self._people, self._mute, self._deaf = "offline", "", "", [], False, False
+        self.channel_id, self.speaking, self.talking = None, set(), False
+        self.sock = QLocalSocket(self)
+        self.sock.connected.connect(self.hello); self.sock.readyRead.connect(self.read); self.sock.disconnected.connect(self.gone)
+        self.retry = QTimer(self, interval=4000); self.retry.timeout.connect(self.dial); self.retry.start(); QTimer.singleShot(0, self.dial)
+
+    status = prop(str, "_status", changed)      # setup, offline, connect, waiting, ready
+    error = prop(str, "_error", changed)
+    channel = prop(str, "_channel", changed)
+    people = prop("QVariantList", "_people", changed)
+    mute = prop(bool, "_mute", changed)
+    deaf = prop(bool, "_deaf", changed)
+    inCall = Property(bool, lambda s: s.channel_id is not None, notify=changed)
+
+    def set(self, status=None, error=""):
+        if status: self._status = status
+        self._error = error; self.changed.emit()
+    def creds(self): return read_json(CONF / "discord.json", {})
+    def dial(self):
+        if self.sock.state() != QLocalSocket.LocalSocketState.UnconnectedState: return
+        if not self.creds().get("client_id"):
+            if self._status != "setup": self.set("setup")
+            return
+        paths = self.paths()
+        if not paths:
+            if self._status != "offline": self.set("offline")
+            return
+        self.turn = getattr(self, "turn", -1) + 1  # a dead socket can be left behind, so try the next one each time
+        self.sock.connectToServer(paths[self.turn % len(paths)])
+    def gone(self):
+        self.buf, self.waiting, self.talking = b"", {}, False; self.leave_state()
+        if self._status != "setup": self.set("offline", self._error)
+    def leave_state(self): self.channel_id, self._channel, self._people, self.speaking = None, "", [], set()
+
+    # --- wire format: little-endian opcode, length, JSON
+    def raw(self, op, obj):
+        b = json.dumps(obj).encode(); self.sock.write(struct.pack("<II", op, len(b)) + b); self.sock.flush()
+    def cmd(self, name, args=None, cb=None, evt=None):
+        n = str(uuid.uuid4()); m = {"cmd": name, "args": args or {}, "nonce": n}
+        if evt: m["evt"] = evt
+        if cb: self.waiting[n] = cb
+        self.raw(1, m)
+    def hello(self): self.raw(0, {"v": 1, "client_id": self.creds().get("client_id", "")})
+    def read(self):
+        self.buf += bytes(self.sock.readAll())
+        while len(self.buf) >= 8:
+            op, n = struct.unpack("<II", self.buf[:8])
+            if n > 8_000_000: self.sock.abort(); return
+            if len(self.buf) < 8 + n: return
+            body, self.buf = self.buf[8:8+n], self.buf[8+n:]
+            try: m = json.loads(body)
+            except ValueError: continue
+            if op == 3: self.raw(4, m)
+            elif op == 2: self._error = str(m.get("message", "Discord closed the connection")); self.sock.abort(); return
+            elif op == 1: self.handle(m)
+    def handle(self, m):
+        evt, data = m.get("evt"), m.get("data") or {}
+        cb = self.waiting.pop(m.get("nonce"), None)
+        if cb: cb(data, evt == "ERROR"); return
+        if m.get("cmd") != "DISPATCH": return
+        if evt == "READY": self.authenticate()
+        elif evt == "VOICE_SETTINGS_UPDATE": self.settings(data)
+        elif evt == "VOICE_CHANNEL_SELECT": self.enter(data.get("channel_id"))
+        elif evt in ("VOICE_STATE_CREATE", "VOICE_STATE_UPDATE"): self.person(data)
+        elif evt == "VOICE_STATE_DELETE":
+            uid = (data.get("user") or {}).get("id"); self._people = [p for p in self._people if p["id"] != uid]; self.changed.emit()
+        elif evt in ("SPEAKING_START", "SPEAKING_STOP"):
+            (self.speaking.add if evt.endswith("START") else self.speaking.discard)(data.get("user_id"))
+            self._people = [{**p, "speaking": p["id"] in self.speaking} for p in self._people]; self.changed.emit()
+
+    # --- sign-in. The approval window only ever opens from the Connect button.
+    def authenticate(self):
+        tok = self.creds().get("access_token")
+        if not tok: self.set("connect"); return
+        self.cmd("AUTHENTICATE", {"access_token": tok}, lambda d, err: self.refresh() if err else self.ready())
+    @Slot()
+    def connectNow(self):
+        if self._status != "connect": return
+        self.set("waiting")
+        def got(d, err):
+            if err or not d.get("code"): self.set("connect", str(d.get("message") or "Discord did not approve the request")); return
+            self.exchange({"grant_type": "authorization_code", "code": d["code"], "redirect_uri": REDIRECT})
+        self.cmd("AUTHORIZE", {"client_id": self.creds()["client_id"], "scopes": self.SCOPES}, got)
+    def refresh(self):
+        t = self.creds().get("refresh_token")
+        if t: self.exchange({"grant_type": "refresh_token", "refresh_token": t})
+        else: self.set("connect")
+    def exchange(self, form):
+        c = self.creds(); form = {**form, "client_id": c["client_id"], "client_secret": c["client_secret"]}
+        url = TOKEN_URL
+        def done(r):
+            if isinstance(r, urllib.error.HTTPError):
+                if form["grant_type"] == "refresh_token": write_private(CONF / "discord.json", {k: c[k] for k in ("client_id", "client_secret")})
+                self.set("connect", "Sign-in was refused. Check the client secret and the redirect address." if form["grant_type"] != "refresh_token" else "Sign-in expired, connect again."); return
+            if isinstance(r, Exception) or not r.get("access_token"): self.set("connect", "Could not reach Discord to finish signing in."); return
+            write_private(CONF / "discord.json", {**c, "access_token": r["access_token"], "refresh_token": r.get("refresh_token", "")})
+            if self.sock.state() == QLocalSocket.LocalSocketState.ConnectedState:
+                self.cmd("AUTHENTICATE", {"access_token": r["access_token"]}, lambda d, err: self.set("connect", str(d.get("message", "Sign-in failed"))) if err else self.ready())
+        self.work.run(lambda: http_json(url, form), done)
+    def ready(self):
+        self.set("ready")
+        for e in ("VOICE_SETTINGS_UPDATE", "VOICE_CHANNEL_SELECT"): self.cmd("SUBSCRIBE", evt=e)
+        self.cmd("GET_VOICE_SETTINGS", cb=lambda d, err: err or self.settings(d))
+        self.cmd("GET_SELECTED_VOICE_CHANNEL", cb=lambda d, err: err or self.fill(d))
+
+    # --- call state
+    def settings(self, d):
+        if "mute" in d: self._mute = bool(d["mute"])
+        if "deaf" in d: self._deaf = bool(d["deaf"])
+        self.changed.emit()
+    def enter(self, cid):
+        if self.channel_id and self.channel_id != cid:
+            for e in self.CHANNEL_EVENTS: self.cmd("UNSUBSCRIBE", {"channel_id": self.channel_id}, evt=e)
+        if not cid: self.leave_state(); self.changed.emit(); return
+        self.cmd("GET_SELECTED_VOICE_CHANNEL", cb=lambda d, err: err or self.fill(d))
+    def fill(self, d):
+        if not d.get("id"): self.leave_state(); self.changed.emit(); return
+        new = d["id"] != self.channel_id
+        self.channel_id, self._channel, self._people = d["id"], d.get("name") or "Call", []
+        if new: self.speaking = set()
+        for v in d.get("voice_states") or []: self.person(v, False)
+        if new:
+            for e in self.CHANNEL_EVENTS: self.cmd("SUBSCRIBE", {"channel_id": d["id"]}, evt=e)
+        self.changed.emit()
+    def person(self, v, emit=True):
+        u, s = v.get("user") or {}, v.get("voice_state") or {}
+        if not u.get("id"): return
+        uid, av = str(u["id"]), str(u.get("avatar") or "")
+        p = {"id": uid, "name": v.get("nick") or u.get("global_name") or u.get("username") or "?",
+             "avatar": f"https://cdn.discordapp.com/avatars/{uid}/{av}.png?size=64" if uid.isdigit() and re.fullmatch(r"\w+", av) else "",
+             "mute": bool(s.get("mute") or s.get("self_mute")), "deaf": bool(s.get("deaf") or s.get("self_deaf")), "speaking": uid in self.speaking}
+        ids = [q["id"] for q in self._people]
+        self._people = [p if q["id"] == uid else q for q in self._people] if uid in ids else self._people + [p]
+        if emit: self.changed.emit()
+
+    def change(self, args): self.cmd("SET_VOICE_SETTINGS", args, lambda d, err: self.set(error=str(d.get("message", "Discord refused that"))) if err else (self.settings(d), self.set()))
+    @Slot()
+    def toggleMute(self): self._status == "ready" and self.change({"mute": not self._mute})
+    @Slot()
+    def toggleDeaf(self): self._status == "ready" and self.change({"deaf": not self._deaf})
+    @Slot()
+    def leave(self):
+        if self._status == "ready" and self.channel_id: self.cmd("SELECT_VOICE_CHANNEL", {"channel_id": None}, lambda d, err: self.set(error=str(d.get("message", "Could not leave"))) if err else self.enter(None))
+
+class MusicBase(QObject):
+    """Holds what the notch shows and keeps lyrics in time. Systems call update() and moved(), and implement send()."""
+    changed = Signal(); lyricChanged = Signal()
+    def __init__(self, work, lyrics):
+        super().__init__(); self.work, self.want = work, lyrics
+        self._title = self._artist = self._art = self._line = self._after = ""; self._playing, self._pos, self._len = False, 0.0, 0.0
+        self.base, self.at, self.words, self.key = 0.0, time.monotonic(), [], None
+        t = QTimer(self, interval=250); t.timeout.connect(self.tick); t.start()
+    title = prop(str, "_title", changed); artist = prop(str, "_artist", changed); art = prop(str, "_art", changed)
+    playing = prop(bool, "_playing", changed); length = prop(float, "_len", changed); position = prop(float, "_pos", lyricChanged)
+    line = prop(str, "_line", lyricChanged); after = prop(str, "_after", lyricChanged)
+
+    def update(self, title="", artist="", art="", length=0.0, playing=False):
+        if playing != self._playing: self.moved(self.now())  # freeze or restart the clock where it stands
+        self._title, self._artist, self._len, self._playing = title, artist, length, playing
+        self._art = art if art.startswith(("https://", "http://", "file://", "data:image/")) else ""
+        key = (title, artist)
+        if key != self.key: self.key, self.words = key, []; self.fetch(key, length)
+        self.changed.emit(); self.tick()
+    def moved(self, seconds): self.base, self.at = seconds, time.monotonic()
+    def now(self): return self.base + (time.monotonic() - self.at if self._playing else 0)
+    def tick(self):
+        pos = self.now() if self._title else 0
+        past = [w for w in self.words if w[0] <= pos + .15]; line = past[-1][1] if past else ""; after = self.words[len(past)][1] if len(past) < len(self.words) else ""
+        if abs(pos - self._pos) > .2 or line != self._line or after != self._after: self._pos, self._line, self._after = pos, line, after; self.lyricChanged.emit()
+    def fetch(self, key, length):
+        if not self.want or not all(key): return
+        q = {"track_name": key[0], "artist_name": key[1]}
+        if length: q["duration"] = round(length)
+        def done(r):
+            if key != self.key or not isinstance(r, dict): return
+            self.words = [(int(m) * 60 + float(s), t.strip()) for m, s, t in re.findall(r"^\[(\d+):(\d+(?:\.\d+)?)\](.*)$", r.get("syncedLyrics") or "", re.M)]
+        self.work.run(lambda: http_json(LYRICS_URL + "?" + urllib.parse.urlencode(q)), done)
+    def send(self, action, seconds=0.0): raise NotImplementedError  # toggle, next, previous, seek
+    @Slot()
+    def toggle(self): self.send("toggle")
+    @Slot()
+    def next(self): self.send("next")
+    @Slot()
+    def previous(self): self.send("previous")
+    @Slot(float)
+    def seek(self, s): self.send("seek", s); self.moved(s); self.tick()
+
+class MessagesBase(QObject):
+    """Recent messages, in memory only. `available` hides the tab where a system can't do it."""
+    changed = Signal(); arrived = Signal()
+    AVAILABLE = False
+    def __init__(self): super().__init__(); self._items, self._unread = [], 0
+    items = prop("QVariantList", "_items", changed); unread = prop(int, "_unread", changed)
+    available = Property(bool, lambda s: s.AVAILABLE, constant=True)
+    def add(self, item): self._items = ([item] + self._items)[:30]; self._unread += 1; self.changed.emit()
+    @Slot()
+    def read(self):
+        if self._unread: self._unread = 0; self.changed.emit()
+    @Slot()
+    def clear(self): self._items, self._unread = [], 0; self.changed.emit()
+    @Slot(str)
+    def open(self, entry): self.launch(entry)
+    def launch(self, entry): pass
+
+class ToolsBase(QObject):
+    """Clipboard, shelf and controls. Systems fill in the methods at the bottom."""
+    clipsChanged = Signal(); shelfChanged = Signal(); changed = Signal()
+    OPEN, BRIGHTNESS_NOTE = "xdg-open", ""
+    def __init__(self, work):
+        super().__init__(); self.work, self._clips = work, []
+        self._shelf = [u for u in read_json(STATE / "shelf.json", []) if isinstance(u, str)]
+        self._vol, self._volMuted, self._wifi, self._ssid, self._bright = -1.0, False, "", "", -1.0
+        self.pending = {}; self.flush = QTimer(self, interval=60, singleShot=True); self.flush.timeout.connect(self.push)
+    clips = prop("QVariantList", "_clips", clipsChanged)
+    volume = prop(float, "_vol", changed); volumeMuted = prop(bool, "_volMuted", changed)
+    wifi = prop(str, "_wifi", changed); ssid = prop(str, "_ssid", changed); brightness = prop(float, "_bright", changed)
+    brightnessNote = Property(str, lambda s: s.BRIGHTNESS_NOTE, constant=True)
+    shelf = Property("QVariantList", lambda s: [{"url": u, "name": QUrl(u).fileName() or u, "gone": not os.path.exists(QUrl(u).toLocalFile())} for u in s._shelf], notify=shelfChanged)
+
+    # shelf: remembers where files are, never copies or moves them
+    def save(self): write_private(STATE / "shelf.json", self._shelf); self.shelfChanged.emit()
+    @Slot("QVariantList")
+    def addFiles(self, urls):
+        for u in urls:
+            s = (u if isinstance(u, QUrl) else QUrl(str(u))).toString()
+            if s.startswith("file://") and s not in self._shelf: self._shelf.append(s)
+        self.save()
+    @Slot(str)
+    def dropFile(self, u):
+        if u in self._shelf: self._shelf.remove(u); self.save()
+    @Slot(str)
+    def openFile(self, u):
+        if u in self._shelf: spawn(self.OPEN, u)
+
+    # sliders: shown at once, sent at most every 60 ms
+    def soon(self, what): self.pending[what] = 1; self.changed.emit(); self.flush.isActive() or self.flush.start()
+    def push(self):
+        p, self.pending = self.pending, {}
+        if "volume" in p: self.sendVolume(self._vol)
+        if "brightness" in p: self.sendBrightness(self._bright)
+    @Slot(float)
+    def setVolume(self, v): self._vol = max(0.0, min(1.0, v)); self.soon("volume")
+    @Slot(float)
+    def setBrightness(self, v): self._bright = max(0.02, min(1.0, v)); self.soon("brightness")
+    def gotControls(self, r):
+        if isinstance(r, Exception) or self.pending: return
+        self._vol, self._volMuted, self._wifi, self._ssid = r.get("vol", -1.0), r.get("mut", False), r.get("wifi", ""), r.get("ssid", ""); self.changed.emit()
+    def then(self, *a): self.work.run(lambda: out(*a), lambda r: self.loadControls())
+    @Slot()
+    def loadControls(self): self.work.run(self.look, self.gotControls); self.readBrightness()
+    @Slot()
+    def loadClips(self): self.readClips()
+    @Slot(str)
+    def copy(self, text): self.writeClip(text)
+    @Slot()
+    def toggleVolume(self): self.flipMute()
+    @Slot()
+    def toggleWifi(self): self.flipWifi()
+    @Slot()
+    def wifiSettings(self): self.openWifi()
+
+    def look(self): return {}            # runs on a worker thread: vol 0..1, mut, wifi "enabled"/"disabled", ssid
+    def readBrightness(self): pass
+    def sendVolume(self, v): pass
+    def sendBrightness(self, v): pass
+    def readClips(self): pass
+    def writeClip(self, text): pass
+    def flipMute(self): pass
+    def flipWifi(self): pass
+    def openWifi(self): pass

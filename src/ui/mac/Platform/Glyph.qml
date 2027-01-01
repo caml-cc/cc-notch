@@ -1,0 +1,42 @@
+import QtQuick
+import QtQuick.Shapes
+
+// macOS has no icon theme to borrow, so these are drawn here on a 24x24 grid, under the same names Linux uses.
+// Each entry is [stroked path, filled path].
+Item {
+    id: glyph
+    property string source
+    property color tint: "white"
+    property bool plain: false
+    readonly property var art: ({
+        "view-media-track": ["M9 17.5V5.5L19 3.5V15.5", "M9 17.5a2.8 2.8 0 1 1-5.6 0a2.8 2.8 0 1 1 5.6 0ZM19 15.5a2.8 2.8 0 1 1-5.6 0a2.8 2.8 0 1 1 5.6 0Z"],
+        "mail-message": ["M5 5H19Q21 5 21 7V15Q21 17 19 17H11L6 21V17H5Q3 17 3 15V7Q3 5 5 5Z", ""],
+        "edit-paste": ["M8 5H6Q4 5 4 7V19Q4 21 6 21H18Q20 21 20 19V7Q20 5 18 5H16M9 3H15V7H9ZM8 12H16M8 16H13", ""],
+        "folder": ["M3 7Q3 5 5 5H9L11.5 8H19Q21 8 21 10V17Q21 19 19 19H5Q3 19 3 17Z", ""],
+        "configure": ["M3 8H11M17 8H21M3 16H7M13 16H21", "M17 8a3 3 0 1 1-6 0a3 3 0 1 1 6 0ZM13 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0Z"],
+        "media-playback-start-symbolic": ["", "M7 4.5L19.5 12L7 19.5Z"],
+        "media-playback-pause-symbolic": ["", "M6 5H10V19H6ZM14 5H18V19H14Z"],
+        "media-skip-backward-symbolic": ["M5 6V18", "M20 5.5V18.5L8 12Z"],
+        "media-skip-forward-symbolic": ["M19 6V18", "M4 5.5V18.5L16 12Z"],
+        "audio-volume-high-symbolic": ["M15 9Q17 12 15 15M18 6Q22 12 18 18", "M3 9H7L12 5V19L7 15H3Z"],
+        "audio-volume-muted-symbolic": ["M15.5 9.5L20.5 14.5M20.5 9.5L15.5 14.5", "M3 9H7L12 5V19L7 15H3Z"],
+        "audio-input-microphone-symbolic": ["M5.5 11Q5.5 17 12 17Q18.5 17 18.5 11M12 17V21M8.5 21H15.5", "M9 6Q9 3 12 3Q15 3 15 6V11Q15 14 12 14Q9 14 9 11Z"],
+        "microphone-sensitivity-muted-symbolic": ["M5.5 11Q5.5 17 12 17Q18.5 17 18.5 11M12 17V21M8.5 21H15.5M4 3L20 21", "M9 6Q9 3 12 3Q15 3 15 6V11Q15 14 12 14Q9 14 9 11Z"],
+        "audio-headphones-symbolic": ["M4 15V12Q4 4 12 4Q20 4 20 12V15", "M3 14H8V21H5Q3 21 3 19ZM21 14H16V21H19Q21 21 21 19Z"],
+        "call-stop-symbolic": ["", "M2.5 14.5Q2 9 12 8.5Q22 9 21.5 14.5L21 16.5L16 15.2V12.4Q12 11.4 8 12.4V15.2L3 16.5Z"],
+        "network-wireless-symbolic": ["M3 9.5Q12 1.5 21 9.5M6.5 13.5Q12 8.5 17.5 13.5", "M14 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0Z"],
+        "network-wireless-disconnected-symbolic": ["M3 9.5Q12 1.5 21 9.5M6.5 13.5Q12 8.5 17.5 13.5M4 3L20 21", "M14 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0Z"],
+        "brightness-high-symbolic": ["M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6.4 6.4M17.6 17.6L19 19M19 5L17.6 6.4M6.4 17.6L5 19", "M16.5 12a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0Z"],
+        "window-close-symbolic": ["M6 6L18 18M18 6L6 18", ""],
+        "image-x-generic": ["M4 4H20V20H4ZM4 17L9 11L13 16L16 13L20 17", "M17.5 8.5a1.7 1.7 0 1 1-3.4 0a1.7 1.7 0 1 1 3.4 0Z"],
+        "video-x-generic": ["M3 6H15V18H3ZM15 10.5L21 7V17L15 13.5", ""],
+        "package-x-generic": ["M4 8L12 4L20 8V17L12 21L4 17ZM4 8L12 12L20 8M12 12V21", ""],
+        "text-x-generic": ["M6 3H14L19 8V21H6ZM14 3V8H19M9 12.5H16M9 16.5H14", ""]
+    })[source] || ["M4 4H20V20H4Z", ""]
+    Shape {
+        width: 24; height: 24; anchors.centerIn: parent; scale: Math.min(glyph.width, glyph.height) / 24
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath { strokeColor: glyph.art[0] ? glyph.tint : "transparent"; strokeWidth: 1.9; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathSvg { path: glyph.art[0] || "M0 0" } }
+        ShapePath { strokeColor: "transparent"; fillColor: glyph.art[1] ? glyph.tint : "transparent"; PathSvg { path: glyph.art[1] || "M0 0" } }
+    }
+}

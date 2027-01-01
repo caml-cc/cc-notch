@@ -1,0 +1,128 @@
+"""KDE Plasma 6 on Wayland. Talks to Plasma, media players and notifications over D-Bus."""
+import glob, html, os, re, shutil, sys, time
+import dbus, dbus.lowlevel
+from dbus.mainloop.glib import DBusGMainLoop
+from PySide6.QtCore import QObject, QRect, Slot
+from PySide6.QtGui import QRegion
+from core import MessagesBase, MusicBase, ToolsBase, out, spawn
+
+UI = "linux"
+RUN = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+IGNORE = dict(reply_handler=lambda *a: None, error_handler=lambda e: None)
+PROPS = "org.freedesktop.DBus.Properties"
+
+def prepare(): DBusGMainLoop(set_as_default=True)
+def check(app): return None if app.platformName() in ("wayland", "offscreen") else "Lintel needs a Plasma Wayland session."
+def discord_paths():
+    found = []
+    for base in ("app/com.discordapp.Discord", ".flatpak/com.discordapp.Discord/xdg-run", ""): found += sorted(glob.glob(os.path.join(RUN, base, "discord-ipc-[0-9]")))
+    return found
+
+class Music(MusicBase):
+    PRE, P = "org.mpris.MediaPlayer2.", "org.mpris.MediaPlayer2.Player"
+    def __init__(self, work, lyrics):
+        super().__init__(work, lyrics); self.bus = bus = dbus.SessionBus(); self.players, self.name = {}, None
+        bus.add_signal_receiver(self.props, "PropertiesChanged", PROPS, path="/org/mpris/MediaPlayer2", sender_keyword="sender")
+        bus.add_signal_receiver(self.seeked, "Seeked", self.P, sender_keyword="sender")
+        bus.add_signal_receiver(self.owner, "NameOwnerChanged", "org.freedesktop.DBus", arg0namespace="org.mpris.MediaPlayer2")
+        for n in bus.list_names():
+            if str(n).startswith(self.PRE): self.add(str(n))
+    def add(self, n):
+        if n.endswith(".playerctld"): return  # only mirrors the others
+        def ok(p): self.players[n] = {"id": self.bus.get_name_owner(n), "p": dict(p), "t": time.monotonic()}; self.pick()
+        self.bus.get_object(n, "/org/mpris/MediaPlayer2", introspect=False).GetAll(self.P, dbus_interface=PROPS, reply_handler=ok, error_handler=lambda e: None)
+    def owner(self, name, old, new):
+        self.players.pop(str(name), None)
+        if new: self.add(str(name))
+        self.pick()
+    def props(self, iface, ch, inv, sender=None):
+        if iface != self.P: return
+        for d in self.players.values():
+            if d["id"] == sender:
+                d["p"].update(ch)
+                if "PlaybackStatus" in ch: d["t"] = time.monotonic()
+        self.pick()
+    def seeked(self, pos, sender=None):
+        if self.name and self.players.get(self.name, {}).get("id") == sender: self.moved(pos / 1e6)
+    def pick(self):
+        rank = {"Playing": 2, "Paused": 1}
+        self.name = max(self.players, key=lambda n: (rank.get(str(self.players[n]["p"].get("PlaybackStatus")), 0), self.players[n]["t"]), default=None)
+        p = self.players[self.name]["p"] if self.name else {}; m = p.get("Metadata") or {}
+        if p.get("PlaybackStatus") == "Stopped": m = {}
+        self.update(str(m.get("xesam:title", "")), ", ".join(map(str, m.get("xesam:artist") or [])), str(m.get("mpris:artUrl", "")), float(m.get("mpris:length", 0)) / 1e6, p.get("PlaybackStatus") == "Playing")
+        if self.name: self.obj().Get(self.P, "Position", dbus_interface=PROPS, reply_handler=lambda v: self.moved(float(v) / 1e6), error_handler=lambda e: None)
+    def obj(self): return self.bus.get_object(self.name, "/org/mpris/MediaPlayer2", introspect=False)
+    def send(self, action, seconds=0.0):
+        if not self.name: return
+        if action != "seek": self.obj().get_dbus_method({"toggle": "PlayPause", "next": "Next", "previous": "Previous"}[action], self.P)(**IGNORE); return
+        tid = (self.players[self.name]["p"].get("Metadata") or {}).get("mpris:trackid")
+        if tid: self.obj().SetPosition(dbus.ObjectPath(str(tid)), dbus.Int64(int(seconds * 1e6)), dbus_interface=self.P, **IGNORE)
+
+class Messages(MessagesBase):
+    """Listens to desktop notifications as they are sent. Nothing is stored on disk."""
+    AVAILABLE = True
+    def __init__(self, apps):
+        super().__init__(); self.bus, self.apps = dbus.SessionBus(), [a.lower() for a in apps]
+        self.mon = dbus.SessionBus(private=True); self.mon.add_message_filter(self.seen)
+        self.mon.call_blocking("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.Monitoring", "BecomeMonitor", "asu",
+                               (["type='method_call',interface='org.freedesktop.Notifications',member='Notify'"], 0))
+    def seen(self, conn, m):
+        try:
+            if m.get_member() == "Notify": self.take(*m.get_args_list()[:7])
+        except Exception as e: print("notification skipped:", type(e).__name__, file=sys.stderr)
+        return dbus.lowlevel.HANDLER_RESULT_HANDLED  # a monitor must never answer
+    def take(self, app, rid, icon, title, body, actions, hints):
+        entry, body = str(hints.get("desktop-entry", "")), str(body)
+        site = next((n for h, n in (("web.whatsapp.com", "whatsapp"), ("web.telegram.org", "telegram")) if h in body), "")
+        who = f"{app} {entry} {site}".lower(); kind = next((a for a in self.apps if a in who), None)
+        if not kind: return
+        text = html.unescape(re.sub(r"<[^>]*>", "", body)); text = re.sub(r"^\s*web\.(whatsapp\.com|telegram\.org)\s*", "", text).strip()
+        self.add({"app": {"zapzap": "WhatsApp", "whatsapp": "WhatsApp"}.get(kind, kind.capitalize()), "title": str(title), "text": text[:600], "time": time.strftime("%H:%M"), "entry": entry})
+        self.bus.get_object("org.freedesktop.Notifications", "/org/freedesktop/Notifications", introspect=False).Get("org.freedesktop.Notifications", "Inhibited",
+            dbus_interface=PROPS, reply_handler=lambda quiet: quiet or self.arrived.emit(), error_handler=lambda e: self.arrived.emit())
+    def launch(self, entry):
+        if re.fullmatch(r"[\w.\-]+", entry) and shutil.which("kstart"): spawn("kstart", "--application", entry)
+
+class Tools(ToolsBase):
+    BRIGHTNESS_NOTE = "Plasma isn't offering brightness control for this screen."
+    LIGHT = "org.kde.Solid.PowerManagement.Actions.BrightnessControl"
+    def __init__(self, work): super().__init__(work); self.bus, self.maxb = dbus.SessionBus(), 0
+    def klip(self): return dbus.Interface(self.bus.get_object("org.kde.klipper", "/klipper", introspect=False), "org.kde.klipper.klipper")
+    def readClips(self):
+        def ok(v): self._clips = [str(x) for x in v][:24]; self.clipsChanged.emit()
+        try: self.klip().getClipboardHistoryMenu(reply_handler=ok, error_handler=lambda e: ok([]))
+        except dbus.DBusException: ok([])
+    def writeClip(self, text): self.klip().setClipboardContents(text, reply_handler=lambda *a: self.readClips(), error_handler=lambda e: None)
+    def look(self):
+        r = {}
+        try: v = out("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"); r["vol"], r["mut"] = float(v.split()[1]), "MUTED" in v
+        except Exception: pass
+        try:
+            r["wifi"] = out("nmcli", "-t", "-f", "WIFI", "general").strip()
+            r["ssid"] = next((l[4:].replace("\\:", ":") for l in out("nmcli", "-t", "-f", "ACTIVE,SSID", "device", "wifi", "list", "--rescan", "no").splitlines() if l.startswith("yes:")), "")
+        except Exception: pass
+        return r
+    def light(self): return self.bus.get_object("org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", introspect=False)
+    def readBrightness(self):
+        def none(e=None): self._bright = -1.0; self.changed.emit()
+        def cur(v):
+            if self.maxb and not self.pending: self._bright = v / self.maxb; self.changed.emit()
+        def top(v): self.maxb = int(v); self.light().brightness(dbus_interface=self.LIGHT, reply_handler=cur, error_handler=none) if v > 0 else none()
+        try: self.light().brightnessMax(dbus_interface=self.LIGHT, reply_handler=top, error_handler=none)
+        except dbus.DBusException: none()
+    def sendVolume(self, v): spawn("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{v:.2f}")
+    def sendBrightness(self, v):
+        if self.maxb: self.light().setBrightnessSilent(dbus.Int32(round(v * self.maxb)), dbus_interface=self.LIGHT, **IGNORE)
+    def flipMute(self): self.then("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle")
+    def flipWifi(self): self.then("nmcli", "radio", "wifi", "off" if self._wifi == "enabled" else "on")
+    def openWifi(self): spawn("kcmshell6", "kcm_networkmanagement")
+
+class Shape(QObject):
+    """Only the visible notch takes the mouse; the rest of the window lets clicks through."""
+    def __init__(self, conf): super().__init__(); self.win = None
+    def attach(self, win): self.win = win
+    @Slot(int, int, int, int)
+    def set(self, x, y, w, h):
+        if self.win: self.win.setMask(QRegion(QRect(x, y, w, h)))
+
+def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(conf["message_apps"]), "Tools": Tools(work), "Shape": Shape(conf)}

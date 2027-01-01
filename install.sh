@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Installs for your user only and starts at login. "./install.sh remove" takes it out again. Works on Fedora KDE and macOS.
+set -euo pipefail
+cd "$(dirname "$0")"
+[[ $EUID -ne 0 ]] || { echo "Run this as your normal user, not with sudo."; exit 1; }
+D="$HOME/.local/share/lintel"; B="$HOME/.local/bin"
+U="$HOME/.config/systemd/user"                                         # Linux
+L=com.circuitcamel.lintel; A="$HOME/Library/LaunchAgents/$L.plist"     # macOS
+mac() { [[ $(uname) == Darwin ]]; }
+stop() { if mac; then launchctl bootout "gui/$UID/$L" 2>/dev/null || true; else systemctl --user stop lintel.service 2>/dev/null || true; fi; }
+
+if [[ ${1:-} == remove ]]; then
+    stop
+    if mac; then rm -f "$A"; else systemctl --user disable lintel.service 2>/dev/null || true; rm -f "$U/lintel.service"; systemctl --user daemon-reload || true; fi
+    rm -rf "$D"; rm -f "$B/lintel"
+    echo "Removed. Your Discord sign-in and settings are still in ~/.config/lintel; delete that folder to clear them."; exit
+fi
+
+if mac; then
+    py=; for p in python3.14 python3.13 python3.12 python3.11 python3.10 python3; do
+        command -v $p >/dev/null && $p -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null && { py=$p; break; }; done
+    [[ -n $py ]] || { echo "First run:  brew install python"; echo "then run ./install.sh again."; exit 1; }
+else
+    # true if the QML module exists in any one of the usual places (Fedora: lib64, Debian: lib/<arch>)
+    qml() { local d; for d in /usr/lib*/qt6/qml/org/kde/"$1" /usr/lib/*/qt6/qml/org/kde/"$1"; do [[ -d $d ]] && return 0; done; return 1; }
+    need=()
+    /usr/bin/python3 -c 'import PySide6.QtQml, PySide6.QtNetwork' 2>/dev/null || need+=(python3-pyside6)
+    /usr/bin/python3 -c 'import dbus' 2>/dev/null || need+=(python3-dbus)
+    qml layershell || need+=(layer-shell-qt)
+    qml kirigami || need+=(kf6-kirigami)
+    if ((${#need[@]})); then echo "First run:  sudo dnf install ${need[*]}"; echo "then run ./install.sh again."; exit 1; fi
+fi
+
+stop
+mkdir -p "$D" "$B"
+find "$D" -mindepth 1 -maxdepth 1 ! -name venv -exec rm -rf {} +
+cp -R src/. "$D/"
+if mac; then
+    [[ -x $D/venv/bin/python ]] || "$py" -m venv "$D/venv"
+    echo "Getting Qt (a minute or two the first time)..."; "$D/venv/bin/python" -m pip install -q --disable-pip-version-check -r requirements-mac.txt
+    run="$D/venv/bin/python"
+    mkdir -p "$(dirname "$A")" "$HOME/Library/Logs"; sed "s|@HOME@|$HOME|g" packaging/$L.plist > "$A"
+    : > "$HOME/Library/Logs/lintel.log"; launchctl bootstrap "gui/$UID" "$A"
+else
+    run=/usr/bin/python3
+    mkdir -p "$U"; cp packaging/lintel.service "$U/"
+    systemctl --user daemon-reload; systemctl --user enable lintel.service; systemctl --user restart lintel.service
+fi
+printf '#!/bin/sh\nexec "%s" "%s/lintel.py" "$@"\n' "$run" "$D" > "$B/lintel"; chmod 755 "$B/lintel"
+sleep 4
+if mac; then
+    if launchctl print "gui/$UID/$L" 2>/dev/null | grep -q 'state = running'; then ok=1; else ok=; tail -n 25 "$HOME/Library/Logs/lintel.log"; fi
+else
+    if systemctl --user is-active -q lintel.service; then ok=1; else ok=; journalctl --user -u lintel.service -n 25 --no-pager; fi
+fi
+[[ $ok ]] || { echo "It did not start. The log is above."; exit 1; }
+echo "The notch is running."
+[[ -f $HOME/.config/lintel/discord.json ]] || echo "For Discord, next run:  ~/.local/bin/lintel discord-setup"

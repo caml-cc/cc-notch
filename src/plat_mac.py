@@ -1,0 +1,152 @@
+"""macOS 12 and later. Spotify and Music, clipboard, volume and Wi-Fi, and a window that wraps the camera housing."""
+import ctypes, glob, os, re, subprocess, time
+import objc
+from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSEvent, NSMainMenuWindowLevel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
+                    NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorIgnoresCycle,
+                    NSWindowCollectionBehaviorStationary, NSWindowStyleMaskNonactivatingPanel)
+from Foundation import NSDistributedNotificationCenter, NSMakeRect, NSNotificationSuspensionBehaviorDeliverImmediately, NSObject
+from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from core import MessagesBase, MusicBase, ToolsBase, out, prop, spawn
+
+UI = "mac"
+
+def prepare(): pass
+def check(app): return None
+def discord_paths():
+    tmp = os.environ.get("TMPDIR") or os.confstr(65537) or "/tmp"  # 65537 is _CS_DARWIN_USER_TEMP_DIR
+    return sorted(glob.glob(os.path.join(tmp, "discord-ipc-[0-9]")))
+
+def script(text): return out("osascript", "-e", text)
+def running(bundle): return len(NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle) or []) > 0
+
+class Ear(NSObject):
+    """Forwards the announcements players make when the track or state changes."""
+    def heard_(self, note): self.tell(str(note.name()), dict(note.userInfo() or {}))
+
+class Music(MusicBase):
+    # macOS lets no one read "now playing" from every app, so this covers the two players that announce themselves.
+    APPS = {"com.spotify.client": ("com.spotify.client.PlaybackStateChanged", 1000, "artwork url of current track"),
+            "com.apple.Music": ("com.apple.Music.playerInfo", 1, '""')}
+    def __init__(self, work, lyrics):
+        super().__init__(work, lyrics); self.players, self.name = {}, None
+        self.ear = Ear.alloc().init(); self.ear.tell = self.heard
+        for note, _, _ in self.APPS.values():
+            NSDistributedNotificationCenter.defaultCenter().addObserver_selector_name_object_suspensionBehavior_(self.ear, "heard:", note, None, NSNotificationSuspensionBehaviorDeliverImmediately)
+        for b in self.APPS: self.ask(b)
+        t = QTimer(self, interval=10000); t.timeout.connect(self.recheck); t.start()
+    def heard(self, note, info):
+        b = next(b for b, v in self.APPS.items() if v[0] == note)
+        ms = info.get("Duration") or info.get("Total Time") or 0
+        self.know(b, str(info.get("Player State", "")), str(info.get("Name", "")), str(info.get("Artist", "")), float(ms) / 1000)
+        self.ask(b)
+    def know(self, b, state, title, artist, length, art=None):
+        old = self.players.get(b, {}); same = old.get("title") == title
+        self.players[b] = {"state": state.lower(), "title": title, "artist": artist, "length": length, "art": art if art is not None else old.get("art", "") if same else "",
+                           "t": old.get("t", 0) if old.get("state") == state.lower() else time.monotonic()}
+        self.pick()
+    def pick(self):
+        rank = {"playing": 2, "paused": 1}
+        self.name = max((b for b in self.players if self.players[b]["state"] in rank), key=lambda b: (rank[self.players[b]["state"]], self.players[b]["t"]), default=None)
+        p = self.players.get(self.name)
+        self.update(p["title"], p["artist"], p["art"], p["length"], p["state"] == "playing") if p else self.update()
+    def ask(self, b):
+        """Position and artwork come from the player itself. macOS asks the user for permission the first time."""
+        if not running(b): self.players.pop(b, None) and self.pick(); return
+        unit, art = self.APPS[b][1:]
+        text = f'tell application id "{b}"\nset s to player state as text\nif s is "stopped" then return s\nreturn s & linefeed & (name of current track) & linefeed & (artist of current track) & linefeed & (duration of current track) & linefeed & (player position) & linefeed & ({art})\nend tell'
+        def done(r):
+            if isinstance(r, Exception): return  # not allowed, or the player was busy; announcements still work
+            v = r.rstrip("\n").split("\n")
+            if len(v) < 5: self.players.pop(b, None); self.pick(); return
+            num = lambda x: float(x.replace(",", ".") or 0)
+            self.know(b, v[0], v[1], v[2], num(v[3]) / unit, v[5] if len(v) > 5 else "")
+            if self.name == b: self.moved(num(v[4])); self.tick()
+        self.work.run(lambda: script(text), done)
+    def recheck(self):
+        for b in list(self.players): self.ask(b)
+    def send(self, action, seconds=0.0):
+        b = self.name
+        if not b or not running(b): return
+        do = {"toggle": "playpause", "next": "next track", "previous": "previous track", "seek": f"set player position to {max(0.0, float(seconds)):.1f}"}[action]
+        self.work.run(lambda: script(f'tell application id "{b}" to {do}'), lambda r: self.ask(b))
+
+class Messages(MessagesBase):
+    AVAILABLE = False  # macOS has no supported way to read another app's notifications
+
+class Tools(ToolsBase):
+    OPEN = "open"
+    PRIVATE = {"org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType"}  # password managers set these
+    def __init__(self, work):
+        super().__init__(work); self.board = NSPasteboard.generalPasteboard(); self.count = self.board.changeCount(); self.wdev = None; self.setting, self.want = False, None
+        t = QTimer(self, interval=800); t.timeout.connect(self.watch); t.start()
+    def watch(self):
+        n = self.board.changeCount()
+        if n == self.count: return
+        self.count = n
+        if self.PRIVATE & {str(t) for t in self.board.types() or []}: return
+        text = self.board.stringForType_(NSPasteboardTypeString)
+        if text and text.strip(): text = str(text)[:100000]; self._clips = ([text] + [c for c in self._clips if c != text])[:24]; self.clipsChanged.emit()
+    def writeClip(self, text): self.board.clearContents(); self.board.setString_forType_(text, NSPasteboardTypeString); self.watch()
+    def look(self):
+        r = {}
+        try:
+            v = script("get volume settings"); m = re.search(r"output volume:(\d+)", v)
+            if m: r["vol"], r["mut"] = int(m[1]) / 100, "output muted:true" in v
+        except (OSError, subprocess.SubprocessError): pass
+        try:
+            if not self.wdev: self.wdev = re.search(r"Hardware Port: Wi-Fi\nDevice: (\w+)", out("networksetup", "-listallhardwareports"))[1]
+            r["wifi"] = "enabled" if out("networksetup", "-getairportpower", self.wdev).strip().endswith("On") else "disabled"
+            r["ssid"] = "Wi-Fi is on"  # the network's name needs Location permission, so it isn't shown
+        except (OSError, TypeError, subprocess.SubprocessError): pass
+        return r
+    def sendVolume(self, v):  # one at a time, always finishing on the latest value
+        self.want = round(v * 100)
+        if self.setting: return
+        self.setting, n = True, self.want
+        def done(r):
+            self.setting = False
+            if self.want != n: self.sendVolume(self.want / 100)
+        self.work.run(lambda: script(f"set volume output volume {n}"), done)
+    def flipMute(self): self.then("osascript", "-e", f"set volume output muted {'false' if self._volMuted else 'true'}")
+    def flipWifi(self): self.wdev and self.then("networksetup", "-setairportpower", self.wdev, "off" if self._wifi == "enabled" else "on")
+    def openWifi(self): spawn("open", "x-apple.systempreferences:com.apple.wifi-settings-extension")
+
+class Shape(QObject):
+    """Places the window, and makes it ignore the mouse except over the visible notch."""
+    changed = Signal(); hoverChanged = Signal()
+    def __init__(self, conf):
+        super().__init__(); self.conf, self.ns, self.qt, self.rect, self._hover, self._w, self._h = conf, None, None, (0, 0, 0, 0), False, 0, 0
+        self.measure()
+    cutWidth = prop(int, "_w", changed); cutHeight = prop(int, "_h", changed); hovered = prop(bool, "_hover", hoverChanged)
+    def screen(self):
+        all_ = list(NSScreen.screens()); named = [s for s in all_ if str(s.localizedName()) == self.conf["screen"]]
+        return (named or [s for s in all_ if s.safeAreaInsets().top > 0] or all_ or [None])[0]
+    def measure(self):
+        s = self.screen(); w = h = 0
+        if s is not None and s.safeAreaInsets().top > 0:
+            h = round(s.safeAreaInsets().top); w = round(s.frame().size.width - s.auxiliaryTopLeftArea().size.width - s.auxiliaryTopRightArea().size.width)
+        if (w, h) != (self._w, self._h): self._w, self._h = w, h; self.changed.emit()
+    def attach(self, win):
+        NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyAccessory)  # no Dock icon
+        self.qt = win; self.ns = ns = objc.objc_object(c_void_p=ctypes.c_void_p(int(win.winId()))).window()
+        ns.setStyleMask_(ns.styleMask() | NSWindowStyleMaskNonactivatingPanel)
+        ns.setLevel_(NSMainMenuWindowLevel + 2); ns.setHidesOnDeactivate_(False); ns.setHasShadow_(False)
+        ns.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle
+                                  | (NSWindowCollectionBehaviorFullScreenAuxiliary if self.conf["over_fullscreen"] else 0))
+        self.place(); ns.setIgnoresMouseEvents_(True); ns.orderFrontRegardless()
+        for ms, fn in ((50, self.look), (2000, self.place)): t = QTimer(self, interval=ms); t.timeout.connect(fn); t.start()
+    def place(self):  # also catches a display being plugged in or moved
+        self.measure(); s = self.screen()
+        if s is None: return
+        f = s.frame(); w, h = self.qt.width(), self.qt.height()
+        x, y = f.origin.x + (f.size.width - w) / 2, f.origin.y + f.size.height - h; now = self.ns.frame()
+        if abs(now.origin.x - x) > .6 or abs(now.origin.y - y) > .6 or now.size.height != h: self.ns.setFrame_display_(NSMakeRect(x, y, w, h), True)
+    def look(self):
+        m, f = NSEvent.mouseLocation(), self.ns.frame(); x, y, w, h = self.rect
+        px, py = m.x - f.origin.x, f.origin.y + f.size.height - m.y
+        over = x <= px <= x + w and -1 <= py <= y + h
+        if over != self._hover: self._hover = over; self.ns.setIgnoresMouseEvents_(not over); self.hoverChanged.emit()
+    @Slot(int, int, int, int)
+    def set(self, x, y, w, h): self.rect = (x, y, w, h)
+
+def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(), "Tools": Tools(work), "Shape": Shape(conf)}

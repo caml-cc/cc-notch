@@ -1,0 +1,38 @@
+"""macOS logic. Uses a fake AppKit, so it runs anywhere; it can't prove how a real Mac draws or places the window."""
+import sys, unittest
+from pathlib import Path
+from types import SimpleNamespace as N
+from test_core import Base, core, until
+sys.path.insert(0, str(Path(__file__).parent / "fake_macos"))
+for m in ("AppKit", "Foundation", "objc", "plat_mac"): sys.modules.pop(m, None)
+import AppKit, objc, plat_mac
+
+class MacTest(Base):
+    def setUp(self):
+        super().setUp(); self.ran = []; self.say = {}; real = plat_mac.out; self.addCleanup(setattr, plat_mac, "out", real)
+        def out(*a):
+            self.ran.append(a[-1])
+            for k, v in self.say.items():
+                if k in " ".join(a): return v
+            return ""
+        plat_mac.out = out; AppKit.NSRunningApplication.open_apps = set()
+    def test_wraps_the_housing_and_only_takes_the_mouse_there(self):
+        s = plat_mac.Shape({"screen": "", "over_fullscreen": False}); self.assertEqual((s.cutWidth, s.cutHeight), (180, 32))
+        s.attach(N(winId=lambda: 1, width=lambda: 680, height=lambda: 492)); f = objc.window.frame()
+        self.assertEqual((f.origin.x, f.origin.y), (395, 464)); s.set(250, 0, 180, 32)
+        AppKit.NSEvent.at = (735, 956); s.look(); self.assertTrue(s.hovered); self.assertFalse(objc.window.ignore)
+        AppKit.NSEvent.at = (735, 900); s.look(); self.assertFalse(s.hovered); self.assertTrue(objc.window.ignore)
+    def test_spotify(self):
+        m = plat_mac.Music(core.Worker(), False); self.assertEqual(self.ran, [])  # never launches a player that isn't open
+        AppKit.NSRunningApplication.open_apps = {"com.spotify.client"}; self.say = {"com.spotify.client": "playing\nSong\nArtist\n200000\n61,5\nhttps://example.com/a.jpg\n"}
+        m.heard("com.spotify.client.PlaybackStateChanged", {"Player State": "Playing", "Name": "Song", "Artist": "Artist", "Duration": 200000}); self.assertEqual((m.title, m.playing, m.length), ("Song", True, 200))
+        until(lambda: m.art); self.assertAlmostEqual(m.now(), 61.5, delta=1); m.toggle(); until(lambda: any("playpause" in r for r in self.ran))
+        AppKit.NSRunningApplication.open_apps = set(); m.recheck(); self.assertEqual(m.title, "")
+    def test_clipboard_skips_passwords(self):
+        t = plat_mac.Tools(core.Worker()); b = AppKit.NSPasteboard.board
+        b.put("one"); t.watch(); b.put("hunter2", "org.nspasteboard.ConcealedType"); t.watch(); b.put("two"); t.watch(); b.put("one"); t.watch(); self.assertEqual(t.clips, ["one", "two"])
+    def test_controls(self):
+        t = plat_mac.Tools(core.Worker()); self.say = {"get volume": "output volume:44, input volume:50, alert volume:100, output muted:false", "listallhardwareports": "Hardware Port: Wi-Fi\nDevice: en0\nEthernet Address: x", "getairportpower": "Wi-Fi Power (en0): On"}
+        t.loadControls(); until(lambda: t.wifi); self.assertEqual((t.volume, t.wifi), (.44, "enabled")); t.setVolume(.1); t.setVolume(.7); until(lambda: "set volume output volume 70" in self.ran)
+
+if __name__ == "__main__": unittest.main()
