@@ -36,8 +36,6 @@ It needs Python 3.11 or later (`winget install Python.Python.3.13`). Afterwards 
 3. Run `cc-notch discord-setup` and enter both.
 4. With Discord open, hover the notch, go to the phone tab, press Connect, and approve in Discord.
 
-The timer shows how long you've been in the call. Discord doesn't tell other apps when a call started, so the notch counts from when it saw you join. It remembers that through a restart or reinstall of up to ten minutes.
-
 The secret and sign-in are kept in `~/.config/caml/cc-notch/discord.json`, readable only by you.
 
 ## When the icons go away
