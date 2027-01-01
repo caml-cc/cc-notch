@@ -22,7 +22,7 @@ DEFAULTS = {
     "edge": "top",             # or "bottom"
     "position": 50,            # along that edge: 0 is the left end, 100 the right
     "over_fullscreen": False,  # true keeps the notch above fullscreen apps and games
-    "accent": "",              # e.g. "#5fb3d9"; empty follows the system
+    "accent": "",              # e.g. "#5fb3d9"; empty is blue on Linux and the system's on macOS; "system" is Plasma's
     "show_clock": True,        # on the closed notch
     "show_song": True,         # on the closed notch
     "open_delay": 110,         # milliseconds of hovering before it opens
@@ -30,7 +30,7 @@ DEFAULTS = {
     "hidden_tabs": [],         # any of: music, messages, mail, clipboard, shelf, controls
 }
 ALLOWED = {
-    "edge": lambda v: v in ("top", "bottom"), "position": lambda v: 0 <= v <= 100, "accent": lambda v: not v or re.fullmatch(r"#[0-9a-fA-F]{6}", v),
+    "edge": lambda v: v in ("top", "bottom"), "position": lambda v: 0 <= v <= 100, "accent": lambda v: v in ("", "system") or re.fullmatch(r"#[0-9a-fA-F]{6}", v),
     "peek_seconds": lambda v: 1 <= v <= 60, "mail_minutes": lambda v: 1 <= v <= 1440, "open_delay": lambda v: 0 <= v <= 5000, "close_delay": lambda v: 0 <= v <= 10000,
     "message_apps": lambda v: all(isinstance(a, str) for a in v), "hidden_tabs": lambda v: all(isinstance(a, str) for a in v),
 }

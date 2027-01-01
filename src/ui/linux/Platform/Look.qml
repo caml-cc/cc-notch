@@ -3,7 +3,7 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 
 QtObject {
-    readonly property color accent: Kirigami.Theme.highlightColor
-    readonly property color accentInk: (accent.r * .299 + accent.g * .587 + accent.b * .114) > .55 ? "#171512" : "white"
-    readonly property string font: Kirigami.Theme.defaultFont.family
+    readonly property color accent: "#0a84ff"
+    readonly property color system: Kirigami.Theme.highlightColor // offered in Settings as Plasma's own colour
+    readonly property string font: ["SF Pro Text", "SF Pro", "Inter", "Inter Variable"].find(f => Qt.fontFamilies().includes(f)) || Kirigami.Theme.defaultFont.family
 }

@@ -17,7 +17,7 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland) and macOS 12 or l
 
 If you had it as Lintel, this replaces that copy and moves its settings over.
 
-It tells you if a package is missing. On macOS it needs Python 3.10 or later (`brew install python`).
+It tells you if a package is missing. On Linux it uses the Inter font if you have it, which is the closest to Apple's (`sudo dnf install rsms-inter-fonts`). On macOS it needs Python 3.10 or later (`brew install python`).
 
 ## Linking Discord
 

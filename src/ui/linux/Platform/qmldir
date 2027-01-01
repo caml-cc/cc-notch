@@ -1,3 +1,2 @@
 module Platform
 singleton Look 1.0 Look.qml
-Glyph 1.0 Glyph.qml

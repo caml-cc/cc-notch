@@ -1,13 +1,12 @@
 import QtQuick
 import QtQuick.Shapes
 
-// macOS has no icon theme to borrow, so these are drawn here on a 24x24 grid, under the same names Linux uses.
+// Every icon, drawn here on a 24x24 grid so both systems look the same. The names are the freedesktop ones.
 // Each entry is [stroked path, filled path].
 Item {
     id: glyph
     property string source
     property color tint: "white"
-    property bool plain: false
     readonly property var art: ({
         "view-media-track": ["M9 17.5V5.5L19 3.5V15.5", "M9 17.5a2.8 2.8 0 1 1-5.6 0a2.8 2.8 0 1 1 5.6 0ZM19 15.5a2.8 2.8 0 1 1-5.6 0a2.8 2.8 0 1 1 5.6 0Z"],
         "dialog-messages": ["M5 5H19Q21 5 21 7V15Q21 17 19 17H11L6 21V17H5Q3 17 3 15V7Q3 5 5 5Z", ""],
@@ -18,8 +17,8 @@ Item {
         "adjustlevels": ["M3 8H11M17 8H21M3 16H7M13 16H21", "M17 8a3 3 0 1 1-6 0a3 3 0 1 1 6 0ZM13 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0Z"],
         "media-playback-start-symbolic": ["", "M7 4.5L19.5 12L7 19.5Z"],
         "media-playback-pause-symbolic": ["", "M6 5H10V19H6ZM14 5H18V19H14Z"],
-        "media-skip-backward-symbolic": ["M5 6V18", "M20 5.5V18.5L8 12Z"],
-        "media-skip-forward-symbolic": ["M19 6V18", "M4 5.5V18.5L16 12Z"],
+        "media-skip-backward-symbolic": ["", "M21.5 6V18L12 12ZM12 6V18L2.5 12Z"],
+        "media-skip-forward-symbolic": ["", "M2.5 6V18L12 12ZM12 6V18L21.5 12Z"],
         "audio-volume-high-symbolic": ["M15 9Q17 12 15 15M18 6Q22 12 18 18", "M3 9H7L12 5V19L7 15H3Z"],
         "audio-volume-muted-symbolic": ["M15.5 9.5L20.5 14.5M20.5 9.5L15.5 14.5", "M3 9H7L12 5V19L7 15H3Z"],
         "audio-input-microphone-symbolic": ["M5.5 11Q5.5 17 12 17Q18.5 17 18.5 11M12 17V21M8.5 21H15.5", "M9 6Q9 3 12 3Q15 3 15 6V11Q15 14 12 14Q9 14 9 11Z"],
@@ -38,7 +37,7 @@ Item {
     Shape {
         width: 24; height: 24; anchors.centerIn: parent; scale: Math.min(glyph.width, glyph.height) / 24
         preferredRendererType: Shape.CurveRenderer
-        ShapePath { strokeColor: glyph.art[0] ? glyph.tint : "transparent"; strokeWidth: 1.9; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathSvg { path: glyph.art[0] || "M0 0" } }
+        ShapePath { strokeColor: glyph.art[0] ? glyph.tint : "transparent"; strokeWidth: 1.7; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin; PathSvg { path: glyph.art[0] || "M0 0" } }
         ShapePath { strokeColor: "transparent"; fillColor: glyph.art[1] ? glyph.tint : "transparent"; PathSvg { path: glyph.art[1] || "M0 0" } }
     }
 }

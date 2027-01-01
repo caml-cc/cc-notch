@@ -19,7 +19,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/mail.py` mail over IMAP: `mail-setup`, the checking, and `MailBase`.
 - `src/plat_linux.py` MPRIS, notification monitoring, Klipper, wpctl, nmcli, PowerDevil.
 - `src/plat_mac.py` Spotify/Music, pasteboard, volume, Wi-Fi, window placement.
-- `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Glyph` (icons) and `Look` (accent, font).
+- `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
 QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Tools`, `Shape`, `Config`.
 
@@ -31,7 +31,8 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Tools`,
 - The window is as wide as the screen and the notch moves inside it. Only the edge and the screen belong to the window.
 - "lintel" is the old name. It stays only in `core.move_old_settings()` and `retire()` in `install.sh`.
 - `Notch.qml` must not import Kirigami, layershell or anything else that exists on one system. Put differences in `Platform/` or behind a property such as `Messages.available`.
-- A new icon name must also be drawn in `src/ui/mac/Platform/Glyph.qml`; macOS has no icon theme.
+- It should look like macOS on both systems: black, system greys, `Segments`, `Toggle` and `Card` rows. Don't use the desktop's icon theme; a new icon has to be drawn in `Glyph.qml`.
+- `Shape` in QML is our own object. Import QtQuick.Shapes under a name (`Vector`), or it hides ours and clicks stop passing through.
 - Don't name a QML property `on` plus a capital letter. Qt reads it as a signal handler, and on Fedora's Qt it silently comes back empty.
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.
 - The window is bigger than the notch. `Shape.set()` gets the visible rectangle so clicks elsewhere pass through; keep `reshape()` firing when its size changes.
