@@ -134,7 +134,7 @@ Item {
             Glyph { visible: !!btn.icon; anchors.verticalCenter: parent.verticalCenter; width: btn.label ? 17 : btn.size * btn.glyph; height: width; source: btn.icon; tint: btn.fg }
             T { visible: !!btn.label; anchors.verticalCenter: parent.verticalCenter; text: btn.label; color: btn.fg; font.pixelSize: btn.size < 30 ? 12 : 13; font.weight: Font.DemiBold } }
         HoverHandler { id: hov; cursorShape: Qt.PointingHandCursor }
-        TapHandler { id: tap; onTapped: btn.hit() }
+        TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: btn.hit() } // keeps the click to itself, or what the button lies on gets it too
         Accessible.role: Accessible.Button; Accessible.name: label || icon
     }
     component Toggle: Rectangle {
