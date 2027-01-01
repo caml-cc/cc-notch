@@ -41,8 +41,6 @@ struct Teller: TimelineProvider {
             } else if let until = first.said?.until, first.said?.running == true {
                 let end = Date(timeIntervalSince1970: until / 1000)
                 turns = [end, end - 599, end - 3599]; next = max(end, first.date).addingTimeInterval(5)  // the clock has a digit fewer from there
-            } else if let since = first.said?.since, first.said?.inCall == true {
-                let start = Date(timeIntervalSince1970: since / 1000); turns = [start + 600, start + 3600]  // and here one more
             }
             let later = Set(turns).filter { $0 > first.date && $0 < next }.sorted().prefix(20).map { Moment(date: $0, said: first.said, pictures: first.pictures) }
             completion(Timeline(entries: [first] + later, policy: .after(next)))
@@ -218,9 +216,6 @@ struct Board: View {
             if people.count > some { Text("+\(people.count - some)").font(font(13, .semibold)).frame(width: size, height: size).background(Circle().fill(raised)) }
         }
     }
-    @ViewBuilder func talked(_ dot: CGFloat) -> some View {
-        if let since = said.since { let start = Date(timeIntervalSince1970: since / 1000); DotClock(seconds: now.date.timeIntervalSince(start), dot: dot, counts: start...(start + 360000), down: false) }
-    }
     func buttons(_ height: CGFloat) -> some View {
         HStack(spacing: small ? 6 : 10) {
             pill(said.mute == true ? "microphone-sensitivity-muted-symbolic" : "audio-input-microphone-symbolic", said.mute == true ? "Unmute" : "Mute", Press("call", "mute"), on: said.mute == true, height: height, words: !small)
@@ -234,14 +229,14 @@ struct Board: View {
             HStack(alignment: .top, spacing: 10) {
                 faces(3, 44, 14, named: true).padding(.leading, 5)
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 7) { talked(3); channel }
+                channel
             }
             Spacer(minLength: 0)
             buttons(40)
         }
     }
     func smallCall(_ room: CGSize) -> some View {
-        VStack(alignment: .leading, spacing: 0) { talked(2.7); channel.padding(.top, 5); Spacer(minLength: 0); faces(3, 34, 8, named: false); Spacer(minLength: 0); buttons(32) }
+        VStack(alignment: .leading, spacing: 0) { channel; Spacer(minLength: 0); faces(3, 34, 8, named: false); Spacer(minLength: 0); buttons(32) }
     }
 
     // ---- focus

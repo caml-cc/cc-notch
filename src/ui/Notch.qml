@@ -54,14 +54,7 @@ Item {
     readonly property bool listening: Config.values.bars_follow_sound && (pillBars.live || wingBars.live)
     onListeningChanged: Sound.listen(listening)
     readonly property bool calling: Discord.inCall && has("call")
-    property real joined: 0
-    readonly property real since: Discord.began || joined // 0 from Discord means it isn't known yet
-    onSinceChanged: count()
-    function count() { talked = Math.max(0, Math.round((Date.now() - since) / 1000)) }
-    property int talked: 0 // seconds
-    readonly property string timer: { const two = n => String(n).padStart(2, "0"), h = Math.floor(talked / 3600); return (h ? h + ":" : "") + two(Math.floor(talked / 60) % 60) + ":" + two(talked % 60) }
-    onCallingChanged: if (calling) { joined = Date.now(); count(); if (!open && opt.call_first) tab = 7 } else if (tab === 7) tab = 0
-    Timer { interval: 1000; repeat: true; running: win.calling; onTriggered: win.count() }
+    onCallingChanged: if (calling) { if (!open && opt.call_first) tab = 7 } else if (tab === 7) tab = 0
     // What the closed notch says about the music: the line being sung, or else the title
     readonly property string said: opt.show_lyric && Music.line ? Music.line : opt.song_text === "none" || opt.song_text === "auto" && !Look.titled ? "" : opt.song_text === "both" && Music.artist ? Music.title + " – " + Music.artist : Music.title
     readonly property bool sung: !!(Music.line || Music.after)
@@ -448,6 +441,7 @@ Item {
             x: 13; width: parent.width - 26; height: win.opt.closed_height; spacing: 10;
             News {}
             Live { visible: win.calling }
+            T { visible: win.calling; Layout.fillWidth: true; Layout.preferredWidth: Math.min(implicitWidth, 150); text: Discord.channel; font.weight: Font.Medium }
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
             Cover { visible: win.song && !win.calling && win.opt.show_cover; size: win.opt.closed_height - 12 }
             Said { id: pillSaid; limit: win.opt.text_limit; Layout.fillWidth: true }
@@ -455,7 +449,6 @@ Item {
             Bars { id: pillBars; visible: win.song && !win.calling && win.opt.show_bars }
             Ring { visible: win.focusing && !win.calling }
             Remaining { visible: win.focusing && !win.calling && win.opt.focus_time; Layout.fillWidth: !win.song; horizontalAlignment: Text.AlignRight }
-            T { visible: win.calling && win.opt.call_time; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; text: win.timer; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
             T { id: clock; visible: Config.values.show_clock && !win.song && !win.calling && !win.focusing; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; font.weight: Font.Medium; font.features: { "tnum": 1 }
                 Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clock.text = win.timeNow() } }
         }
@@ -476,7 +469,6 @@ Item {
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
             Bars { id: wingBars; visible: win.song && !win.calling && win.opt.show_bars }
             Remaining { visible: win.focusing && !win.calling && win.opt.focus_time; font.pixelSize: 12 }
-            T { visible: win.calling && win.opt.call_time; text: win.timer; font.pixelSize: 12; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
         }
         // ---- a message or mail lands
         RowLayout {
@@ -811,9 +803,7 @@ Item {
                                     delegate: Column { required property var modelData; width: Math.max(60, Math.min(110, name.implicitWidth)); topPadding: 4; spacing: 6
                                         Face { who: modelData; anchors.horizontalCenter: parent.horizontalCenter }
                                         T { id: name; width: parent.width; height: people.tall - 60; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: 12; font.weight: Font.Medium; color: modelData.speaking ? win.ink : win.faint } } }
-                                ColumnLayout { spacing: 8
-                                    DotClock { Layout.alignment: Qt.AlignRight; time: win.timer; dot: 3.4 }
-                                    T { Layout.alignment: Qt.AlignRight; Layout.maximumWidth: 150; text: Discord.error || Discord.channel; color: Discord.error ? "#ffb3ae" : win.faint; font.pixelSize: 12 } } }
+                                T { Layout.alignment: Qt.AlignTop; Layout.topMargin: 4; Layout.maximumWidth: 150; text: Discord.error || Discord.channel; color: Discord.error ? "#ffb3ae" : win.faint } }
                             RowLayout { Layout.fillWidth: true; spacing: 10; uniformCellSizes: true
                                 Btn { Layout.fillWidth: true; size: 42; icon: Discord.mute ? "microphone-sensitivity-muted-symbolic" : "audio-input-microphone-symbolic"; label: Discord.mute ? "Unmute" : "Mute"; on: Discord.mute; onHit: Discord.toggleMute() }
                                 Btn { Layout.fillWidth: true; size: 42; icon: Discord.deaf ? "audio-volume-muted-symbolic" : "audio-headphones-symbolic"; label: Discord.deaf ? "Undeafen" : "Deafen"; on: Discord.deaf; onHit: Discord.toggleDeaf() }

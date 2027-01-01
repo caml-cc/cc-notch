@@ -98,7 +98,7 @@ struct Dots: Shape {
 }
 struct DotClock: View {
     let seconds: Double, dot: CGFloat
-    var counts: ClosedRange<Date>? = nil, down = true
+    var counts: ClosedRange<Date>? = nil
     static let font: Bool = {
         if let url = Bundle.main.url(forResource: "Dots", withExtension: "ttf") { CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) }
         return NSFont(name: "CCNotchDots", size: 12) != nil
@@ -110,10 +110,10 @@ struct DotClock: View {
     var body: some View {
         let text = Self.text(seconds), wide = Dots.units(text) * dot, high = dot * 8.8
         ZStack(alignment: .topLeading) {
-            if let counts, !Self.font { Text(timerInterval: counts, countsDown: down).font(.system(size: high, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5) }
+            if let counts, !Self.font { Text(timerInterval: counts, countsDown: true).font(.system(size: high, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5) }
             else {
                 Dots(text: text, dot: dot, all: true).fill(Color.white.opacity(0.12))
-                if let counts { Text(timerInterval: counts, countsDown: down).font(.custom("CCNotchDots", fixedSize: dot * 10)).multilineTextAlignment(.leading).lineLimit(1).frame(width: wide + dot * 6, height: high, alignment: .topLeading) }
+                if let counts { Text(timerInterval: counts, countsDown: true).font(.custom("CCNotchDots", fixedSize: dot * 10)).multilineTextAlignment(.leading).lineLimit(1).frame(width: wide + dot * 6, height: high, alignment: .topLeading) }
                 else { Dots(text: text, dot: dot).fill(Color.white) }
             }
         }.frame(width: wide, height: high, alignment: .topLeading)

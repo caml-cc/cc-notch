@@ -56,7 +56,7 @@ struct Said: Codable {
     struct Person: Codable { var name, avatar: String?; var mute, deaf: Bool? }
     var accent, status, title, artist, art, tint, channel, font: String?
     var playing, inCall, mute, deaf, running, started, off: Bool?
-    var length, zero, at, until, left, since: Double?
+    var length, zero, at, until, left: Double?
     var done, unread: Int?
     var items: [Item]?
     var people: [Person]?

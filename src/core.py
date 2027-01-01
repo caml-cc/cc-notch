@@ -195,7 +195,7 @@ class Discord(QObject):
         super().__init__()
         self.work, self.paths, self.buf, self.waiting = work, paths, b"", {}
         self._status, self._error, self._channel, self._people, self._mute, self._deaf = "offline", "", "", [], False, False
-        self.channel_id, self.speaking, self.talking, self._began = None, set(), False, 0.0
+        self.channel_id, self.speaking, self.talking = None, set(), False
         self.sock = QLocalSocket(self)
         self.sock.connected.connect(self.hello); self.sock.readyRead.connect(self.read); self.sock.disconnected.connect(self.gone)
         self.retry = QTimer(self, interval=4000); self.retry.timeout.connect(self.dial); self.retry.start(); QTimer.singleShot(0, self.dial)
@@ -207,7 +207,6 @@ class Discord(QObject):
     mute = prop(bool, "_mute", changed)
     deaf = prop(bool, "_deaf", changed)
     inCall = Property(bool, lambda s: s.channel_id is not None, notify=changed)
-    began = prop(float, "_began", changed)      # when you joined, in ms; 0 while it isn't known
 
     def set(self, status=None, error=""):
         if status: self._status = status
@@ -227,7 +226,7 @@ class Discord(QObject):
     def gone(self):
         self.buf, self.waiting, self.talking = b"", {}, False; self.leave_state()
         if self._status != "setup": self.set("offline", self._error)
-    def leave_state(self): self.channel_id, self._channel, self._people, self.speaking, self._began = None, "", [], set(), 0.0
+    def leave_state(self): self.channel_id, self._channel, self._people, self.speaking = None, "", [], set()
 
     # --- wire format: little-endian opcode, length, JSON
     def raw(self, op, obj):
@@ -261,7 +260,6 @@ class Discord(QObject):
         elif evt in ("VOICE_STATE_CREATE", "VOICE_STATE_UPDATE"): self.person(data)
         elif evt == "VOICE_STATE_DELETE":
             uid = (data.get("user") or {}).get("id"); self._people = [p for p in self._people if p["id"] != uid]; self.changed.emit()
-        elif evt == "VOICE_CONNECTION_STATUS": self.pinged(data)
         elif evt in ("SPEAKING_START", "SPEAKING_STOP"):
             (self.speaking.add if evt.endswith("START") else self.speaking.discard)(data.get("user_id"))
             self._people = [{**p, "speaking": p["id"] in self.speaking} for p in self._people]; self.changed.emit()
@@ -299,7 +297,7 @@ class Discord(QObject):
         self.set("ready")
         for e in ("VOICE_SETTINGS_UPDATE", "VOICE_CHANNEL_SELECT"): self.cmd("SUBSCRIBE", evt=e)
         self.cmd("GET_VOICE_SETTINGS", cb=lambda d, err: err or self.settings(d))
-        self.cmd("GET_SELECTED_VOICE_CHANNEL", cb=lambda d, err: err or self.fill(d, False))
+        self.cmd("GET_SELECTED_VOICE_CHANNEL", cb=lambda d, err: err or self.fill(d))
 
     # --- call state
     def settings(self, d):
@@ -311,23 +309,15 @@ class Discord(QObject):
             for e in self.CHANNEL_EVENTS: self.cmd("UNSUBSCRIBE", {"channel_id": self.channel_id}, evt=e)
         if not cid: self.leave_state(); self.changed.emit(); return
         self.cmd("GET_SELECTED_VOICE_CHANNEL", cb=lambda d, err: err or self.fill(d))
-    def fill(self, d, joined=True):
-        """joined: you joined just now. Otherwise the call was already going when the notch started."""
+    def fill(self, d):
         if not d.get("id"): self.leave_state(); self.changed.emit(); return
         new = d["id"] != self.channel_id
         self.channel_id, self._channel, self._people = d["id"], d.get("name") or "Call", []
-        if new:
-            self.speaking, self._began = set(), time.time() * 1000 if joined else 0.0
-            if not joined: self.cmd("SUBSCRIBE", evt="VOICE_CONNECTION_STATUS")
+        if new: self.speaking = set()
         for v in d.get("voice_states") or []: self.person(v, False)
         if new:
             for e in self.CHANNEL_EVENTS: self.cmd("SUBSCRIBE", {"channel_id": d["id"]}, evt=e)
         self.changed.emit()
-    def pinged(self, d):
-        """Discord doesn't say when you joined, but lists its pings since then, one every five seconds. The list gets long, so this stops listening after the first."""
-        if not self.channel_id or self._began: self.cmd("UNSUBSCRIBE", evt="VOICE_CONNECTION_STATUS"); return
-        times = [p["time"] for p in d.get("pings") or [] if isinstance(p, dict) and type(p.get("time")) in (int, float) and 1.4e12 < p["time"] <= time.time() * 1000]
-        if times: self._began = float(min(times)); self.cmd("UNSUBSCRIBE", evt="VOICE_CONNECTION_STATUS"); self.changed.emit()
     def person(self, v, emit=True):
         u, s = v.get("user") or {}, v.get("voice_state") or {}
         if not u.get("id"): return

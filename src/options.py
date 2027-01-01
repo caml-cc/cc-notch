@@ -56,7 +56,6 @@ GROUPS = [
         flip("show_bars", True, "Sound bars"),
         flip("message_icon", True, "Icon for new messages", only=("linux", "windows")),
         flip("mail_icon", True, "Icon for new mail"),
-        flip("call_time", True, "How long a call has lasted"),
         flip("focus_time", True, "Time left to focus", "Off leaves only the ring"),
         pick("clock_hours", "auto", "Clock", [["Auto", "auto"], ["24 h", "24"], ["12 h", "12"]], pill=True),
         flip("clock_seconds", False, "Seconds", pill=True),

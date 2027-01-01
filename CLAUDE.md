@@ -83,7 +83,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 
 Uses Discord's documented local RPC socket with the user's own application. Creds and tokens are in `~/.config/caml/cc-notch/discord.json`, mode 600. Never print, log or commit them. Don't use user tokens, client mods or another app's client ID.
 
-RPC gives no start time for a call: tried on 2027-01-02, also with `voice_start_time` and the events that bots get, which it refuses. When the notch starts during a call, `Discord.pinged()` takes the oldest ping in `VOICE_CONNECTION_STATUS` as when the user joined. That list was complete after 13 minutes; whether it has a limit isn't known.
+The notch shows no call time: the user had it removed, because Discord's RPC gives no start time (tried on 2027-01-02, also the events that bots get, which it refuses).
 
 Discord reports voice settings changed by one RPC app as locked to other RPC apps while it stays connected.
 

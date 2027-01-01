@@ -15,7 +15,6 @@ class Desk(QObject):
         self.timer = QTimer(self, singleShot=True, interval=40); self.timer.timeout.connect(self.flush)
         for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed"), ("calendar", "Calendar", "changed")):
             for s in signals: getattr(parts[part], s).connect(lambda k=kind: self.mark(k))
-        self.since = 0.0; parts["Discord"].changed.connect(self.talk); self.talk()
         conf.edited.connect(self.edited)
         app = QGuiApplication.instance()
         for s in (app.screenAdded, app.screenRemoved, app.primaryScreenChanged): s.connect(lambda _: QTimer.singleShot(500, self.changed.emit))
@@ -28,9 +27,6 @@ class Desk(QObject):
         if key == "widgets": self.changed.emit()
         if key in ("accent", "font", "hidden_tabs", "focus_minutes"):
             for k in KINDS: self.mark(k)
-    def talk(self):
-        if not self.parts["Discord"].inCall: self.since = 0.0
-        elif not self.since: self.since = time.time()
     def mark(self, kind):
         if kind in self.shown or self.waiting(kind): self.dirty.add(kind); self.timer.isActive() or self.timer.start()
     def flush(self):
@@ -46,7 +42,7 @@ class Desk(QObject):
             if abs(zero - self.zero) > .7: self.zero = zero
             d |= {"title": m.title, "artist": m.artist, "art": m.art, "tint": m.tint, "playing": m.playing, "length": round(m.length), "line": m.line, **({"zero": round(self.zero * 1000)} if m.playing else {"at": round(m.now())})}
         elif kind == "call":
-            c = p["Discord"]; d |= {"status": c.status, "inCall": c.inCall, "channel": c.channel, "mute": c.mute, "deaf": c.deaf, "people": c.people, "since": round(c.began or self.since * 1000)}
+            c = p["Discord"]; d |= {"status": c.status, "inCall": c.inCall, "channel": c.channel, "mute": c.mute, "deaf": c.deaf, "people": c.people}
         elif kind == "focus":
             f = p["Focus"]; d |= {"running": f.running, "started": f.started, "length": f.length, **({"until": round(f.ends * 1000)} if f.running else {"left": f.left})}
         elif kind == "todo": d |= {"items": p["Tasks"].items, "done": p["Tasks"].done}
