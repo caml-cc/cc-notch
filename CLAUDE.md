@@ -18,13 +18,14 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/core.py` everything shared: `Config`, `Discord`, `Focus`, `Tasks`, and the bases `MusicBase`, `MessagesBase`, `ToolsBase`.
 - `src/mail.py` mail over IMAP: `mail-setup`, the checking, and `MailBase`.
 - `src/store.py` links to files, by running the user's `cc-store upload` and `cc-store delete`. Which file has which ids is kept in `links.json`, so × on the shelf can delete them.
+- `src/shots.py` puts new screenshots on the shelf: watches the folder the system saves them in, on a worker, because macOS can hold the first look until the user allows it.
 - `src/sound.py` bar heights from what's playing: `Bands` measures, `SoundBase` starts and stops the listening.
 - `packaging/listener` the macOS app that hears other apps and sends the sound to `plat_mac.Sound` over a socket. `install.sh` builds it.
 - `src/plat_linux.py` MPRIS, notification monitoring, Klipper, wpctl, nmcli, PowerDevil.
 - `src/plat_mac.py` Spotify/Music, pasteboard, volume, Wi-Fi, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
-QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Store`, `Shape`, `Sound`, `Config`.
+QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Store`, `Shots`, `Shape`, `Sound`, `Config`.
 
 ## Rules that aren't obvious
 
@@ -63,10 +64,11 @@ Only through the `cc-store` command and its own settings: don't talk to the serv
 
 ## Privacy
 
-Messages, mail and clipboard stay in memory. Sound is captured only while the bars show and music plays, and is never kept. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail server, uploads by cc-store to the user's own server, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
+Messages, mail and clipboard stay in memory. Sound is captured only while the bars show and music plays, and is never kept. Screenshots are never opened except to draw their small picture, and only their place is saved. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail server, uploads by cc-store to the user's own server, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
 
 ## Status
 
 - Linux: runs on Fedora 44, Plasma 6.
 - macOS: `packaging/listener` has never been compiled on a Mac or run; check that it builds, asks for permission and sends sound.
+- macOS: screenshots to the shelf has not been tried on a Mac: the folder permission, the mark (`kMDItemIsScreenCapture`) and noticing new files.
 - macOS: written without a Mac to hand. Logic is tested against `tests/fake_macos`. Check on real hardware first: window sits over the housing and above the menu bar, clicks pass through beside it, hover opens it, file drag in and out, permission prompts.

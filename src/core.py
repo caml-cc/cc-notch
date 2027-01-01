@@ -30,6 +30,8 @@ DEFAULTS = {
     "show_lyric": True,        # the line being sung, in place of the title
     "open_delay": 110,         # milliseconds of hovering before it opens
     "close_delay": 380,
+    "screenshots": True,       # new ones go on the shelf
+    "screenshot_peek": True,
     "focus_minutes": 25,
     "focus_sound": True,       # when the time is up
     "hidden_tabs": [],         # any of: call, music, focus, todo, messages, mail, clipboard, shelf, controls
@@ -429,7 +431,7 @@ class ToolsBase(QObject):
     volume = prop(float, "_vol", changed); volumeMuted = prop(bool, "_volMuted", changed)
     wifi = prop(str, "_wifi", changed); ssid = prop(str, "_ssid", changed); brightness = prop(float, "_bright", changed)
     brightnessNote = Property(str, lambda s: s.BRIGHTNESS_NOTE, constant=True)
-    shelf = Property("QVariantList", lambda s: [{"url": u, "name": QUrl(u).fileName() or u, "gone": not os.path.exists(QUrl(u).toLocalFile())} for u in s._shelf], notify=shelfChanged)
+    shelf = Property("QVariantList", lambda s: [{"url": u, "strict": bytes(QUrl(u).toEncoded()).decode(), "name": QUrl(u).fileName() or u, "gone": not os.path.exists(QUrl(u).toLocalFile())} for u in s._shelf], notify=shelfChanged)
 
     # shelf: remembers where files are, never copies or moves them
     def save(self): write_private(STATE / "shelf.json", self._shelf); self.shelfChanged.emit()
@@ -439,6 +441,7 @@ class ToolsBase(QObject):
             s = (u if isinstance(u, QUrl) else QUrl(str(u))).toString()
             if s.startswith("file://") and s not in self._shelf: self._shelf.append(s)
         self.save()
+    def putFirst(self, u): self._shelf = [u] + [x for x in self._shelf if x != u]; self.save()
     @Slot(str)
     def dropFile(self, u):
         if u in self._shelf: self._shelf.remove(u); self.save()

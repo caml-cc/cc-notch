@@ -83,6 +83,7 @@ Item {
     Connections { target: Mail; function onArrived() { if (win.open && win.tab === 5) Mail.read(); else if (!win.open && win.has("mail") && Config.values.mail_peek) win.peekAt(Mail.items.filter(m => m.new), 5) } }
     Connections { target: Focus; function onFinished() { if (!win.open) win.peekAt([{ app: "Focus", title: "Time's up", text: Config.values.focus_minutes + " minutes done. Take a break." }], 8) } }
     Connections { target: Store; function onFinished(title, text) { if (!win.open) win.peekAt([{ app: "cc-store", title: title, text: text }], 3) } }
+    Connections { target: Shots; function onArrived(name, url) { if (!win.open && Config.values.screenshot_peek) win.peekAt([{ app: "Shelf", title: "Screenshot", text: name, picture: url }], 3) } }
     Connections { target: Config; function onEdited(key) { if (["screen", "edge", "position"].includes(key)) { win.settling = true; settled.restart(); if (!win.pointer) closer.restart() } } }
     Timer { id: settled; interval: 2500; onTriggered: win.settling = false }
     Timer { id: peekEnd; interval: Config.values.peek_seconds * 1000; onTriggered: win.peek = false }
@@ -168,6 +169,8 @@ Item {
             Glyph { anchors.centerIn: parent; width: parent.width * .7; height: width; source: face.who.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: "white" } }
     }
     component Art: Image { asynchronous: true; visible: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: 192 }
+    // A small look at a picture file, whole rather than cropped
+    component Thumb: Image { asynchronous: true; cache: false; fillMode: Image.PreserveAspectFit; sourceSize: Qt.size(220, 220) }
     component Cover: Rectangle {
         id: cover
         property int size: 78
@@ -420,7 +423,8 @@ Item {
         // ---- a message or mail lands
         RowLayout {
             x: 20; y: win.cutHeight; width: 470 - 42; height: 82; spacing: 16; visible: win.peek && !win.open
-            Rectangle { visible: win.noteTab === 8 || win.noteTab === 3; implicitWidth: 54; implicitHeight: 54; radius: 27; color: win.raised; Glyph { anchors.centerIn: parent; width: 28; height: 28; source: win.noteTab === 3 ? "insert-link" : "chronometer"; tint: win.ink } }
+            Thumb { id: noteThumb; visible: status === Image.Ready; source: win.note.picture || ""; Layout.preferredWidth: 88; Layout.preferredHeight: 56 }
+            Rectangle { implicitWidth: 54; implicitHeight: 54; radius: 27; color: win.raised; visible: (win.noteTab === 8 || win.noteTab === 3) && noteThumb.status !== Image.Ready; Glyph { anchors.centerIn: parent; width: 28; height: 28; source: win.note.picture ? "image-x-generic" : win.noteTab === 3 ? "insert-link" : "chronometer"; tint: win.ink } }
             Face { visible: win.noteTab !== 8 && win.noteTab !== 3; who: ({ name: win.note.title || "?", avatar: "" }); size: 54; ring: Qt.lighter(win.noteShade, 1.15)
                 Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -3; width: 24; height: 24; radius: 12; color: "black"
                     Rectangle { anchors.fill: parent; anchors.margins: 2; radius: 10; color: win.noteShade; Glyph { anchors.centerIn: parent; width: 12; height: 12; source: win.noteTab === 5 ? "mail-message" : "dialog-messages"; tint: "white" } } } }
@@ -513,16 +517,18 @@ Item {
                             Half { icon: "folder"; label: "Keep here"; on: !files.link }
                             Half { x: width + 8; icon: "insert-link"; label: "Get a link"; on: files.link } }
                         Rectangle { id: shelf; visible: !files.containsDrag; width: parent.width; height: parent.height - (Store.note ? 26 : 0); radius: 16; color: win.card
-                        Empty { anchors.fill: parent; visible: !Tools.shelf.length; text: "Drop files here\nTo drag out later, or to get a link" }
+                        Empty { anchors.fill: parent; visible: !Tools.shelf.length; text: "Drop files here\nTo drag out later, or to get a link" + (Config.values.screenshots ? ". Screenshots come by themselves." : "") }
                         GridView { anchors.fill: parent; anchors.margins: 8; clip: true; cellWidth: 104; cellHeight: 92; model: Tools.shelf
                             delegate: Item { id: cell; required property var modelData; readonly property string job: Store.jobs[modelData.url] || ""; width: 100; height: 88; opacity: modelData.gone ? .4 : 1
                                 readonly property bool linked: !!Store.linked[modelData.url]; readonly property bool working: ["waiting", "sending", "deleting"].includes(job)
                                 Rectangle { anchors.fill: parent; radius: 10; color: fh.hovered ? win.raised : "transparent" }
                                 HoverHandler { id: fh }
-                                Item { id: ghost; Drag.active: dh.active; Drag.dragType: Drag.Automatic; Drag.supportedActions: Qt.CopyAction; Drag.mimeData: ({ "text/uri-list": cell.modelData.url + "\r\n" }) }
+                                Item { id: ghost; Drag.active: dh.active; Drag.dragType: Drag.Automatic; Drag.supportedActions: Qt.CopyAction; Drag.mimeData: ({ "text/uri-list": cell.modelData.strict + "\r\n" }) }
                                 DragHandler { id: dh; target: null; enabled: !cell.modelData.gone }
                                 TapHandler { onTapped: Tools.openFile(cell.modelData.url) }
-                                Glyph { anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 42; height: 42; tint: win.ink; source: /\.(png|jpe?g|webp|gif|svg)$/i.test(cell.modelData.name) ? "image-x-generic" : /\.(mp4|mkv|webm|mov)$/i.test(cell.modelData.name) ? "video-x-generic" : /\.(zip|gz|xz|7z|zst)$/i.test(cell.modelData.name) ? "package-x-generic" : "text-x-generic" }
+                                readonly property bool picture: /\.(png|jpe?g|webp|gif|svg|heic|avif)$/i.test(modelData.name)
+                                Thumb { id: thumb; x: 8; y: 7; width: 84; height: 48; source: cell.picture && !cell.modelData.gone ? cell.modelData.url : "" }
+                                Glyph { visible: thumb.status !== Image.Ready; anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 42; height: 42; tint: win.ink; source: cell.picture ? "image-x-generic" : /\.(mp4|mkv|webm|mov)$/i.test(cell.modelData.name) ? "video-x-generic" : /\.(zip|gz|xz|7z|zst)$/i.test(cell.modelData.name) ? "package-x-generic" : "text-x-generic" }
                                 T { x: 6; y: 60; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle; text: ({ waiting: "Waiting", sending: "Uploading…", deleting: "Deleting…", done: "Link copied", failed: "Didn't upload" })[cell.job] || cell.modelData.name; color: cell.job === "done" ? win.live : cell.job === "failed" ? win.stop : win.ink; font.pixelSize: 11 }
                                 Btn { visible: fh.hovered && !cell.working; anchors.right: parent.right; size: 20; icon: "window-close-symbolic"; Accessible.name: cell.linked ? "Delete its link" : "Take off the shelf"; onHit: Store.remove(cell.modelData.url) }
                                 Btn { visible: (cell.linked || fh.hovered) && !cell.working; enabled: !cell.modelData.gone; on: cell.linked; tint: win.live; size: 20; glyph: .65; icon: "insert-link"; Accessible.name: "Get a link"; onHit: Store.send([cell.modelData.url]) } } } }
@@ -605,6 +611,7 @@ Item {
                                         Repeater { model: [["WhatsApp", ["whatsapp", "zapzap"]], ["Telegram", ["telegram"]], ["Discord", ["discord"]], ["Signal", ["signal"]], ["Slack", ["slack"]], ["Element", ["element"]]]
                                             Btn { required property var modelData; readonly property var apps: Config.values.message_apps; size: 24; label: modelData[0]; on: modelData[1].some(a => apps.includes(a))
                                                 onHit: Config.set("message_apps", on ? apps.filter(a => !modelData[1].includes(a)) : apps.concat(modelData[1])) } } }
+                                    Flip { visible: win.has("shelf"); label: "Screenshots go on the shelf"; note: Shots.note || "The newest five, until you take them off"; key: "screenshots" }
                                     Flip { label: "Lyrics"; note: "Sends song titles to lrclib.net"; key: "lyrics" }
                                 }
                                 Item { Layout.fillHeight: true }
@@ -613,6 +620,7 @@ Item {
                                 Card {
                                     Flip { label: "Drop down for messages"; key: "message_peek"; visible: Messages.available }
                                     Flip { label: "Drop down for mail"; key: "mail_peek" }
+                                    Flip { visible: win.has("shelf") && Config.values.screenshots; label: "Drop down for screenshots"; key: "screenshot_peek" }
                                     Flip { label: "Sound when focus ends"; key: "focus_sound" }
                                     Pick { label: "Stay down for"; key: "peek_seconds"; options: [["3 s", 3], ["5 s", 5], ["8 s", 8], ["15 s", 15]] }
                                 }

@@ -7,7 +7,7 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland) and macOS 12 or l
 - **WhatsApp and Telegram messages** as they arrive (Linux)
 - **New mail** from any IMAP account
 - A **focus timer** and a **to-do list**
-- **Clipboard history**, a **file shelf** that can also give you a link to a file, volume, Wi-Fi, brightness (Linux)
+- **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, volume, Wi-Fi, brightness (Linux)
 
 ## Install
 
@@ -61,6 +61,15 @@ This runs your [cc-store](https://github.com/caml-cc/cc-store) command, with its
 - The notch wraps the camera housing when it's at the top centre, and is a plain pill anywhere else.
 - The bars beside the song follow the music on macOS 14.2 or later. The installer builds a small app for it with Apple's command line tools, and macOS asks once whether cc-notch may record system audio. Without that they just sway.
 - macOS asks before cc-notch may control Spotify or Music, and may ask about the clipboard.
+
+## Screenshots
+
+A new screenshot goes on the shelf by itself, and the notch drops down for a moment to show it. Hover to drag it into a chat or get a link to it. It isn't copied, moved or uploaded: the shelf only remembers where it is. The newest five stay, and any with a link; older ones leave the shelf but stay on your computer.
+
+- **macOS** asks once whether cc-notch (it may say Python) can see your Desktop, or whichever folder you save screenshots in. The screenshot arrives when the small picture in the corner of the screen is gone; swipe it away to have it at once.
+- **KDE:** Spectacle only saves when you press Save, unless you turn on saving automatically in its settings. Screenshots that are only copied don't show up.
+
+If you said no, allow it under System Settings > Privacy & Security > Files and Folders. Turn it off under Content, or only the drop-down under Alerts.
 
 ## Settings
 

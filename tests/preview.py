@@ -3,7 +3,7 @@
 import os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
-import core, mail, sound, store
+import core, mail, shots, sound, store
 from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtQuick import QQuickView
@@ -22,6 +22,7 @@ class ShapeStub(QObject):
 C = core.Config(); E = mail.MailBase(work, C); E.timer.stop()
 D, M, S, T = Call(work, lambda: []), core.MusicBase(work, False), Messages(), core.ToolsBase(work)
 parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Sound": sound.SoundBase(), "Config": C, "Mail": E, "Focus": core.Focus(C), "Tasks": core.Tasks(), "Store": store.Store(work, lambda text: None, T.dropFile)}
+shots.Shots.folder = staticmethod(lambda: core.STATE / "nowhere"); parts["Shots"] = shots.Shots(work, C, T, parts["Store"])
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
 cut = (180, 32) if system == "mac" else (0, 0)
@@ -48,6 +49,7 @@ T.addFiles([(Path(__file__).resolve().parent.parent / "README.md").as_uri(), "fi
 U = parts["Store"]; U._jobs = {T.shelf[0]["url"]: "sending", T.shelf[1]["url"]: "done"}; U._busy = True; U._note = ""; U.changed.emit(); shot("open-shelf-link")
 U._jobs, U._busy, U._status, U._note = {}, False, "missing", store.MISSING; U.changed.emit(); shot("open-shelf-missing"); U._status, U._note = "setup", store.EMPTY; U.changed.emit(); shot("open-shelf-setup"); U._note = ""; U.changed.emit()
 root.setProperty("open", False); U.finished.emit("Link copied", "README.md"); shot("link-peek"); root.setProperty("peek", False); root.setProperty("open", True)
+T.putFirst((core.CONF / "cover.png").as_uri()); root.setProperty("tab", 3); shot("open-shelf-picture"); root.setProperty("open", False); parts["Shots"].arrived.emit("Screenshot 2027-01-01 at 21.04.11.png", (core.CONF / "cover.png").as_uri()); shot("screenshot-peek"); root.setProperty("peek", False); root.setProperty("open", True)
 T._vol, T._wifi, T._ssid = .58, "enabled", "Home"; T.changed.emit(); root.setProperty("tab", 4); shot("open-controls")
 F, K = parts["Focus"], parts["Tasks"]; root.setProperty("tab", 8); shot("open-focus"); F.toggle(); F.ends -= 395; F.tick(); shot("open-focus-running")
 root.setProperty("tab", 9); shot("open-todo-empty"); [K.add(x) for x in ("book the dentist", "gym at 6", "water the plants")]; K.toggle(K.items[0]["id"]); shot("open-todo")

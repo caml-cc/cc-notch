@@ -4,7 +4,7 @@ import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import core, mail, store
+import core, mail, shots, store
 
 def main():
     core.move_old_settings()
@@ -27,6 +27,7 @@ def main():
     conf, work = core.Config(), core.Worker()
     parts = {"Discord": core.Discord(work, system.discord_paths), **system.build(work, conf), "Focus": core.Focus(conf, system.chime), "Tasks": core.Tasks(), "Config": conf}
     parts["Store"] = store.Store(work, parts["Tools"].copy, parts["Tools"].dropFile)
+    parts["Shots"] = shots.Shots(work, conf, parts["Tools"], parts["Store"])
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)
     engine.load(QUrl.fromLocalFile(str(HERE / "ui" / system.UI / "Main.qml")))
@@ -37,6 +38,7 @@ def main():
     def apply(key):  # the rest is read from Config as it's needed
         if key == "lyrics": parts["Music"].setLyrics(conf[key])
         elif key == "message_apps": parts["Messages"].listenFor(conf[key])
+        elif key in ("screenshots", "hidden_tabs"): parts["Shots"].apply()
         elif key in ("screen", "edge", "position", "over_fullscreen"): parts["Shape"].arrange()
     conf.edited.connect(apply)
     code = app.exec(); del engine  # the interface goes before the objects it reads
