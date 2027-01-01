@@ -78,7 +78,7 @@ Item {
     // Just as tall as what's on the tab
     readonly property int bodyHeight: { const list = (l, n) => n ? Math.max(50, Math.min(opt.list_height, l.contentHeight)) : 110
         switch (tab) { case 0: return sung && Config.values.lyrics ? 168 : 108; case 1: return list(messageList, Messages.items.length); case 2: return list(clipList, Tools.clips.length); case 3: return (Tools.shelf.length > 5 ? 206 : 110) + (Store.note ? 26 : 0)
-        case 4: return Math.min(370, controls.implicitHeight); case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 10: return list(agendaList, Calendar.items.length) + (agendaNote.visible ? 24 : 0); case 7: return calling ? 130 : 84; case 8: return 76; case 9: return Math.min(opt.list_height, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
+        case 4: return Math.min(370, controls.implicitHeight); case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 10: return list(agendaList, Calendar.items.length) + (agendaNote.visible ? 24 : 0); case 7: return calling ? people.tall + 56 : 84; case 8: return 76; case 9: return Math.min(opt.list_height, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
     readonly property rect goal: Qt.rect(Math.round((width - goalWidth) * Config.values.position / 100), low ? height - goalHeight : 0, goalWidth, goalHeight)
     onGoalChanged: Qt.callLater(reshape)
     function enter() {
@@ -801,10 +801,13 @@ Item {
                     Item {
                         ColumnLayout { anchors.fill: parent; visible: win.calling; spacing: 14
                             RowLayout { Layout.fillWidth: true; spacing: 12
-                                ListView { Layout.fillWidth: true; Layout.preferredHeight: 74; orientation: ListView.Horizontal; spacing: 14; clip: true; model: Discord.people; leftMargin: 4
+                                ListView { id: people; Layout.fillWidth: true; Layout.preferredHeight: tall; orientation: ListView.Horizontal; spacing: 14; clip: true; model: Discord.people; leftMargin: 4
+                                    // Arabic and some other scripts need taller lines than Latin does, so this has all the names in it to see how tall
+                                    readonly property int tall: Math.max(74, 60 + Math.ceil(line.implicitHeight))
+                                    T { id: line; visible: false; text: Discord.people.map(p => p.name).join(" "); font.pixelSize: 12; font.weight: Font.Medium }
                                     delegate: Column { required property var modelData; width: Math.max(60, Math.min(110, name.implicitWidth)); topPadding: 4; spacing: 6
                                         Face { who: modelData; anchors.horizontalCenter: parent.horizontalCenter }
-                                        T { id: name; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: 12; font.weight: Font.Medium; color: modelData.speaking ? win.ink : win.faint } } }
+                                        T { id: name; width: parent.width; height: people.tall - 60; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: 12; font.weight: Font.Medium; color: modelData.speaking ? win.ink : win.faint } } }
                                 ColumnLayout { spacing: 8
                                     DotClock { Layout.alignment: Qt.AlignRight; time: win.timer; dot: 3.4 }
                                     T { Layout.alignment: Qt.AlignRight; Layout.maximumWidth: 150; text: Discord.error || Discord.channel; color: Discord.error ? "#ffb3ae" : win.faint; font.pixelSize: 12 } } }
