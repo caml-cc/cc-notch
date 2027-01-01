@@ -1,5 +1,5 @@
 """The bars' sound: measuring it, and listening only while it's wanted."""
-import array, math, queue, sys, unittest
+import array, math, queue, random, sys, unittest
 from test_core import Base, core, until
 import sound
 
@@ -15,16 +15,24 @@ class Sound(sound.SoundBase):
     def source(self): self.taps.append(Tap()); return self.taps[-1]
 
 class BandsTest(unittest.TestCase):
+    def after(self, b, samples, times):
+        for _ in range(times): v = b.feed(samples)
+        return v
     def test_each_pitch_moves_its_own_bar(self):
+        chord = [sum(x) for x in zip(*(tone(hz, 300) for hz in (80, 300, 900, 2500)))]
         for i, hz in enumerate((80, 300, 900, 2500)):
-            v = sound.Bands().feed(tone(hz, 9000)); self.assertEqual(v.index(max(v)), i, (hz, v)); self.assertGreater(v[i], .9)
+            b = sound.Bands(); self.after(b, chord, 40); v = self.after(b, [x + y for x, y in zip(chord, tone(hz, 9000))], 5); self.assertEqual(v.index(max(v)), i, (hz, v)); self.assertGreater(v[i], .85)
     def test_quiet_music_counts_and_silence_does_not(self):
-        b = sound.Bands(); self.assertEqual(b.feed(tone(80, 0)), [0] * 4); [b.feed(tone(80, 9000)) for _ in range(3)]
-        self.assertEqual(b.feed(tone(80, 90))[0] < 1, True)
-        for _ in range(900): v = b.feed(tone(80, 300))
-        self.assertGreater(v[0], .9)
-        for _ in range(9): v = b.feed(tone(80, 0))
-        self.assertEqual(v, [0] * 4)
+        b = sound.Bands(); self.assertEqual(b.feed(tone(80, 0)), [0] * 4); self.after(b, tone(80, 9000), 30); self.after(b, tone(80, 300), 300)
+        low = self.after(b, tone(80, 150), 9)[0]; self.assertGreater(self.after(b, tone(80, 600), 4)[0], low + .4); self.assertLess(max(self.after(b, tone(80, 0), 50)), .01)
+    def test_bars_do_not_vibrate(self):
+        rnd = random.Random(1); b = sound.Bands(); rows = [b.feed([rnd.gauss(0, 3000) for _ in range(sound.N)]) for _ in range(400)][90:]  # ten seconds of steady hiss
+        for bar in zip(*rows):
+            turns, way, end = 0, 0, bar[0]
+            for v in bar:
+                if (v - end) * way >= 0 and v != end: way, end = way or (1 if v > end else -1), v
+                elif abs(v - end) > .08: turns, way, end = turns + 1, -way, v  # a pixel the other way
+            self.assertLess(turns / 10, 5)
 
 class ListeningTest(Base):
     def test_listens_only_while_wanted(self):

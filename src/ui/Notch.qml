@@ -218,7 +218,7 @@ Item {
                 width: 3; height: 3 + 12 * level; radius: 1.5; anchors.verticalCenter: parent.verticalCenter; anchors.alignWhenCentered: false; color: win.ink; antialiasing: true
                 NumberAnimation { id: ease; target: bar; property: "level"; easing.type: bars.follow ? Easing.OutSine : Easing.InOutSine; onFinished: if (bars.live) bar.sway() }
                 Connections { target: bars; function onLiveChanged() { bar.sway() } function onFollowChanged() { bar.sway() } }
-                Connections { target: Sound; enabled: bars.follow; function onLevels(l) { bar.go(l[bar.index], 70) } }
+                Connections { target: Sound; enabled: bars.follow; function onLevels(l) { bar.go(l[bar.index], 120) } }
                 Component.onCompleted: if (bars.live) sway()
             } }
     }

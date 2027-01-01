@@ -5,14 +5,15 @@ from core import prop
 
 RATE, N = 8000, 256  # 16-bit mono, which is plenty for four bars; 31 looks a second
 EDGES = (1, 5, 16, 45, 122)  # bass, low, middle, high: 31 to 3800 Hz
-RANGE, QUIET = 24, -50  # decibels: what a bar spans, and below which it isn't worth showing
+SPAN, QUIET = 10, -50  # decibels: the least a bar spans, so steady sound doesn't make it shake, and below which there's nothing to show
 
 class Bands:
-    """Heights from 0 to 1. Each bar is measured against its own recent loudest, so quiet music moves them too."""
+    """Heights from 0 to 1. Each bar spans its own recent quietest to loudest, so quiet music moves them too.
+    Single looks at music jump about by several decibels, so they're averaged a little and the bars ease towards them; without that they vibrate."""
     HANN = [.5 - .5 * math.cos(2 * math.pi * i / N) for i in range(N)]
     ORDER = [int(f"{i:0{N.bit_length() - 1}b}"[::-1], 2) for i in range(N)]
     TURN = [cmath.exp(-2j * math.pi * i / N) for i in range(N // 2)]
-    def __init__(self): self.top, self.now = [QUIET] * 4, [0.0] * 4
+    def __init__(self): self.power, self.low, self.high, self.now = [0.0] * 4, [None] * 4, [None] * 4, [0.0] * 4
     def spectrum(self, x):  # a plain FFT: half a percent of a core, and saves everyone installing numpy
         a, half = [x[i] * self.HANN[i] for i in self.ORDER], 1
         while half < N:
@@ -24,9 +25,13 @@ class Bands:
     def feed(self, samples):
         s = self.spectrum(samples)
         for i in range(4):
-            db = 10 * math.log10(sum(abs(v) ** 2 for v in s[EDGES[i]:EDGES[i + 1]]) / (32768 * N / 4) ** 2 + 1e-12)
-            self.top[i] = max(QUIET, db, self.top[i] - .08)
-            self.now[i] = max(0.0, min(1.0, 1 - (self.top[i] - db) / RANGE), self.now[i] - .14)  # up at once, down gently
+            self.power[i] += (sum(abs(v) ** 2 for v in s[EDGES[i]:EDGES[i + 1]]) / (32768 * N / 4) ** 2 - self.power[i]) * .5
+            db, to = 10 * math.log10(self.power[i] + 1e-12), 0.0
+            if db > QUIET:
+                low, high = (db, db) if self.low[i] is None else (self.low[i], self.high[i])
+                self.low[i], self.high[i] = low, high = min(db, low + .02 * (db - low)), max(db, high - .02 * (high - db))
+                to = (db - (low + high) / 2) / max(SPAN, high - low) + .5
+            self.now[i] += (to - self.now[i]) * (.6 if to > self.now[i] else .2)  # up quickly, down gently
         return list(self.now)
 
 class SoundBase(QObject):
