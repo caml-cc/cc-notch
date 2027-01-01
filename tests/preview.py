@@ -21,7 +21,7 @@ class ShapeStub(QObject):
     def type(self, on): pass
 C = core.Config(); E = mail.MailBase(work, C); E.timer.stop()
 D, M, S, T = Call(work, lambda: []), core.MusicBase(work, False), Messages(), core.ToolsBase(work)
-parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Sound": sound.SoundBase(), "Config": C, "Mail": E, "Focus": core.Focus(C), "Tasks": core.Tasks(), "Store": store.Store(work, lambda text: None)}
+parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Sound": sound.SoundBase(), "Config": C, "Mail": E, "Focus": core.Focus(C), "Tasks": core.Tasks(), "Store": store.Store(work, lambda text: None, T.dropFile)}
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
 cut = (180, 32) if system == "mac" else (0, 0)

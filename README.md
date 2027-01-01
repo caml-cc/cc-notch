@@ -48,6 +48,8 @@ The list is kept in `~/.local/state/cc-notch/todo.json`.
 
 Drag a file or folder onto the notch and drop it on **Get a link**, or hover a file on the shelf and press the link button. It's uploaded to your own server and the link is copied. Dropping on **Keep here** uploads nothing.
 
+Files with a link have a green mark. Pressing × on one deletes it from your server with `cc-store delete`, so the link stops working, and takes it off the shelf. The file on your computer stays.
+
 This runs your [cc-store](https://github.com/caml-cc/cc-store) command, with its settings in `~/.config/caml/cc-store/config.toml`. Without cc-store the notch can't make links; the installer offers to download it. The server at the other end is [fs](https://github.com/caml-cc/fs). Anyone with a link can download the file until the server deletes it.
 
 ## What differs on macOS

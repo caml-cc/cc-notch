@@ -516,15 +516,16 @@ Item {
                         Empty { anchors.fill: parent; visible: !Tools.shelf.length; text: "Drop files here\nTo drag out later, or to get a link" }
                         GridView { anchors.fill: parent; anchors.margins: 8; clip: true; cellWidth: 104; cellHeight: 92; model: Tools.shelf
                             delegate: Item { id: cell; required property var modelData; readonly property string job: Store.jobs[modelData.url] || ""; width: 100; height: 88; opacity: modelData.gone ? .4 : 1
+                                readonly property bool linked: !!Store.linked[modelData.url]; readonly property bool working: ["waiting", "sending", "deleting"].includes(job)
                                 Rectangle { anchors.fill: parent; radius: 10; color: fh.hovered ? win.raised : "transparent" }
                                 HoverHandler { id: fh }
                                 Item { id: ghost; Drag.active: dh.active; Drag.dragType: Drag.Automatic; Drag.supportedActions: Qt.CopyAction; Drag.mimeData: ({ "text/uri-list": cell.modelData.url + "\r\n" }) }
                                 DragHandler { id: dh; target: null; enabled: !cell.modelData.gone }
                                 TapHandler { onTapped: Tools.openFile(cell.modelData.url) }
                                 Glyph { anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 42; height: 42; tint: win.ink; source: /\.(png|jpe?g|webp|gif|svg)$/i.test(cell.modelData.name) ? "image-x-generic" : /\.(mp4|mkv|webm|mov)$/i.test(cell.modelData.name) ? "video-x-generic" : /\.(zip|gz|xz|7z|zst)$/i.test(cell.modelData.name) ? "package-x-generic" : "text-x-generic" }
-                                T { x: 6; y: 60; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle; text: ({ waiting: "Waiting", sending: "Uploading…", done: "Link copied", failed: "Didn't upload" })[cell.job] || cell.modelData.name; color: cell.job === "done" ? win.live : cell.job === "failed" ? win.stop : win.ink; font.pixelSize: 11 }
-                                Btn { visible: fh.hovered; anchors.right: parent.right; size: 20; icon: "window-close-symbolic"; onHit: Tools.dropFile(cell.modelData.url) }
-                                Btn { visible: fh.hovered && !cell.modelData.gone && !["waiting", "sending"].includes(cell.job); size: 20; glyph: .65; icon: "insert-link"; Accessible.name: "Get a link"; onHit: Store.send([cell.modelData.url]) } } } }
+                                T { x: 6; y: 60; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle; text: ({ waiting: "Waiting", sending: "Uploading…", deleting: "Deleting…", done: "Link copied", failed: "Didn't upload" })[cell.job] || cell.modelData.name; color: cell.job === "done" ? win.live : cell.job === "failed" ? win.stop : win.ink; font.pixelSize: 11 }
+                                Btn { visible: fh.hovered && !cell.working; anchors.right: parent.right; size: 20; icon: "window-close-symbolic"; Accessible.name: cell.linked ? "Delete its link" : "Take off the shelf"; onHit: Store.remove(cell.modelData.url) }
+                                Btn { visible: (cell.linked || fh.hovered) && !cell.working; enabled: !cell.modelData.gone; on: cell.linked; tint: win.live; size: 20; glyph: .65; icon: "insert-link"; Accessible.name: "Get a link"; onHit: Store.send([cell.modelData.url]) } } } }
                     }
 
                     Item {

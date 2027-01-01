@@ -26,7 +26,7 @@ def main():
     if problem: sys.exit(problem)
     conf, work = core.Config(), core.Worker()
     parts = {"Discord": core.Discord(work, system.discord_paths), **system.build(work, conf), "Focus": core.Focus(conf, system.chime), "Tasks": core.Tasks(), "Config": conf}
-    parts["Store"] = store.Store(work, parts["Tools"].copy)
+    parts["Store"] = store.Store(work, parts["Tools"].copy, parts["Tools"].dropFile)
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)
     engine.load(QUrl.fromLocalFile(str(HERE / "ui" / system.UI / "Main.qml")))
