@@ -9,6 +9,7 @@ HOSTS = {"gmail.com": "imap.gmail.com", "googlemail.com": "imap.gmail.com", "icl
          "yahoo.com": "imap.mail.yahoo.com", "fastmail.com": "imap.fastmail.com", "aol.com": "imap.aol.com", "gmx.com": "imap.gmx.com", "zoho.com": "imap.zoho.com"}
 MICROSOFT = ("outlook.com", "hotmail.com", "live.com", "msn.com")
 SHOWN = 20
+SOON = 300  # seconds after new mail in which it looks more often
 
 class Refused(Exception): """The server turned the sign-in down."""
 
@@ -99,13 +100,15 @@ def stamp(t):
 
 class Account:
     """One inbox, and how far it has been read. Lives on the interface thread; only check() runs elsewhere."""
-    def __init__(self, creds): self.creds, self.address, self.status, self.items, self.unread, self.fresh, self.busy = creds, creds["address"], "checking", [], 0, 0, False; self.top, self.box, self.due, self.looked = None, None, 0.0, 0.0
+    def __init__(self, creds): self.creds, self.address, self.status, self.items, self.unread, self.fresh, self.busy = creds, creds["address"], "checking", [], 0, set(), False; self.top, self.box, self.due, self.looked, self.came = None, None, 0.0, 0.0, -1e9
     def take(self, r):
         """Keeps what check() found and returns what has arrived since the last time."""
-        if r["box"] != self.box: self.box, self.top = r["box"], None  # the server renumbered everything
+        if r["box"] != self.box: self.box, self.top = r["box"], None; self.fresh = set()  # the server renumbered everything
         new = [m for m in r["items"] if self.top is not None and m["uid"] > self.top]
         self.top = max([self.top or 0, r["last"]] + [m["uid"] for m in r["items"]])
-        self.status, self.items, self.unread = "ready", [{**m, "account": self.address} for m in r["items"]], r["unread"]; self.fresh = min(self.fresh + len(new), self.unread)
+        self.status, self.items, self.unread = "ready", [{**m, "account": self.address} for m in r["items"]], r["unread"]; still = {m["uid"] for m in r["items"]}
+        self.fresh = (self.fresh | {m["uid"] for m in new}) & still  # what has been read somewhere else is no longer news
+        if new: self.came = time.monotonic()
         return new
 
 class MailBase(QObject):
@@ -119,7 +122,7 @@ class MailBase(QObject):
     trouble = Property(str, lambda s: next((a.address for w in ("refused", "offline") for a in s.all if a.status == w), ""), notify=changed)  # whose that is
     busy = Property(bool, lambda s: any(a.busy for a in s.all), notify=changed)
     unread = Property(int, lambda s: sum(a.unread for a in s.all), notify=changed)
-    fresh = Property(int, lambda s: sum(a.fresh for a in s.all), notify=changed)  # arrived since the tab was last looked at
+    fresh = Property(int, lambda s: sum(len(a.fresh) for a in s.all), notify=changed)  # arrived since the tab was last looked at
     def named(self, items): return [{**m, "app": m["account"] if len(self.all) > 1 else ""} for m in sorted(items, key=lambda m: (-m["at"], -m["uid"]))]  # with one account there's no need to say which
     items = Property("QVariantList", lambda s: s.named(m for a in s.all for m in a.items), notify=changed)
     news = Property("QVariantList", lambda s: s.named(s._news), notify=changed)  # what arrived() is about
@@ -148,6 +151,7 @@ class MailBase(QObject):
             if isinstance(r, Refused): a.status = "refused"
             elif isinstance(r, Exception): a.status = "offline"
             else: new = a.take(r)
+            if a.fresh and time.monotonic() - a.came < SOON: a.due = min(a.due, a.looked + 30)  # likely to be read about now, and then the icon should go
             if new: self._news = [{**m, "account": a.address} for m in new]
             self.changed.emit()
             if new: self.announce()
@@ -156,7 +160,7 @@ class MailBase(QObject):
     def read(self):
         """The tab is being looked at. What has been read elsewhere since should go, so it looks again."""
         if any(a.fresh for a in self.all):
-            for a in self.all: a.fresh = 0
+            for a in self.all: a.fresh = set()
             self.changed.emit()
         for a in self.all:
             if time.monotonic() - a.looked > 20: a.due = 0.0

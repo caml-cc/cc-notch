@@ -22,7 +22,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/sound.py` bar heights from what's playing: `Bands` measures, `SoundBase` starts and stops the listening.
 - `packaging/listener` the macOS app that hears other apps and sends the sound to `plat_mac.Sound` over a socket. `install.sh` builds it.
 - `src/plat_linux.py` MPRIS, notification monitoring, Klipper, wpctl, nmcli, PowerDevil.
-- `src/fullscreen.js` runs inside KWin and tells `plat_linux.Fullscreen` which screens have a fullscreen window in front.
+- `src/fullscreen.js` runs inside KWin and tells `plat_linux.Fullscreen` which screens have a fullscreen window in front, and which app is in front.
 - `src/plat_mac.py` Spotify/Music, pasteboard, volume, Wi-Fi, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
@@ -48,6 +48,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 - The Linux window's scope has to be `dock`. KWin takes that for a panel and leaves it alone on Super+D; any other name makes it an ordinary window.
 - On macOS, hover comes from polling the pointer (`Shape.hovered`), because apps that aren't in front don't get hover events. `Shape.point()` passes the position on to Qt, so `HoverHandler` works inside the notch.
 - Players say "nothing" or drop the cover for a moment when pausing. `MusicBase.update()` waits before believing it; `show()` doesn't. For a few seconds after a skip Spotify can also say "stopped" or "paused" while it plays on. `plat_mac.Music` speaks to it one thing at a time (`talk()`) and until `hold` trusts what was asked of it over its answers. `tests/fake_spotify.py` misbehaves the same way; test any change there against it. The pointer's shape has the same limit: `own_pointer()` lifts it with a private call, and `Shape.look()` keeps the arrow while hovering.
+- A message stops being new when its notification is closed (`CloseNotification`, or `NotificationClosed` for any reason but 1, which is a popup timing out) or its app comes to the front, which `fullscreen.js` reports. A chat in a browser counts only by the first.
 - The notification monitor's D-Bus connection must never send a reply, or the bus disconnects it.
 - Discord's approval window may open only when the user presses Connect.
 

@@ -29,6 +29,13 @@ It tells you if a package is missing. On Linux it uses the Inter font if you hav
 
 The secret and sign-in are kept in `~/.config/caml/cc-notch/discord.json`, readable only by you.
 
+## When the icons go away
+
+The envelope and the speech bubble on the closed notch go away when you look at their tab, and also when you read the message somewhere else:
+
+- **Mail** read on your phone or in a browser: at the next check, which is every 30 seconds for the first five minutes after new mail, and as often as you've set after that.
+- **Messages (Linux):** at once, when the app takes its notification back, when you dismiss the notification, or when you open the app's window.
+
 ## Linking mail
 
 1. Make an app password in your mail account's security settings. For Gmail that's https://myaccount.google.com/apppasswords.

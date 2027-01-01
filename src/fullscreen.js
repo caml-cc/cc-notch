@@ -1,4 +1,4 @@
-// Runs inside KWin, which plat_linux.Fullscreen asks over D-Bus. Tells the notch which screens have a fullscreen window in front; nothing else about windows leaves here.
+// Runs inside KWin, which plat_linux.Fullscreen asks over D-Bus. Tells the notch which screens have a fullscreen window in front, and which app is in front; nothing else about windows leaves here.
 // @BUS@ is filled in with the notch's address.
 var last = null;
 // An app's window. Things drawn at the edge of the screen, like the notch itself, can count as normal too, but are left out of all three lists.
@@ -16,5 +16,6 @@ workspace.stackingOrder.forEach(follow);
 workspace.windowAdded.connect(function (w) { follow(w); again(); });
 workspace.windowRemoved.connect(tell);
 workspace.windowActivated.connect(again);
+workspace.windowActivated.connect(function (w) { if (w && app(w)) callDBus("@BUS@", "/Fullscreen", "cc.notch.Fullscreen", "app", w.resourceClass + " " + w.desktopFileName); });
 workspace.currentDesktopChanged.connect(again);
 again();

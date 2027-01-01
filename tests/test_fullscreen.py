@@ -6,10 +6,10 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtQml import QJSEngine
 
 KWIN = """
-var said = [];
-function callDBus(bus, path, face, method, what) { said.push(bus + " " + method + " " + what.split("\\n").join("+")); }
+var said = [], fronts = [];
+function callDBus(bus, path, face, method, what) { if (method === "app") fronts.push(what); else said.push(bus + " " + method + " " + what.split("\\n").join("+")); }
 function signal() { var f = []; var s = function () { var a = arguments; f.forEach(function (g) { g.apply(null, a); }); }; s.connect = function (g) { f.push(g); }; return s; }
-function win(screen, full, desks, normal) { return { normalWindow: normal !== false, output: { name: screen }, fullScreen: full, minimized: false, onAllDesktops: false, desktops: desks || [1], fullScreenChanged: signal(), minimizedChanged: signal(), outputChanged: signal(), desktopsChanged: signal() }; }
+function win(screen, full, desks, normal) { return { resourceClass: "telegram", desktopFileName: "org.telegram.desktop", normalWindow: normal !== false, output: { name: screen }, fullScreen: full, minimized: false, onAllDesktops: false, desktops: desks || [1], fullScreenChanged: signal(), minimizedChanged: signal(), outputChanged: signal(), desktopsChanged: signal() }; }
 var film = win("DP-1", false), editor = win("DP-1", false), other = win("HDMI-A-1", true, [2]), panel = win("DP-1", false, [1], false), edge = win("DP-1", false);
 edge.skipTaskbar = edge.skipPager = edge.skipSwitcher = true;
 var workspace = { currentDesktop: 1, stackingOrder: [editor, film, other, panel, edge], windowAdded: signal(), windowRemoved: signal(), windowActivated: signal(), currentDesktopChanged: signal() };
@@ -22,6 +22,7 @@ class ScriptTest(unittest.TestCase):
         run(KWIN); self.assertEqual(said((Path(__file__).resolve().parent.parent / "src/fullscreen.js").read_text().replace("@BUS@", ":1.5")), [":1.5 set "])
         self.assertEqual(said("film.fullScreen = true; film.fullScreenChanged()"), [":1.5 set DP-1"])
         self.assertEqual(said("workspace.windowActivated(film)"), [])  # nothing new
+        run("workspace.windowActivated(edge); workspace.windowActivated(null)"); self.assertEqual(run('fronts').toVariant(), ["telegram org.telegram.desktop"])
         self.assertEqual(said("workspace.stackingOrder = [film, editor, other, panel, edge]; workspace.windowActivated(editor)"), [":1.5 set "])
         self.assertEqual(said("workspace.currentDesktop = 2; workspace.currentDesktopChanged()"), [":1.5 set HDMI-A-1"])
         self.assertEqual(said("workspace.windowRemoved(other)"), [":1.5 set "])

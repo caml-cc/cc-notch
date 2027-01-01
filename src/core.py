@@ -405,15 +405,19 @@ class MessagesBase(QObject):
     """Recent messages, in memory only. `available` hides the tab where a system can't do it."""
     changed = Signal(); arrived = Signal()
     AVAILABLE = False
-    def __init__(self): super().__init__(); self._items, self._unread = [], 0
-    items = prop("QVariantList", "_items", changed); unread = prop(int, "_unread", changed)
+    def __init__(self): super().__init__(); self._items = []
+    items = prop("QVariantList", "_items", changed); unread = Property(int, lambda s: sum(m.get("new", False) for m in s._items), notify=changed)
     available = Property(bool, lambda s: s.AVAILABLE, constant=True)
-    def add(self, item): self._items = ([item] + self._items)[:30]; self._unread += 1; self.changed.emit()
+    def add(self, item): item["new"] = True; self._items = ([item] + self._items)[:30]; self.changed.emit()
+    def seen_where(self, which):
+        """Marks the messages which(message) picks as read."""
+        found = [m for m in self._items if m.get("new") and which(m)]
+        for m in found: m["new"] = False
+        if found: self.changed.emit()
     @Slot()
-    def read(self):
-        if self._unread: self._unread = 0; self.changed.emit()
+    def read(self): self.seen_where(lambda m: True)
     @Slot()
-    def clear(self): self._items, self._unread = [], 0; self.changed.emit()
+    def clear(self): self._items = []; self.changed.emit()
     @Slot(str)
     def open(self, entry): self.launch(entry)
     def launch(self, entry): pass

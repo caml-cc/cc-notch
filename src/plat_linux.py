@@ -88,14 +88,18 @@ class Messages(MessagesBase):
     """Listens to desktop notifications as they are sent. Nothing is stored on disk."""
     AVAILABLE = True
     def __init__(self, apps):
-        super().__init__(); self.bus = dbus.SessionBus(); self.listenFor(apps)
+        super().__init__(); self.bus, self.asked = dbus.SessionBus(), {}; self.listenFor(apps)
         self.mon = dbus.SessionBus(private=True); self.mon.add_message_filter(self.seen)
         self.mon.call_blocking("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.Monitoring", "BecomeMonitor", "asu",
-                               (["type='method_call',interface='org.freedesktop.Notifications',member='Notify'"], 0))
+                               ([f"type='{t}',interface='org.freedesktop.Notifications',member='{m}'" for t, m in (("method_call", "Notify"), ("method_call", "CloseNotification"), ("signal", "NotificationClosed"))]
+                                + ["type='method_return',sender='org.freedesktop.Notifications'"], 0))
     def listenFor(self, apps): self.apps = [a.lower() for a in apps]
     def seen(self, conn, m):
         try:
-            if m.get_member() == "Notify": self.take(*m.get_args_list()[:7])
+            what, a = m.get_member(), m.get_args_list()
+            if what == "Notify": self.take(*a[:7]) and self.asked.update({(m.get_sender(), m.get_serial()): self._items[0]}); self.asked = dict(list(self.asked.items())[-50:])
+            elif what == "CloseNotification" or what == "NotificationClosed" and a[1] != 1: self.seen_where(lambda i: i.get("nid") == a[0])  # the app takes it back once it's read; 1 means it only timed out
+            elif m.get_type() == dbus.lowlevel.MESSAGE_TYPE_METHOD_RETURN and (m.get_destination(), m.get_reply_serial()) in self.asked: self.asked.pop((m.get_destination(), m.get_reply_serial()))["nid"] = a[0]  # the number it was given
         except Exception as e: print("notification skipped:", type(e).__name__, file=sys.stderr)
         return dbus.lowlevel.HANDLER_RESULT_HANDLED  # a monitor must never answer
     def take(self, app, rid, icon, title, body, actions, hints):
@@ -104,8 +108,11 @@ class Messages(MessagesBase):
         who = f"{app} {entry} {site}".lower(); kind = next((a for a in self.apps if a in who), None)
         if not kind: return
         text = html.unescape(re.sub(r"<[^>]*>", "", body)); text = re.sub(r"^\s*web\.(whatsapp\.com|telegram\.org)\s*", "", text).strip()
-        self.add({"app": {"zapzap": "WhatsApp", "whatsapp": "WhatsApp"}.get(kind, kind.capitalize()), "title": str(title), "text": text[:600], "time": time.strftime("%H:%M"), "entry": entry})
-        unless_quiet(self.bus, self.arrived.emit)
+        self.add({"app": {"zapzap": "WhatsApp", "whatsapp": "WhatsApp"}.get(kind, kind.capitalize()), "title": str(title), "text": text[:600], "time": time.strftime("%H:%M"), "entry": entry, "kind": ("zapzap", "whatsapp") if kind in ("zapzap", "whatsapp") else (kind,)})
+        unless_quiet(self.bus, self.arrived.emit); return True
+    def front(self, app):
+        """An app's window has come to the front. Not every app takes its notifications back, so this counts as having read them."""
+        self.seen_where(lambda m: any(k in app.lower() for k in m["kind"]))
     def launch(self, entry):
         if re.fullmatch(r"[\w.\-]+", entry) and shutil.which("kstart"): spawn("kstart", "--application", entry)
 
@@ -152,10 +159,10 @@ class Tools(ToolsBase):
     def openWifi(self): spawn("kcmshell6", "kcm_networkmanagement")
 
 class Fullscreen(dbus.service.Object):
-    """Which screens have a fullscreen window in front. Wayland doesn't tell, so a small script inside KWin does."""
+    """Which screens have a fullscreen window in front, and which app is. Wayland doesn't tell, so a small script inside KWin does."""
     KWIN, NAME = "org.kde.KWin", "cc-notch"
     def __init__(self, told):
-        self.bus, self.told, self.tries = dbus.SessionBus(), told, 0; super().__init__(self.bus, "/Fullscreen")
+        self.bus, self.told, self.tries, self.front = dbus.SessionBus(), told, 0, lambda app: None; super().__init__(self.bus, "/Fullscreen")
         self.bus.watch_name_owner(self.KWIN, lambda owner: self.load() if owner else told(None))  # now, and again if KWin restarts
     def ask(self, what, *a, then=lambda *a: None): self.bus.get_object(self.KWIN, "/Scripting", introspect=False).get_dbus_method(what, "org.kde.kwin.Scripting")(*a, reply_handler=then, error_handler=lambda e: then(None))
     def load(self):
@@ -171,6 +178,8 @@ class Fullscreen(dbus.service.Object):
         except dbus.DBusException: pass
     @dbus.service.method("cc.notch.Fullscreen", in_signature="s", out_signature="")
     def set(self, screens): self.told(str(screens).split("\n"))
+    @dbus.service.method("cc.notch.Fullscreen", in_signature="s", out_signature="")
+    def app(self, name): self.front(str(name))
 
 class Shape(QObject):
     """Only the visible notch takes the mouse; the rest of the window lets clicks through."""
@@ -195,4 +204,6 @@ class Shape(QObject):
     def set(self, x, y, w, h):
         if self.win: self.win.setMask(QRegion(QRect(x, y, w, h)))
 
-def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(conf["message_apps"]), "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": Shape(conf), "Sound": Sound()}
+def build(work, conf):
+    messages, shape = Messages(conf["message_apps"]), Shape(conf); shape.watch.front = messages.front
+    return {"Music": Music(work, conf["lyrics"]), "Messages": messages, "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": shape, "Sound": Sound()}

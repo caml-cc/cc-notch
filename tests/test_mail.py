@@ -44,6 +44,9 @@ class MailTest(Base):
             with self.subTest(uidnext=known):
                 self.fake.next = known; self.fake.valid += b"1"; self.sign_in(); self.fake.rows = [row(1, 5, "a@example.com", "One", seen=True), row(2, 6, "b@example.com", "Two", seen=True)]; self.check(); self.assertEqual((self.m.items, self.m.unread), ([], 0))
                 self.fake.rows[1] = row(2, 6, "b@example.com", "Two"); self.check(); self.assertEqual(([i["text"] for i in self.m.items], self.m.fresh, self.peeks), (["Two"], 0, []))
+    def test_icon_goes_when_read_elsewhere(self):
+        self.sign_in(); self.fake.rows = [row(1, 5, "a@example.com", "Old and unread")]; self.check(); self.fake.rows.append(row(2, 6, "b@example.com", "New")); self.check(); self.assertEqual(self.m.fresh, 1)
+        self.assertLess(self.m.all[0].due - self.m.all[0].looked, 31); self.fake.rows[1] = row(2, 6, "b@example.com", "New", seen=True); self.check(); self.assertEqual((self.m.fresh, self.m.unread), (0, 1)); self.assertGreater(self.m.all[0].due - self.m.all[0].looked, 60)
     def test_two_accounts(self):
         one, two = ({"address": a, "host": h, "password": "p"} for a, h in (("me@example.com", "imap.example.com"), ("me@second.example", "imap.second.example")))
         core.write_private(core.CONF / "mail.json", one); self.assertEqual(mail.accounts(), [one])  # as it was saved before
