@@ -46,7 +46,7 @@ class Desk(QObject):
             if abs(zero - self.zero) > .7: self.zero = zero
             d |= {"title": m.title, "artist": m.artist, "art": m.art, "tint": m.tint, "playing": m.playing, "length": round(m.length), "line": m.line, **({"zero": round(self.zero * 1000)} if m.playing else {"at": round(m.now())})}
         elif kind == "call":
-            c = p["Discord"]; d |= {"status": c.status, "inCall": c.inCall, "channel": c.channel, "mute": c.mute, "deaf": c.deaf, "people": c.people, "since": round(self.since * 1000)}
+            c = p["Discord"]; d |= {"status": c.status, "inCall": c.inCall, "channel": c.channel, "mute": c.mute, "deaf": c.deaf, "people": c.people, "since": round(c.began or self.since * 1000)}
         elif kind == "focus":
             f = p["Focus"]; d |= {"running": f.running, "started": f.started, "length": f.length, **({"until": round(f.ends * 1000)} if f.running else {"left": f.left})}
         elif kind == "todo": d |= {"items": p["Tasks"].items, "done": p["Tasks"].done}

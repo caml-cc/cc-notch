@@ -6,6 +6,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import caldav, core, mail, shots, sound, store, update, widgets
 
+USE = "use: cc-notch [discord-setup | discord-time | mail-setup | mail-remove [address] | calendar-setup | calendar-remove [name] | todo <something to do>]"
+
 def main():
     core.move_old_settings()
     if sys.argv[1:] == ["discord-setup"]: return core.discord_setup()
@@ -14,10 +16,11 @@ def main():
     if sys.argv[1:] == ["calendar-setup"]: return caldav.setup()
     if sys.argv[1:2] == ["calendar-remove"] and len(sys.argv) < 4: return caldav.remove(*sys.argv[2:])
     if sys.argv[1:2] == ["todo"] and sys.argv[2:]: return core.Tasks().add(" ".join(sys.argv[2:]))
-    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | calendar-setup | calendar-remove [name] | todo <something to do>]")
+    if sys.argv[1:] != ["discord-time"] and len(sys.argv) > 1: sys.exit(USE)
     if sys.platform == "darwin": import plat_mac as system
     elif sys.platform == "win32": import plat_win as system
     else: import plat_linux as system
+    if sys.argv[1:] == ["discord-time"]: import calltime; return calltime.main(system.discord_paths)
     from PySide6.QtCore import QUrl
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine

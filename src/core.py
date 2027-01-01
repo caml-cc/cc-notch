@@ -186,16 +186,23 @@ class Config(QObject):
     @Slot(str, str)
     def toggleIn(self, key, item): self.set(key, [x for x in self[key] if x != item] if item in self[key] else self[key] + [item])
 
+def start_of(d):
+    """When a call began, in ms, or 0 if Discord doesn't say. Documented for bots only (Channel Info); this is in case its app tells us too."""
+    v = d.get("voice_start_time") if isinstance(d, dict) else None
+    if isinstance(v, bool) or not isinstance(v, (int, float)): return 0.0
+    v = float(v) if v > 1e11 else v * 1000.0
+    return v if 1.4e12 < v < time.time() * 1000 + 60000 else 0.0
+
 class Discord(QObject):
     changed = Signal()
     SCOPES = ["identify", "rpc", "rpc.voice.read", "rpc.voice.write"]
-    CHANNEL_EVENTS = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"]
+    CHANNEL_EVENTS = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP", "VOICE_CHANNEL_START_TIME_UPDATE"]  # the last one isn't documented here; refusing it does no harm
 
     def __init__(self, work, paths):
         super().__init__()
         self.work, self.paths, self.buf, self.waiting = work, paths, b"", {}
         self._status, self._error, self._channel, self._people, self._mute, self._deaf = "offline", "", "", [], False, False
-        self.channel_id, self.speaking, self.talking = None, set(), False
+        self.channel_id, self.speaking, self.talking, self._began = None, set(), False, 0.0
         self.sock = QLocalSocket(self)
         self.sock.connected.connect(self.hello); self.sock.readyRead.connect(self.read); self.sock.disconnected.connect(self.gone)
         self.retry = QTimer(self, interval=4000); self.retry.timeout.connect(self.dial); self.retry.start(); QTimer.singleShot(0, self.dial)
@@ -207,6 +214,7 @@ class Discord(QObject):
     mute = prop(bool, "_mute", changed)
     deaf = prop(bool, "_deaf", changed)
     inCall = Property(bool, lambda s: s.channel_id is not None, notify=changed)
+    began = prop(float, "_began", changed)      # ms, 0 if Discord doesn't say
 
     def set(self, status=None, error=""):
         if status: self._status = status
@@ -226,7 +234,7 @@ class Discord(QObject):
     def gone(self):
         self.buf, self.waiting, self.talking = b"", {}, False; self.leave_state()
         if self._status != "setup": self.set("offline", self._error)
-    def leave_state(self): self.channel_id, self._channel, self._people, self.speaking = None, "", [], set()
+    def leave_state(self): self.channel_id, self._channel, self._people, self.speaking, self._began = None, "", [], set(), 0.0
 
     # --- wire format: little-endian opcode, length, JSON
     def raw(self, op, obj):
@@ -260,6 +268,8 @@ class Discord(QObject):
         elif evt in ("VOICE_STATE_CREATE", "VOICE_STATE_UPDATE"): self.person(data)
         elif evt == "VOICE_STATE_DELETE":
             uid = (data.get("user") or {}).get("id"); self._people = [p for p in self._people if p["id"] != uid]; self.changed.emit()
+        elif evt == "VOICE_CHANNEL_START_TIME_UPDATE":
+            if data.get("id", data.get("channel_id")) == self.channel_id: self._began = start_of(data); self.changed.emit()
         elif evt in ("SPEAKING_START", "SPEAKING_STOP"):
             (self.speaking.add if evt.endswith("START") else self.speaking.discard)(data.get("user_id"))
             self._people = [{**p, "speaking": p["id"] in self.speaking} for p in self._people]; self.changed.emit()
@@ -314,10 +324,14 @@ class Discord(QObject):
         new = d["id"] != self.channel_id
         self.channel_id, self._channel, self._people = d["id"], d.get("name") or "Call", []
         if new: self.speaking = set()
+        self._began = start_of(d) or (0.0 if new else self._began)
         for v in d.get("voice_states") or []: self.person(v, False)
         if new:
             for e in self.CHANNEL_EVENTS: self.cmd("SUBSCRIBE", {"channel_id": d["id"]}, evt=e)
+            if not self._began: self.cmd("GET_CHANNEL", {"channel_id": d["id"]}, lambda c, err: err or self.begin(d["id"], c))
         self.changed.emit()
+    def begin(self, cid, c):
+        if cid == self.channel_id and start_of(c): self._began = start_of(c); self.changed.emit()
     def person(self, v, emit=True):
         u, s = v.get("user") or {}, v.get("voice_state") or {}
         if not u.get("id"): return
