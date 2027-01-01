@@ -3,9 +3,9 @@ import ctypes, glob, os, re, shutil, socket, subprocess, tempfile, time, urllib.
 from pathlib import Path
 from types import SimpleNamespace
 import objc
-from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSCursor, NSEvent, NSMainMenuWindowLevel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
+from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSCursor, NSEvent, NSMainMenuWindowLevel, NSPanel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
                     NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorIgnoresCycle,
-                    NSWindowCollectionBehaviorStationary, NSWindowStyleMaskNonactivatingPanel)
+                    NSWindowCollectionBehaviorStationary, NSWindowStyleMaskNonactivatingPanel, NSWindowStyleMaskTitled)
 from Foundation import NSDistributedNotificationCenter, NSMakeRect, NSNotificationSuspensionBehaviorDeliverImmediately, NSObject
 from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, QPointF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QMouseEvent
@@ -203,7 +203,7 @@ class Shape(QObject):
     """Places the window, and makes it ignore the mouse except over the visible notch."""
     changed = Signal(); hoverChanged = Signal()
     def __init__(self, conf):
-        super().__init__(); self.conf, self.ns, self.qt, self.rect, self._hover, self._w, self._h = conf, None, None, (0, 0, 0, 0), False, 0, 0; self.seen, self.typing = None, False
+        super().__init__(); self.conf, self.ns, self.qt, self.rect, self._hover, self._w, self._h = conf, None, None, (0, 0, 0, 0), False, 0, 0; self.seen, self.typing, self.spare, self.tried = None, False, None, 0
         self._screens = []
         self.measure()
     screens = prop("QVariantList", "_screens", changed)
@@ -236,7 +236,13 @@ class Shape(QObject):
         self.typing = on; self.qt.setFlag(Qt.WindowType.WindowDoesNotAcceptFocus, not on); self.dress(); self.arrange()
         if on: self.ns.makeKeyWindow(); self.ns.makeFirstResponder_(self.ns.contentView())
         else: self.giveBack()
-    def giveBack(self): self.ns.orderOut_(None); self.ns.orderFrontRegardless()  # macOS hands the keyboard back only when the window leaves
+    def giveBack(self):
+        """macOS hands the keyboard back to the app in front only when the window that has it leaves. So that the notch doesn't blink, an invisible window takes it and leaves instead."""
+        if not self.spare:
+            self.spare = p = NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(NSMakeRect(0, 0, 1, 1), NSWindowStyleMaskTitled | NSWindowStyleMaskNonactivatingPanel, 2, False)  # 2: buffered. Without a title bar it couldn't take the keyboard
+            p.setReleasedWhenClosed_(False); p.setHidesOnDeactivate_(False); p.setAlphaValue_(0); p.setHasShadow_(False); p.setIgnoresMouseEvents_(True); p.setAnimationBehavior_(2)  # 2: none
+            p.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle | NSWindowCollectionBehaviorFullScreenAuxiliary)
+        self.spare.orderFrontRegardless(); self.spare.makeKeyWindow(); self.spare.orderOut_(None)
     def arrange(self):
         if not self.ns: return
         self.ns.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle
@@ -249,7 +255,10 @@ class Shape(QObject):
         x, y = f.origin.x + (f.size.width - w) * self.conf["position"] / 100, f.origin.y + (f.size.height - h if self.conf["edge"] == "top" else 0); now = self.ns.frame()
         if abs(now.origin.x - x) > .6 or abs(now.origin.y - y) > .6 or now.size.height != h or now.size.width != w: self.ns.setFrame_display_(NSMakeRect(x, y, w, h), True)
     def look(self):
-        if not self.typing and not NSEvent.pressedMouseButtons() and self.ns.isKeyWindow(): self.giveBack()
+        if self.typing or not self.ns.isKeyWindow(): self.tried = 0
+        elif not NSEvent.pressedMouseButtons():
+            if not self.tried: self.tried = 1; self.giveBack()
+            elif self.tried == 1 and not self._hover: self.tried = 2; self.ns.orderOut_(None); self.ns.orderFrontRegardless()  # that didn't do it; the sure way blinks, so only once the pointer has left
         m, f = NSEvent.mouseLocation(), self.ns.frame(); x, y, w, h = self.rect
         px, py = m.x - f.origin.x, f.origin.y + f.size.height - m.y
         over = x <= px <= x + w and y - 1 <= py <= y + h + 1

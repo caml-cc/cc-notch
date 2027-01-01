@@ -28,7 +28,7 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`,
 ## Rules that aren't obvious
 
 - A new setting goes in `DEFAULTS` (and `ALLOWED` if it has limits) in `core.py`. QML reads `Config.values.x` and writes `Config.set("x", v)`; if Python has to react, add it to `apply()` in `cc_notch.py`.
-- The notch has the keyboard only while `typing` is true (adding a to-do); `Shape.type()` borrows it and must give it back. On macOS a click can make the window key anyway, which greys the app in front; `setBecomesKeyOnlyIfNeeded_` and the check in `Shape.look()` stop that. Everything else is buttons and sliders, and secrets belong in a terminal command such as `mail-setup`.
+- The notch has the keyboard only while `typing` is true (adding a to-do); `Shape.type()` borrows it and must give it back, on macOS through an invisible window (`giveBack()`), because hiding the notch itself makes it blink. On macOS a click can make the window key anyway, which greys the app in front; `setBecomesKeyOnlyIfNeeded_` and the check in `Shape.look()` stop that. Everything else is buttons and sliders, and secrets belong in a terminal command such as `mail-setup`.
 - A tab's number is its place in the `StackLayout`, not its place in the column of buttons. See `tabs` in `Notch.qml`.
 - On Linux the window is as wide as the screen and the notch moves inside it. On macOS it's 680 wide and `Shape.place()` moves it. Both put `position` percent of the spare room on the left, which comes to the same place.
 - Anything that changes the notch's size moves with `Glide`. Don't use a curve that starts at full speed (`OutQuint`, `OutCubic`) for it.

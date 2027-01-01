@@ -2,7 +2,7 @@
 from types import SimpleNamespace as N
 NSApplicationActivationPolicyAccessory = 1; NSMainMenuWindowLevel = 24; NSPasteboardTypeString = "public.utf8-plain-text"
 NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorStationary, NSWindowCollectionBehaviorIgnoresCycle, NSWindowCollectionBehaviorFullScreenAuxiliary = 1, 16, 64, 256
-NSWindowStyleMaskNonactivatingPanel = 128
+NSWindowStyleMaskNonactivatingPanel, NSWindowStyleMaskTitled = 128, 1
 def rect(x, y, w, h): return N(origin=N(x=x, y=y), size=N(width=w, height=h))
 class Screen:
     def frame(s): return rect(0, 0, 1470, 956)
@@ -37,3 +37,10 @@ class Window:
     def setFrame_display_(s, f, d): s.f = f
     def setIgnoresMouseEvents_(s, v): s.ignore = v
     def __getattr__(s, name): return lambda *a: None
+class NSPanel(Window):
+    did = []
+    @classmethod
+    def alloc(c): return c()
+    def initWithContentRect_styleMask_backing_defer_(s, *a): return s
+    def makeKeyWindow(s): s.did.append("take")
+    def orderOut_(s, x): s.did.append("leave")
