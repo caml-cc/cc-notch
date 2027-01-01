@@ -16,7 +16,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 
 - `src/cc_notch.py` starts up, picks the system, hands the objects to QML.
 - `src/core.py` everything shared: `Config`, `Discord`, `Focus`, `Tasks`, and the bases `MusicBase`, `MessagesBase`, `ToolsBase`.
-- `src/mail.py` mail over IMAP: `mail-setup`, the checking, and `MailBase`.
+- `src/mail.py` mail over IMAP: `mail-setup`, `mail-remove`, the checking, and `MailBase`.
 - `src/store.py` links to files, by running the user's `cc-store upload` and `cc-store delete`. Which file has which ids is kept in `links.json`, so × on the shelf can delete them.
 - `src/shots.py` puts new screenshots on the shelf: watches the folder the system saves them in, on a worker, because macOS can hold the first look until the user allows it.
 - `src/sound.py` bar heights from what's playing: `Bands` measures, `SoundBase` starts and stops the listening.
@@ -59,7 +59,7 @@ Discord reports voice settings changed by one RPC app as locked to other RPC app
 
 ## Mail
 
-The address and app password are in `~/.config/caml/cc-notch/mail.json`, mode 600. Never print, log or commit them. Open the inbox read-only and fetch with `BODY.PEEK`, so nothing is marked read. After a refused sign-in, don't retry until the user asks: it can lock the account.
+The addresses and app passwords of all accounts are in `~/.config/caml/cc-notch/mail.json`, mode 600. Never print, log or commit them. Open the inbox read-only and fetch with `BODY.PEEK`, so nothing is marked read. After a refused sign-in, don't retry until the user asks: it can lock the account. "Check now" leaves a refused account alone while another one works; only its own "Try Again" signs in again.
 
 ## Links
 
@@ -67,7 +67,7 @@ Only through the `cc-store` command and its own settings: don't talk to the serv
 
 ## Privacy
 
-Messages, mail and clipboard stay in memory. Sound is captured only while the bars show and music plays, and is never kept. Screenshots are never opened except to draw their small picture, and only their place is saved. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail server, uploads by cc-store to the user's own server, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
+Messages, mail and clipboard stay in memory. Sound is captured only while the bars show and music plays, and is never kept. Screenshots are never opened except to draw their small picture, and only their place is saved. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail servers, uploads by cc-store to the user's own server, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
 
 ## Status
 

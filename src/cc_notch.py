@@ -10,8 +10,9 @@ def main():
     core.move_old_settings()
     if sys.argv[1:] == ["discord-setup"]: return core.discord_setup()
     if sys.argv[1:] == ["mail-setup"]: return mail.setup()
+    if sys.argv[1:2] == ["mail-remove"] and len(sys.argv) < 4: return mail.remove(*sys.argv[2:])
     if sys.argv[1:2] == ["todo"] and sys.argv[2:]: return core.Tasks().add(" ".join(sys.argv[2:]))
-    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | todo <something to do>]")
+    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | todo <something to do>]")
     if sys.platform == "darwin": import plat_mac as system
     else: import plat_linux as system
     from PySide6.QtCore import QUrl

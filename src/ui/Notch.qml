@@ -71,7 +71,7 @@ Item {
     // Just as tall as what's on the tab
     readonly property int bodyHeight: { const list = (l, n) => n ? Math.max(50, Math.min(230, l.contentHeight)) : 110
         switch (tab) { case 0: return sung && Config.values.lyrics ? 168 : 108; case 1: return list(messageList, Messages.items.length); case 2: return list(clipList, Tools.clips.length); case 3: return (Tools.shelf.length > 5 ? 206 : 110) + (Store.note ? 26 : 0)
-        case 4: return controls.implicitHeight; case 5: return list(mailList, Mail.items.length); case 7: return calling ? 130 : 84; case 8: return 76; case 9: return Math.min(230, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
+        case 4: return controls.implicitHeight; case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 7: return calling ? 130 : 84; case 8: return 76; case 9: return Math.min(230, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
     readonly property rect goal: Qt.rect(Math.round((width - goalWidth) * Config.values.position / 100), low ? height - goalHeight : 0, goalWidth, goalHeight)
     onGoalChanged: Qt.callLater(reshape)
     function reshape() { Shape.set(goal.x, goal.y, goal.width, goal.height) }
@@ -80,7 +80,7 @@ Item {
     function show(i) { typing = false; if (i === 9) Tasks.load(); if (!shown.some(t => t.page === i)) i = shown[0].page; tab = i; if (i === 1) Messages.read(); if (i === 5) Mail.read(); if (i === 2) Tools.loadClips(); if (i === 3) Store.check(); if (i === 4) Tools.loadControls() }
 
     Connections { target: Messages; function onArrived() { if (win.open && win.tab === 1) Messages.read(); else if (!win.open && win.has("messages") && Config.values.message_peek) win.peekAt(Messages.items, 1) } }
-    Connections { target: Mail; function onArrived() { if (win.open && win.tab === 5) Mail.read(); else if (!win.open && win.has("mail") && Config.values.mail_peek) win.peekAt(Mail.items.filter(m => m.new), 5) } }
+    Connections { target: Mail; function onArrived() { if (win.open && win.tab === 5) Mail.read(); else if (!win.open && win.has("mail") && Config.values.mail_peek) win.peekAt(Mail.news, 5) } }
     Connections { target: Focus; function onFinished() { if (!win.open) win.peekAt([{ app: "Focus", title: "Time's up", text: Config.values.focus_minutes + " minutes done. Take a break." }], 8) } }
     Connections { target: Store; function onFinished(title, text) { if (!win.open) win.peekAt([{ app: "cc-store", title: title, text: text }], 3) } }
     Connections { target: Shots; function onArrived(name, url) { if (!win.open && Config.values.screenshot_peek) win.peekAt([{ app: "Shelf", title: "Screenshot", text: name, picture: url }], 3) } }
@@ -429,7 +429,7 @@ Item {
                 Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -3; width: 24; height: 24; radius: 12; color: "black"
                     Rectangle { anchors.fill: parent; anchors.margins: 2; radius: 10; color: win.noteShade; Glyph { anchors.centerIn: parent; width: 12; height: 12; source: win.noteTab === 5 ? "mail-message" : "dialog-messages"; tint: "white" } } } }
             ColumnLayout { Layout.fillWidth: true; spacing: 3
-                RowLayout { T { Layout.fillWidth: true; text: win.note.title; font.pixelSize: 16; font.weight: Font.DemiBold } T { text: win.note.app || "Mail"; color: win.faint; font.pixelSize: 12; font.weight: Font.Medium } }
+                RowLayout { T { Layout.fillWidth: true; text: win.note.title; font.pixelSize: 16; font.weight: Font.DemiBold } T { Layout.maximumWidth: 190; text: win.note.app || "Mail"; color: win.faint; font.pixelSize: 12; font.weight: Font.Medium } }
                 T { Layout.fillWidth: true; text: win.note.text.replace(/\n/g, " "); font.pixelSize: 14; color: "#e6ffffff" } }
         }
         // ---- open
@@ -461,7 +461,7 @@ Item {
                 Btn { visible: win.tab === 3 && !!Store.note && Store.status === "missing"; size: 28; label: "Get cc-store"; on: true; onHit: Store.get() }
                 Btn { visible: win.tab === 3 && !!Store.note && Store.status === "setup"; size: 28; label: "Open its settings"; on: true; onHit: Store.setUp() }
                 Btn { visible: win.tab === 3 && Store.busy; size: 28; label: "Stop"; onHit: Store.stop() }
-                Btn { visible: win.tab === 5 && !!Mail.address; enabled: !Mail.busy; size: 28; label: Mail.busy ? "Checking…" : "Check now"; onHit: Mail.checkNow() }
+                Btn { visible: win.tab === 5 && Mail.accounts.length > 0; enabled: !Mail.busy; size: 28; label: Mail.busy ? "Checking…" : "Check now"; onHit: Mail.checkNow() }
             }
             StackLayout {
                     id: pages
@@ -550,22 +550,23 @@ Item {
                     }
 
                     Item {
-                        Empty { anchors.fill: parent; visible: !Mail.items.length; text: Mail.status === "ready" ? "No mail" : setup.mailWords[Mail.status] }
-                        ListView { id: mailList; anchors.fill: parent; clip: true; spacing: 5; model: Mail.items; visible: count > 0
+                        Empty { anchors.fill: parent; visible: !Mail.items.length; text: Mail.status === "ready" ? "No unread mail" : (Mail.trouble && Mail.accounts.length > 1 ? Mail.trouble + "\n" : "") + setup.mailWords[Mail.status] }
+                        T { id: mailNote; visible: !!Mail.trouble && Mail.items.length > 0; anchors.bottom: parent.bottom; width: parent.width; horizontalAlignment: Text.AlignHCenter; color: win.faint; font.pixelSize: 12; text: Mail.trouble + (Mail.status === "refused" ? ": the sign-in was refused" : ": couldn't reach the server") }
+                        ListView { id: mailList; width: parent.width; height: parent.height - (mailNote.visible ? 24 : 0); clip: true; spacing: 5; model: Mail.items; visible: count > 0
                             delegate: Rectangle { required property var modelData; width: ListView.view.width; height: 52; radius: 12; color: eh.hovered ? win.raised : win.card
                                 HoverHandler { id: eh; cursorShape: Qt.PointingHandCursor }
-                                TapHandler { onTapped: Mail.open(modelData.id) }
-                                Rectangle { visible: modelData.new; x: 10; y: 14; width: 8; height: 8; radius: 4; color: win.accent }
+                                TapHandler { onTapped: Mail.open(modelData.account, modelData.id) }
+                                Rectangle { x: 10; y: 14; width: 8; height: 8; radius: 4; color: win.accent }
                                 ColumnLayout { x: 26; y: 8; width: parent.width - 40; spacing: 2
-                                    RowLayout { T { Layout.fillWidth: true; text: modelData.title; font.weight: modelData.new ? Font.DemiBold : Font.Normal } T { text: modelData.time; color: win.faint; font.pixelSize: 11 } }
-                                    T { Layout.fillWidth: true; text: modelData.text; font.pixelSize: 12; color: modelData.new ? win.ink : win.faint } } } }
+                                    RowLayout { T { Layout.fillWidth: true; text: modelData.title; font.weight: Font.DemiBold } T { visible: !!modelData.app; Layout.maximumWidth: 200; text: modelData.app; color: win.faint; font.pixelSize: 11 } T { text: modelData.time; color: win.faint; font.pixelSize: 11 } }
+                                    T { Layout.fillWidth: true; text: modelData.text; font.pixelSize: 12 } } } }
                     }
 
                     // ---- settings
                     ColumnLayout { id: setup; spacing: 12
                         readonly property real pageHeight: { const p = pagesOf.children[page]; return p ? p.implicitHeight : 200 }
                         property int page: 0
-                        readonly property var mailWords: ({ setup: "Not set up. In a terminal, run: cc-notch mail-setup", checking: "Signing in…", ready: Mail.unread + " unread in the inbox",
+                        readonly property var mailWords: ({ setup: "Not set up. In a terminal, run: cc-notch mail-setup", checking: "Signing in…", ready: "To add or remove one, in a terminal run: cc-notch mail-setup or mail-remove",
                             refused: "The server refused the sign-in. Run cc-notch mail-setup again.", offline: "Couldn't reach the mail server. Trying again soon." })
                         Segments { Layout.alignment: Qt.AlignHCenter; options: ["Place", "Look", "Content", "Alerts", "Mail"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
                         StackLayout { id: pagesOf; Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: setup.page
@@ -629,8 +630,14 @@ Item {
                             }
                             ColumnLayout { spacing: 8
                                 Card {
-                                    Line { label: Mail.address || "No account"
-                                        Btn { visible: !!Mail.address; enabled: !Mail.busy && win.has("mail"); size: 24; label: Mail.busy ? "Checking…" : "Check Now"; onHit: Mail.checkNow() } }
+                                    Line { visible: !Mail.accounts.length; label: "No account" }
+                                    Flickable { visible: Mail.accounts.length > 0; Layout.fillWidth: true; implicitHeight: Math.min(4, Mail.accounts.length) * 38; contentHeight: inboxes.implicitHeight; clip: true
+                                        ColumnLayout { id: inboxes; width: parent.width; spacing: 0
+                                            Repeater { model: Mail.accounts
+                                                Line { required property var modelData; label: modelData.address; note: ({ checking: "Signing in…", ready: modelData.unread + " unread", refused: "Sign-in refused", offline: "Can't be reached" })[modelData.status]
+                                                    Btn { visible: parent.parent.modelData.status === "refused"; enabled: !parent.parent.modelData.busy && win.has("mail"); size: 24; label: "Try Again"; onHit: Mail.retry(parent.parent.modelData.address) } } } } }
+                                    Line { visible: Mail.accounts.length > 0; label: "All inboxes"; note: Mail.unread + " unread"
+                                        Btn { enabled: !Mail.busy && win.has("mail"); size: 24; label: Mail.busy ? "Checking…" : "Check Now"; onHit: Mail.checkNow() } }
                                     Pick { label: "Look for new mail every"; key: "mail_minutes"; options: [["1 min", 1], ["2 min", 2], ["5 min", 5], ["15 min", 15]] }
                                 }
                                 T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: Mail.status === "refused" ? win.stop : win.faint; text: win.has("mail") ? setup.mailWords[Mail.status] : "Mail is off. Turn its tab on under Content." }

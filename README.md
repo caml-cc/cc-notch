@@ -5,7 +5,7 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland) and macOS 12 or l
 - **Discord calls:** who's in, who's talking, mute, deafen, leave
 - **Music** with timed lyrics
 - **WhatsApp and Telegram messages** as they arrive (Linux)
-- **New mail** from any IMAP account
+- **Unread mail** from any number of IMAP accounts
 - A **focus timer** and a **to-do list**
 - **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, volume, Wi-Fi, brightness (Linux)
 
@@ -32,9 +32,11 @@ The secret and sign-in are kept in `~/.config/caml/cc-notch/discord.json`, reada
 ## Linking mail
 
 1. Make an app password in your mail account's security settings. For Gmail that's https://myaccount.google.com/apppasswords.
-2. Run `cc-notch mail-setup` and enter your address and that password. It signs in once to check before saving.
+2. Run `cc-notch mail-setup` and enter your address and that password. It signs in once to check before saving. Run it again for each other account.
 
-It only looks: nothing is marked read, moved or deleted. Clicking a message opens it in Gmail on the web, or in Mail on macOS; on Linux other accounts open your mail app. The password is kept in `~/.config/caml/cc-notch/mail.json`, readable only by you; delete that file to sign out. One account at a time. Outlook.com doesn't work, because Microsoft no longer accepts passwords from apps.
+The tab shows the unread mail in your inboxes, all accounts together, newest first. Mail you read elsewhere leaves it at the next check.
+
+It only looks: nothing is marked read, moved or deleted. Clicking a message opens it in Gmail on the web, or in Mail on macOS; on Linux other accounts open your mail app. The passwords are kept in `~/.config/caml/cc-notch/mail.json`, readable only by you; `cc-notch mail-remove` takes one account out again. Outlook.com doesn't work, because Microsoft no longer accepts passwords from apps.
 
 ## To-do list
 

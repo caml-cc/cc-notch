@@ -38,12 +38,12 @@ cover = QImage(200, 200, QImage.Format.Format_RGB32); q = QPainter(cover); g = Q
 M.update("Night Drive", "Example Artist", (core.CONF / "cover.png").as_uri(), 214, True); M.moved(62); M.words = [(0, "first made-up line"), (70, "second made-up line")]; shot("music"); root.setProperty("open", True); shot("open-music-alone"); root.setProperty("open", False)
 D.channel_id, D._channel, D._people = "1", "Late night", [face("111", "circuit", mute=True), face("222", "Noor", speaking=True), face("333", "Sami", deaf=True)]; D._mute = True; D.changed.emit(); shot("call")
 if S.AVAILABLE: S.add({"app": "Telegram", "title": "Noor", "text": "Are you on tonight?", "time": "21:04", "entry": ""}); S.arrived.emit(); shot("peek"); root.setProperty("peek", False)
-E._status, E._address, E._unread, E._fresh = "ready", "you@example.com", 2, 1; E._items = [
-    {"uid": 3, "title": "Noor", "text": "Tickets for Saturday", "time": "21:10", "new": True, "id": "a"}, {"uid": 2, "title": "Example Shop", "text": "Your parcel is on its way, and this subject line is long enough that it has to be cut off somewhere", "time": "18:02", "new": True, "id": "b"},
-    {"uid": 1, "title": "Sami", "text": "Re: notes", "time": "30 Dec", "new": False, "id": "c"}]; E.changed.emit(); shot("mail-closed"); E.arrived.emit(); shot("mail-peek"); root.setProperty("peek", False)
+A, B = (mail.Account({"address": a, "host": "x", "password": "x"}) for a in ("you@example.com", "work@example.org")); A.status = B.status = "ready"; A.unread, A.fresh, B.unread = 2, 1, 1; A.items = [
+    {"uid": 3, "title": "Noor", "text": "Tickets for Saturday", "time": "21:10", "at": 3, "account": "you@example.com", "id": "a"}, {"uid": 2, "title": "Example Shop", "text": "Your parcel is on its way, and this subject line is long enough that it has to be cut off somewhere", "time": "18:02", "at": 1, "account": "you@example.com", "id": "b"}]; B.items = [
+    {"uid": 1, "title": "Sami", "text": "Re: notes", "time": "19:30", "at": 2, "account": "work@example.org", "id": "c"}]; E.all = [A, B]; E._news = A.items[:1]; E.changed.emit(); shot("mail-closed"); E.arrived.emit(); shot("mail-peek"); root.setProperty("peek", False)
 root.setProperty("open", True); root.setProperty("tab", 7); shot("open-call"); root.setProperty("tab", 0); shot("open-music")
 if S.AVAILABLE: root.setProperty("tab", 1); shot("open-messages")
-root.setProperty("tab", 5); shot("open-mail")
+E.tick = lambda: None; root.setProperty("tab", 5); shot("open-mail"); B.status = "refused"; E.changed.emit(); shot("open-mail-refused"); i = B.items, A.items; B.items = A.items = []; E.changed.emit(); shot("open-mail-refused-empty"); B.status = "ready"; E.changed.emit(); shot("open-mail-none"); B.items, A.items = i; E.changed.emit()
 T._clips = ["git push origin main", "https://example.com/some/long/link"]; T.clipsChanged.emit(); root.setProperty("tab", 2); shot("open-clipboard")
 T.addFiles([(Path(__file__).resolve().parent.parent / "README.md").as_uri(), "file:///nowhere/holiday.png"]); root.setProperty("tab", 3); shot("open-shelf")
 U = parts["Store"]; U._jobs = {T.shelf[0]["url"]: "sending", T.shelf[1]["url"]: "done"}; U._busy = True; U._note = ""; U.changed.emit(); shot("open-shelf-link")
@@ -59,4 +59,5 @@ setup = find(root, lambda i: i.property("mailWords") is not None); root.setPrope
 for i, name in enumerate(("place", "look", "content", "alerts", "mail")): setup.setProperty("page", i); shot(f"settings-{name}")
 setup.setProperty("page", 0); C.set("accent", "#f0a04b"); C.set("edge", "bottom"); C.set("position", 0); view.setInitialProperties({}); root.setProperty("cutWidth", 0); root.setProperty("cutHeight", 0); shot("bottom-left-open"); root.setProperty("open", False); shot("bottom-left-closed")
 root.setProperty("open", True); root.setProperty("tab", 9); root.setProperty("typing", True); shot("open-todo-typing"); root.setProperty("typing", False); root.setProperty("open", False); M.show(); D.changed.emit(); shot("closed-focus"); F.finished.emit(); shot("focus-peek")
+C.set("edge", "top"); C.set("position", 50); root.setProperty("open", True); root.setProperty("tab", 6); setup.setProperty("page", 4); B.status = "refused"; E.changed.emit(); shot("settings-mail-refused"); E.all = []; E.changed.emit(); shot("settings-mail-empty")
 sys.stdout.flush(); os._exit(0)
