@@ -24,6 +24,7 @@ Item {
         "audio-input-microphone-symbolic": ["M5.5 11Q5.5 17 12 17Q18.5 17 18.5 11M12 17V21M8.5 21H15.5", "M9 6Q9 3 12 3Q15 3 15 6V11Q15 14 12 14Q9 14 9 11Z"],
         "microphone-sensitivity-muted-symbolic": ["M5.5 11Q5.5 17 12 17Q18.5 17 18.5 11M12 17V21M8.5 21H15.5M4 3L20 21", "M9 6Q9 3 12 3Q15 3 15 6V11Q15 14 12 14Q9 14 9 11Z"],
         "audio-headphones-symbolic": ["M4 15V12Q4 4 12 4Q20 4 20 12V15", "M3 14H8V21H5Q3 21 3 19ZM21 14H16V21H19Q21 21 21 19Z"],
+        "call-start": ["M6.5 3.5L9.5 4L10.5 8.5L8.3 10.3Q10 14 13.7 15.7L15.5 13.5L20 14.5L20.5 17.5Q20 20.5 17 20.5Q11 20 7.5 16.5Q4 13 3.5 7Q3.5 4 6.5 3.5Z", ""],
         "call-stop-symbolic": ["", "M2.5 14.5Q2 9 12 8.5Q22 9 21.5 14.5L21 16.5L16 15.2V12.4Q12 11.4 8 12.4V15.2L3 16.5Z"],
         "network-wireless-symbolic": ["M3 9.5Q12 1.5 21 9.5M6.5 13.5Q12 8.5 17.5 13.5", "M14 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0Z"],
         "network-wireless-disconnected-symbolic": ["M3 9.5Q12 1.5 21 9.5M6.5 13.5Q12 8.5 17.5 13.5M4 3L20 21", "M14 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0Z"],

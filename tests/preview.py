@@ -5,7 +5,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
 import core, mail
 from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
-from PySide6.QtGui import QColor, QGuiApplication, QIcon
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtQuick import QQuickView
 system = sys.argv[1] if len(sys.argv) > 1 else "mac"; folder = Path(sys.argv[2] if len(sys.argv) > 2 else "preview"); folder.mkdir(parents=True, exist_ok=True)
 core.STATE = core.CONF = Path(tempfile.mkdtemp())
@@ -31,19 +31,20 @@ def shot(name):
 def face(i, n, **k): return {"id": i, "name": n, "avatar": "", "mute": False, "deaf": False, "speaking": False, **k}
 
 D._status = "ready"; D.changed.emit(); shot("idle")
-M.update("Night Drive", "Example Artist", "", 214, True); M.moved(62); M.words = [(0, "first made-up line"), (70, "second made-up line")]; shot("music")
+cover = QImage(200, 200, QImage.Format.Format_RGB32); q = QPainter(cover); g = QLinearGradient(0, 0, 200, 200); g.setColorAt(0, QColor("#e8a05c")); g.setColorAt(.5, QColor("#d2455f")); g.setColorAt(1, QColor("#40204f")); q.fillRect(cover.rect(), g); q.end(); cover.save(str(core.CONF / "cover.png"))
+M.update("Night Drive", "Example Artist", (core.CONF / "cover.png").as_uri(), 214, True); M.moved(62); M.words = [(0, "first made-up line"), (70, "second made-up line")]; shot("music"); root.setProperty("open", True); shot("open-music-alone"); root.setProperty("open", False)
 D.channel_id, D._channel, D._people = "1", "Late night", [face("111", "circuit", mute=True), face("222", "Noor", speaking=True), face("333", "Sami", deaf=True)]; D._mute = True; D.changed.emit(); shot("call")
 if S.AVAILABLE: S.add({"app": "Telegram", "title": "Noor", "text": "Are you on tonight?", "time": "21:04", "entry": ""}); S.arrived.emit(); shot("peek"); root.setProperty("peek", False)
 E._status, E._address, E._unread, E._fresh = "ready", "you@example.com", 2, 1; E._items = [
     {"uid": 3, "title": "Noor", "text": "Tickets for Saturday", "time": "21:10", "new": True, "id": "a"}, {"uid": 2, "title": "Example Shop", "text": "Your parcel is on its way, and this subject line is long enough that it has to be cut off somewhere", "time": "18:02", "new": True, "id": "b"},
     {"uid": 1, "title": "Sami", "text": "Re: notes", "time": "30 Dec", "new": False, "id": "c"}]; E.changed.emit(); shot("mail-closed"); E.arrived.emit(); shot("mail-peek"); root.setProperty("peek", False)
-root.setProperty("open", True); shot("open-music")
+root.setProperty("open", True); root.setProperty("tab", 7); shot("open-call"); root.setProperty("tab", 0); shot("open-music")
 if S.AVAILABLE: root.setProperty("tab", 1); shot("open-messages")
 root.setProperty("tab", 5); shot("open-mail")
 T._clips = ["git push origin main", "https://example.com/some/long/link"]; T.clipsChanged.emit(); root.setProperty("tab", 2); shot("open-clipboard")
 T.addFiles([(Path(__file__).resolve().parent.parent / "README.md").as_uri(), "file:///nowhere/holiday.png"]); root.setProperty("tab", 3); shot("open-shelf")
 T._vol, T._wifi, T._ssid = .58, "enabled", "Home"; T.changed.emit(); root.setProperty("tab", 4); shot("open-controls")
-D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 0); shot("open-connect")
+D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 7); shot("open-connect")
 def find(item, test): return next(filter(None, [item if test(item) else None, *(find(c, test) for c in item.childItems())]), None)
 setup = find(root, lambda i: i.property("mailWords") is not None); root.setProperty("tab", 6)
 for i, name in enumerate(("place", "look", "content", "alerts", "mail")): setup.setProperty("page", i); shot(f"settings-{name}")

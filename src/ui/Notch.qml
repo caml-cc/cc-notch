@@ -11,11 +11,11 @@ Item {
     property int cutWidth: 0
     property int cutHeight: 0
     property bool pointer: hover.hovered // macOS replaces this, see ui/mac/Main.qml
-    readonly property color ink: "#f5f5f7"
-    readonly property color faint: "#98989d"
-    readonly property color card: "#1c1c1e"
-    readonly property color raised: "#2c2c2e"
-    readonly property color hover: "#3a3a3c"
+    readonly property color ink: "white"
+    readonly property color faint: "#a8ffffff" // see-through, so these sit on any glow
+    readonly property color card: "#17ffffff"
+    readonly property color raised: "#26ffffff"
+    readonly property color hover: "#3dffffff"
     readonly property color accent: colourOf(Config.values.accent)
     readonly property color live: "#30d158"
     readonly property color stop: "#ff453a"
@@ -27,22 +27,42 @@ Item {
     property bool settling: false // it has just been moved from Settings, so give the pointer time to follow
     readonly property bool low: Config.values.edge === "bottom"
     // In the order shown. `page` is the place in the StackLayout below; the settings have no key because they can't be hidden.
-    readonly property var tabs: [{ page: 0, key: "music", name: "Music", icon: "view-media-track" }, { page: 1, key: "messages", name: "Messages", icon: "dialog-messages" }, { page: 5, key: "mail", name: "Mail", icon: "mail-message" },
-        { page: 2, key: "clipboard", name: "Clipboard", icon: "edit-paste" }, { page: 3, key: "shelf", name: "Shelf", icon: "folder" }, { page: 4, key: "controls", name: "Controls", icon: "adjustlevels" }, { page: 6, key: "", name: "Settings", icon: "configure" }]
+    readonly property var tabs: [{ page: 7, key: "call", name: "Call", icon: "call-start" }, { page: 0, key: "music", name: "Music", icon: "view-media-track" }, { page: 1, key: "messages", name: "Messages", icon: "dialog-messages" },
+        { page: 5, key: "mail", name: "Mail", icon: "mail-message" }, { page: 2, key: "clipboard", name: "Clipboard", icon: "edit-paste" }, { page: 3, key: "shelf", name: "Shelf", icon: "folder" },
+        { page: 4, key: "controls", name: "Controls", icon: "audio-volume-high-symbolic" }, { page: 6, key: "", name: "Settings", icon: "configure" }]
     readonly property var shown: tabs.filter(t => has(t.key))
     readonly property int messagesNew: has("messages") ? Messages.unread : 0
     readonly property int mailNew: has("mail") ? Mail.fresh : 0
     readonly property bool song: Config.values.show_song && Music.playing && !!Music.title
     // macOS: content sits in equal wings either side of the housing, and disappears when there's nothing to show
-    readonly property bool busy: Discord.inCall || song || messagesNew + mailNew > 0
+    readonly property bool busy: calling || song || messagesNew + mailNew > 0
     readonly property int wing: busy ? Math.max(leftWing.implicitWidth, rightWing.implicitWidth) + 22 : 0
     onPointerChanged: if (pointer) { closer.stop(); opener.start() } else { opener.stop(); if (!files.containsDrag) closer.start() }
+    readonly property bool calling: Discord.inCall && has("call")
+    property real since: 0
+    property int talked: 0 // seconds
+    readonly property string timer: { const two = n => String(n).padStart(2, "0"), h = Math.floor(talked / 3600); return (h ? h + ":" : "") + two(Math.floor(talked / 60) % 60) + ":" + two(talked % 60) }
+    onCallingChanged: if (calling) { since = Date.now(); talked = 0; if (!open) tab = 7 } else if (tab === 7) tab = 0
+    Timer { interval: 1000; repeat: true; running: win.calling; onTriggered: win.talked = Math.round((Date.now() - win.since) / 1000) }
+    // What the closed notch says about the music: the line being sung, or else the title
+    readonly property string said: Config.values.show_lyric && Music.line ? Music.line : Music.title
+    readonly property bool sung: !!(Music.line || Music.after)
+    // The light in the corner: the cover's colour for music, one for each of the other tabs
+    readonly property color shade: peek && !open ? noteShade : ({ 0: Music.tint || "#5b5b66", 1: "#1f8f5a", 2: "#a35f26", 3: "#236ea8", 4: "#5f4bb0", 5: "#2563cc", 6: "#555560", 7: calling ? "#5754d4" : "#555560" })[tab]
+    readonly property color noteShade: noteTab === 5 ? "#2f7bf6" : ({ telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
+    function dim(c, k) { return Qt.rgba(c.r * k, c.g * k, c.b * k, 1) }
+    function hueOf(name) { let n = 0; for (const c of String(name)) n = (n * 31 + c.charCodeAt(0)) % 360; return n / 360 }
     function colourOf(v) { return v === "system" ? Look.system : v || Look.accent }
     function inkOn(c) { return c.r * .299 + c.g * .587 + c.b * .114 > .7 ? "#1c1c1e" : "white" }
     function clockOf(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") }
     // Where the notch is heading. Shape hears about that once, not about every frame on the way.
-    readonly property int goalWidth: Math.ceil(open ? 640 : peek ? 400 : cutWidth ? cutWidth + 2 * wing : Math.max(Config.values.show_clock ? 150 : 90, pill.implicitWidth + 32))
-    readonly property int goalHeight: open ? cutHeight + (Discord.inCall ? 392 : 302) : peek ? cutHeight + 68 : cutHeight || 32
+    readonly property int goalWidth: Math.ceil(open ? 580 : peek ? 470 : cutWidth ? cutWidth + 2 * wing : Math.max(150, pill.implicitWidth + 26))
+    readonly property int head: cutHeight ? cutHeight + 4 : 11 // above the tabs
+    readonly property int goalHeight: open ? head + 30 + 14 + bodyHeight + 18 : peek ? cutHeight + 84 : cutHeight || 34
+    // Just as tall as what's on the tab
+    readonly property int bodyHeight: { const list = (l, n) => n ? Math.max(50, Math.min(230, l.contentHeight)) : 110
+        switch (tab) { case 0: return sung && Config.values.lyrics ? 168 : 108; case 1: return list(messageList, Messages.items.length); case 2: return list(clipList, Tools.clips.length); case 3: return Tools.shelf.length > 5 ? 206 : 110
+        case 4: return controls.implicitHeight; case 5: return list(mailList, Mail.items.length); case 7: return calling ? 130 : 84; default: return 38 + setup.pageHeight } }
     readonly property rect goal: Qt.rect(Math.round((width - goalWidth) * Config.values.position / 100), low ? height - goalHeight : 0, goalWidth, goalHeight)
     onGoalChanged: Qt.callLater(reshape)
     function reshape() { Shape.set(goal.x, goal.y, goal.width, goal.height) }
@@ -67,20 +87,21 @@ Item {
         property string icon
         property string label: ""
         property bool on: false
-        property bool plain: false // just the icon, until the pointer is over it
-        property color tint: win.accent
+        property bool plain: false // no background until the pointer is over it
+        property color tint: "white"
         property int size: 34
         property real glyph: .5
         readonly property color fg: on && !plain ? win.inkOn(tint) : win.ink
         signal hit
-        implicitWidth: label ? txt.implicitWidth + size * .8 : size; implicitHeight: size; radius: size / 2
+        implicitWidth: label ? inside.implicitWidth + size * .9 : size; implicitHeight: size; radius: size / 2
         opacity: enabled ? 1 : .35
-        color: on && !plain ? tint : hov.hovered ? win.hover : plain ? "transparent" : win.raised
-        scale: tap.pressed ? .94 : 1
+        color: on && !plain ? (hov.hovered ? Qt.darker(tint, 1.1) : tint) : hov.hovered ? win.hover : plain ? "transparent" : win.raised
+        scale: tap.pressed ? .95 : 1
         Behavior on scale { NumberAnimation { duration: 90 } }
         Behavior on color { ColorAnimation { duration: 130 } }
-        Glyph { visible: !btn.label; anchors.centerIn: parent; width: btn.size * btn.glyph; height: width; source: btn.icon; tint: btn.fg }
-        T { id: txt; visible: !!btn.label; anchors.centerIn: parent; text: btn.label; color: btn.fg; font.pixelSize: btn.size < 30 ? 12 : 13; font.weight: Font.Medium }
+        Row { id: inside; anchors.centerIn: parent; spacing: 8
+            Glyph { visible: !!btn.icon; anchors.verticalCenter: parent.verticalCenter; width: btn.label ? 17 : btn.size * btn.glyph; height: width; source: btn.icon; tint: btn.fg }
+            T { visible: !!btn.label; anchors.verticalCenter: parent.verticalCenter; text: btn.label; color: btn.fg; font.pixelSize: btn.size < 30 ? 12 : 13; font.weight: Font.DemiBold } }
         HoverHandler { id: hov; cursorShape: Qt.PointingHandCursor }
         TapHandler { id: tap; onTapped: btn.hit() }
         Accessible.role: Accessible.Button; Accessible.name: label || icon
@@ -103,12 +124,12 @@ Item {
         property var chosen
         readonly property Item spotlit: { const n = cells.count; return n ? cells.itemAt(options.findIndex(o => o[1] === chosen)) : null }
         signal pick(var v)
-        implicitWidth: strip.implicitWidth + 4; implicitHeight: 26; radius: 8; color: win.raised
-        Rectangle { visible: !!seg.spotlit; x: seg.spotlit ? seg.spotlit.x + 2 : 0; y: 2; width: seg.spotlit ? seg.spotlit.width : 0; height: 22; radius: 6; color: "#6c6c70"; Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } } }
+        implicitWidth: strip.implicitWidth + 4; implicitHeight: 26; radius: 13; color: win.card
+        Rectangle { visible: !!seg.spotlit; x: seg.spotlit ? seg.spotlit.x + 2 : 0; y: 2; width: seg.spotlit ? seg.spotlit.width : 0; height: 22; radius: 11; color: "white"; Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } } }
         Row { id: strip; x: 2; y: 2
             Repeater { id: cells; model: seg.options
                 Item { id: cell; required property var modelData; property string label: modelData[0]; signal hit; implicitWidth: words.implicitWidth + 22; implicitHeight: 22; onHit: seg.pick(modelData[1])
-                    T { id: words; anchors.centerIn: parent; text: cell.label; font.pixelSize: 12; font.weight: Font.Medium; color: seg.spotlit === cell ? "white" : win.ink }
+                    T { id: words; anchors.centerIn: parent; text: cell.label; font.pixelSize: 12; font.weight: Font.Medium; color: seg.spotlit === cell ? "#1c1c1e" : win.ink }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: cell.hit() }
                     Accessible.role: Accessible.RadioButton; Accessible.name: label; Accessible.checked: seg.spotlit === cell } } }
@@ -116,40 +137,80 @@ Item {
     component Face: Item {
         id: face
         required property var who
-        property int size: 40
+        property int size: 50
+        property color ring: who.speaking ? win.live : "transparent"
+        readonly property bool quiet: !!(who.mute || who.deaf)
         implicitWidth: size; implicitHeight: size
-        Rectangle { anchors.fill: parent; radius: width / 2; color: "transparent"; border.width: 2; border.color: face.who.speaking ? win.live : "transparent"; Behavior on border.color { ColorAnimation { duration: 90 } } }
-        Rectangle { id: base; anchors.fill: parent; anchors.margins: face.size > 30 ? 4 : 3; radius: width / 2; opacity: face.who.deaf || face.who.mute ? .6 : 1 // like the initials in Contacts
-            gradient: Gradient { GradientStop { position: 0; color: "#a5abb8" } GradientStop { position: 1; color: "#858994" } }
-            T { anchors.centerIn: parent; text: face.who.name.charAt(0).toUpperCase(); color: "white"; font.pixelSize: face.size * .38; font.weight: Font.DemiBold }
+        Rectangle { anchors.fill: parent; anchors.margins: -3; radius: width / 2; color: "transparent"; border.width: 3; border.color: Qt.alpha(face.ring, face.ring.a * .35); Behavior on border.color { ColorAnimation { duration: 90 } } }
+        Rectangle { anchors.fill: parent; radius: width / 2; color: "transparent"; border.width: 2; border.color: face.ring; Behavior on border.color { ColorAnimation { duration: 90 } } }
+        Rectangle { anchors.fill: parent; anchors.margins: 4; radius: width / 2; opacity: face.quiet ? .6 : 1
+            gradient: Gradient { GradientStop { position: 0; color: Qt.hsla(win.hueOf(face.who.name), .55, .62, 1) } GradientStop { position: 1; color: Qt.hsla(win.hueOf(face.who.name), .55, .38, 1) } }
+            T { anchors.centerIn: parent; text: face.who.name.charAt(0).toUpperCase(); font.pixelSize: face.size * .36; font.weight: Font.DemiBold }
             Image { id: pic; anchors.fill: parent; source: face.who.avatar; asynchronous: true; visible: false; sourceSize.width: 64 }
             Rectangle { id: round; anchors.fill: parent; radius: width / 2; visible: false; layer.enabled: true }
             MultiEffect { anchors.fill: parent; source: pic; visible: pic.status === Image.Ready; maskEnabled: true; maskSource: round }
         }
-        Rectangle { visible: face.who.mute || face.who.deaf; width: face.size * .42; height: width; radius: width / 2; anchors.right: parent.right; anchors.bottom: parent.bottom; color: win.stop
+        Rectangle { visible: face.quiet; width: face.size * .38; height: width; radius: width / 2; anchors.right: parent.right; anchors.bottom: parent.bottom; color: win.stop
             Glyph { anchors.centerIn: parent; width: parent.width * .7; height: width; source: face.who.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: "white" } }
     }
-    // A thin line for scrubbing, or with an icon the fat bar from Control Centre
+    component Cover: Rectangle {
+        id: cover
+        property int size: 78
+        implicitWidth: size; implicitHeight: size; radius: size * .2; color: win.raised
+        Glyph { anchors.centerIn: parent; width: cover.size * .45; height: width; source: "view-media-track"; tint: win.faint; visible: art.status !== Image.Ready }
+        Image { id: art; anchors.fill: parent; source: Music.art; asynchronous: true; visible: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: 192 }
+        Rectangle { id: artShape; anchors.fill: parent; radius: cover.radius; visible: false; layer.enabled: true }
+        MultiEffect { anchors.fill: parent; source: art; visible: art.status === Image.Ready; maskEnabled: true; maskSource: artShape }
+    }
+    // Moves while music plays. In steps, not smoothly: this is on screen all day, and every frame costs battery.
+    component Bars: Row {
+        id: bars
+        property var heights: [.3, .3, .3, .3]
+        spacing: 2; height: 15
+        Repeater { model: 4; Rectangle { required property int index; width: 3; height: Math.round(3 + 12 * bars.heights[index]); radius: 1.5; anchors.verticalCenter: parent.verticalCenter; color: win.ink } }
+        Timer { interval: 140; repeat: true; running: bars.visible && Music.playing; onRunningChanged: if (!running) bars.heights = [.1, .1, .1, .1]; onTriggered: bars.heights = [.15 + .65 * Math.random(), .3 + .7 * Math.random(), .25 + .75 * Math.random(), .1 + .6 * Math.random()] }
+    }
+    // Digits made of dots, five by seven
+    component DotClock: Row {
+        id: dots
+        property string time
+        property real dot: 3
+        readonly property var shapes: ({ "0": [14, 17, 17, 17, 17, 17, 14], "1": [4, 12, 4, 4, 4, 4, 14], "2": [14, 17, 1, 2, 4, 8, 31], "3": [14, 17, 1, 6, 1, 17, 14], "4": [2, 6, 10, 18, 31, 2, 2],
+            "5": [31, 16, 30, 1, 1, 17, 14], "6": [14, 16, 16, 30, 17, 17, 14], "7": [31, 1, 2, 4, 4, 4, 4], "8": [14, 17, 17, 14, 17, 17, 14], "9": [14, 17, 17, 15, 1, 1, 14], ":": [0, 0, 1, 0, 1, 0, 0] })
+        spacing: dot * 1.6
+        Repeater { model: dots.time.length
+            Grid { id: digit; required property int index; readonly property string sign: dots.time.charAt(index); readonly property int across: sign === ":" ? 1 : 5; columns: across; spacing: dots.dot * .3
+                Repeater { model: digit.across * 7
+                    Rectangle { required property int index; readonly property bool lit: (dots.shapes[digit.sign] || [])[Math.floor(index / digit.across)] >> (digit.across - 1 - index % digit.across) & 1; width: dots.dot; height: width; radius: width / 2; color: "white"; opacity: lit ? 1 : digit.sign === ":" ? 0 : .12 } } } }
+        Accessible.role: Accessible.StaticText; Accessible.name: time
+    }
+    component BarName: Row { property string icon; property string label; property color shade; x: 14; height: 42; spacing: 12; visible: !!label
+        Glyph { anchors.verticalCenter: parent.verticalCenter; width: 19; height: 19; source: parent.icon; tint: parent.shade }
+        T { anchors.verticalCenter: parent.verticalCenter; text: parent.label; color: parent.shade; font.weight: Font.Medium }
+    }
+    // A thin line for scrubbing, or with a label a fat bar with its name inside
     component Track: Item {
         id: track
         property real value: 0
         property string icon: ""
+        property string label: ""
         readonly property real part: Math.max(0, Math.min(1, value))
         readonly property bool pressed: drag.pressed
         signal moved(real v)
-        implicitHeight: icon ? 30 : 20
-        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: track.icon ? 30 : drag.containsMouse || drag.pressed ? 7 : 5; radius: height / 2; color: win.raised
+        implicitHeight: label ? 42 : 20
+        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: track.label ? 42 : drag.containsMouse || drag.pressed ? 7 : 5; radius: height / 2; color: win.raised
             Behavior on height { NumberAnimation { duration: 120 } }
-            Rectangle { width: track.icon ? 30 + (parent.width - 30) * track.part : Math.max(parent.height, parent.width * track.part); height: parent.height; radius: height / 2; color: "#f5f5f7" }
-            Glyph { visible: !!track.icon; x: 7; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; source: track.icon; tint: "#3a3a3c" } }
+            BarName { icon: track.icon; label: track.label; shade: win.ink }
+            Rectangle { width: track.label ? 42 + (parent.width - 42) * track.part : Math.max(parent.height, parent.width * track.part); height: parent.height; radius: height / 2; color: "white"; clip: !!track.label
+                BarName { icon: track.icon; label: track.label; shade: "#1c1c1e" } } }
         MouseArea { id: drag; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            function go(x) { const pad = track.icon ? 15 : 0; track.moved(Math.max(0, Math.min(1, (x - pad) / (width - 2 * pad)))) }
+            function go(x) { const pad = track.label ? 21 : 0; track.moved(Math.max(0, Math.min(1, (x - pad) / (width - 2 * pad)))) }
             onPressed: m => go(m.x); onPositionChanged: m => { if (pressed) go(m.x) } }
     }
     // ---- grouped rows, as in System Settings
     component Card: Rectangle {
         default property alias rows: stack.data
-        Layout.fillWidth: true; implicitHeight: stack.implicitHeight; radius: 12; color: win.card
+        Layout.fillWidth: true; implicitHeight: stack.implicitHeight; radius: 16; color: win.card
         ColumnLayout { id: stack; x: 14; width: parent.width - 28; spacing: 0 }
     }
     component Line: Item {
@@ -176,26 +237,34 @@ Item {
     }
     component Empty: T { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap; color: win.faint; lineHeight: 1.15 }
 
-    // Black, and flaring out to meet the edge of the screen. Outside `notch`, which clips. Made of pieces that only move and stretch:
-    // a path that follows the animation would have to be worked out again for every frame.
-    component Flare: Vector.Shape {
-        id: ear
-        property bool mirrored: false
-        width: 14; height: 14; x: mirrored ? notch.x + notch.width : notch.x - 14; y: win.low ? win.height - 14 : 0
-        preferredRendererType: Vector.Shape.CurveRenderer
-        transform: Scale { origin.x: ear.mirrored ? 0 : 14; origin.y: win.low ? 14 : 0; xScale: body.flare / 14; yScale: body.flare / 14 }
-        Vector.ShapePath { strokeColor: "transparent"; fillColor: "black"
-            PathSvg { path: ear.mirrored ? (win.low ? "M14 14Q0 14 0 0V14Z" : "M14 0Q0 0 0 14V0Z") : (win.low ? "M0 14Q14 14 14 0V14Z" : "M0 0Q14 0 14 14V0Z") } }
-    }
-    Flare {}
-    Flare { mirrored: true }
-    Rectangle { // its far corners are past the edge of the window
+    // Black, flaring out to meet the edge of the screen, with a light in the far corner when there's something to see.
+    // Outside `notch`, which clips. One path for all of it, so the light can't spill past the corners.
+    Vector.Shape {
         id: body
-        property real flare: win.open ? 14 : win.peek ? 10 : 6
-        x: notch.x; y: win.low ? notch.y : -32; width: notch.width; height: notch.height + 32; color: "black"
-        radius: win.open ? 28 : win.peek ? 22 : 11
-        Behavior on radius { Glide {} }
+        x: notch.x; y: notch.y; width: notch.width; height: notch.height
+        property real glow: win.open ? 1 : win.peek ? .85 : 0
+        property real second: win.open && win.tab === 7 && win.calling ? .8 : 0 // calls have two colours
+        property color shade: win.shade
+        property real flare: win.open ? 14 : win.peek ? 12 : 7
+        property real corner: win.open ? 30 : win.peek ? 26 : 13
+        readonly property real r: Math.min(corner, height / 2)
+        readonly property string outline: `M${-flare} 0Q0 0 0 ${flare}V${height - r}C0 ${height - r * .4} ${r * .4} ${height} ${r} ${height}H${width - r}C${width - r * .4} ${height} ${width} ${height - r * .4} ${width} ${height - r}V${flare}Q${width} 0 ${width + flare} 0Z`
+        Behavior on glow { Glide {} }
+        Behavior on second { Glide {} }
         Behavior on flare { Glide {} }
+        Behavior on corner { Glide {} }
+        Behavior on shade { ColorAnimation { duration: 450 } }
+        preferredRendererType: Vector.Shape.CurveRenderer
+        transform: Scale { yScale: win.low ? -1 : 1; origin.y: notch.height / 2 }
+        Vector.ShapePath { strokeColor: "transparent"; PathSvg { path: body.outline }
+            fillGradient: Vector.RadialGradient { centerX: body.width * .06; centerY: body.height; centerRadius: body.width * .95; focalX: centerX; focalY: centerY
+                GradientStop { position: 0; color: win.dim(body.shade, body.glow) } GradientStop { position: .45; color: win.dim(body.shade, body.glow * .5) } GradientStop { position: 1; color: win.dim(body.shade, body.glow * .1) } } }
+        Vector.ShapePath { strokeColor: "transparent"; PathSvg { path: body.outline }
+            fillGradient: Vector.RadialGradient { centerX: body.width; centerY: body.height; centerRadius: body.width * .7; focalX: centerX; focalY: centerY
+                GradientStop { position: 0; color: Qt.rgba(.2, .68, .42, body.second) } GradientStop { position: 1; color: Qt.rgba(.1, .4, .25, 0) } } }
+        Vector.ShapePath { strokeColor: "transparent"; PathSvg { path: body.outline } // black again at the edge of the screen
+            fillGradient: Vector.LinearGradient { x1: 0; y1: 0; x2: 0; y2: body.height
+                GradientStop { position: 0; color: "black" } GradientStop { position: win.cutHeight / body.height * .8; color: "black" } GradientStop { position: .8; color: "transparent" } } }
     }
     Item {
         id: notch
@@ -213,139 +282,127 @@ Item {
         }
 
         // ---- closed
+        component Said: T { text: win.said; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; elide: implicitWidth > Layout.maximumWidth ? Text.ElideRight : Text.ElideNone
+            Behavior on text { SequentialAnimation { NumberAnimation { property: "opacity"; to: 0; duration: 130 } PropertyAction {} NumberAnimation { property: "opacity"; to: 1; duration: 200 } } } }
+        component News: Row { spacing: 7; visible: win.messagesNew + win.mailNew > 0
+            Glyph { visible: win.messagesNew > 0; width: 15; height: 15; source: "dialog-messages"; tint: win.accent }
+            Glyph { visible: win.mailNew > 0; width: 15; height: 15; source: "mail-message"; tint: win.accent } }
+        component Live: Item { implicitWidth: 18; implicitHeight: 18; Rectangle { anchors.fill: parent; radius: 9; color: win.live; opacity: .25 } Rectangle { anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: win.live } }
+        component Hushed: Glyph { visible: Discord.mute || Discord.deaf; implicitWidth: 15; implicitHeight: 15; source: Discord.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: win.stop }
         RowLayout {
             id: pill
-            anchors.centerIn: parent; height: 32; spacing: 9; opacity: win.open || win.peek || win.cutWidth ? 0 : 1; visible: opacity > 0
+            x: 13; width: parent.width - 26; height: 34; spacing: 10; opacity: win.open || win.peek || win.cutWidth ? 0 : 1; visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: 120 } }
-            Rectangle { visible: win.messagesNew > 0; implicitWidth: 7; implicitHeight: 7; radius: 4; color: win.accent }
-            Glyph { visible: win.mailNew > 0; implicitWidth: 15; implicitHeight: 15; source: "mail-message"; tint: win.accent }
-            T { id: clock; visible: Config.values.show_clock; font.weight: Font.Medium; font.features: { "tnum": 1 }
+            News {}
+            Live { visible: win.calling }
+            Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
+            Cover { visible: win.song && !win.calling; size: 22 }
+            Said { visible: win.song && !win.calling; Layout.fillWidth: true; Layout.maximumWidth: 340 }
+            Bars { visible: win.song && !win.calling }
+            T { visible: win.calling; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; text: win.timer; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
+            T { id: clock; visible: Config.values.show_clock && !win.song && !win.calling; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; font.weight: Font.Medium; font.features: { "tnum": 1 }
                 Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clock.text = Qt.formatTime(new Date(), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) } }
-            T { visible: win.song; Layout.maximumWidth: 190; text: Music.title; color: win.faint }
-            Row { visible: Discord.inCall; spacing: -5; Repeater { model: Discord.people.slice(0, 5); Face { required property var modelData; who: modelData; size: 26 } } }
-            Glyph { visible: Discord.inCall && (Discord.mute || Discord.deaf); implicitWidth: 15; implicitHeight: 15; source: Discord.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: win.stop }
         }
         // ---- closed, around a camera housing
         RowLayout {
             id: leftWing
-            visible: win.cutWidth > 0 && win.busy && !win.open && !win.peek; x: 12; height: win.cutHeight; spacing: 7
-            Rectangle { visible: win.messagesNew > 0; implicitWidth: 7; implicitHeight: 7; radius: 4; color: win.accent }
-            Glyph { visible: win.mailNew > 0; implicitWidth: 15; implicitHeight: 15; source: "mail-message"; tint: win.accent }
-            Glyph { visible: win.song; implicitWidth: 14; implicitHeight: 14; source: "view-media-track"; tint: win.accent }
-            T { visible: win.song && !Discord.inCall; Layout.maximumWidth: 110; text: Music.title; font.pixelSize: 12 }
-            T { visible: Discord.inCall; Layout.maximumWidth: 90; text: Discord.channel; font.pixelSize: 12 }
+            visible: win.cutWidth > 0 && win.busy && !win.open && !win.peek; x: 12; height: win.cutHeight; spacing: 8
+            News {}
+            Live { visible: win.calling }
+            Cover { visible: win.song && !win.calling; size: 20 }
+            Said { visible: win.song && !win.calling; Layout.maximumWidth: 130; horizontalAlignment: Text.AlignLeft; font.pixelSize: 12 }
+            T { visible: win.calling; Layout.maximumWidth: 90; text: Discord.channel; font.pixelSize: 12 }
         }
         RowLayout {
             id: rightWing
-            visible: leftWing.visible; anchors.right: parent.right; anchors.rightMargin: 12; height: win.cutHeight; spacing: 6
-            Row { visible: Discord.inCall; spacing: -6; Repeater { model: Discord.people.slice(0, 4); Face { required property var modelData; who: modelData; size: 24 } } }
-            Glyph { visible: Discord.inCall && (Discord.mute || Discord.deaf); implicitWidth: 14; implicitHeight: 14; source: Discord.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: win.stop }
+            visible: leftWing.visible; anchors.right: parent.right; anchors.rightMargin: 13; height: win.cutHeight; spacing: 8
+            Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
+            Bars { visible: win.song && !win.calling }
+            T { visible: win.calling; text: win.timer; font.pixelSize: 12; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
         }
         // ---- a message or mail lands
         RowLayout {
-            x: 16; y: win.cutHeight; width: 400 - 34; height: 66; spacing: 12; visible: win.peek && !win.open
-            Rectangle { implicitWidth: 38; implicitHeight: 38; radius: 10
-                gradient: Gradient { GradientStop { position: 0; color: win.noteTab === 5 ? "#1e9bff" : "#5bf675" } GradientStop { position: 1; color: win.noteTab === 5 ? "#0a6cf0" : "#0cbd2a" } }
-                Glyph { anchors.centerIn: parent; width: 22; height: 22; source: win.noteTab === 5 ? "mail-message" : "dialog-messages"; tint: "white" } }
-            ColumnLayout { Layout.fillWidth: true; spacing: 1
-                RowLayout { T { Layout.fillWidth: true; text: win.note.title; font.weight: Font.DemiBold } T { text: win.note.app || "Mail"; color: win.faint; font.pixelSize: 11 } }
-                T { Layout.fillWidth: true; text: win.note.text.replace(/\n/g, " ") } }
+            x: 20; y: win.cutHeight; width: 470 - 42; height: 82; spacing: 16; visible: win.peek && !win.open
+            Face { who: ({ name: win.note.title || "?", avatar: "" }); size: 54; ring: Qt.lighter(win.noteShade, 1.15)
+                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -3; width: 24; height: 24; radius: 12; color: "black"
+                    Rectangle { anchors.fill: parent; anchors.margins: 2; radius: 10; color: win.noteShade; Glyph { anchors.centerIn: parent; width: 12; height: 12; source: win.noteTab === 5 ? "mail-message" : "dialog-messages"; tint: "white" } } } }
+            ColumnLayout { Layout.fillWidth: true; spacing: 3
+                RowLayout { T { Layout.fillWidth: true; text: win.note.title; font.pixelSize: 16; font.weight: Font.DemiBold } T { text: win.note.app || "Mail"; color: win.faint; font.pixelSize: 12; font.weight: Font.Medium } }
+                T { Layout.fillWidth: true; text: win.note.text.replace(/\n/g, " "); font.pixelSize: 14; color: "#e6ffffff" } }
         }
         // ---- open
-        ColumnLayout {
-            width: 640 - 36; height: (Discord.inCall ? 392 : 302) - 28; x: (notch.width - width) / 2; y: win.cutHeight + (win.cutHeight ? 4 : 14); spacing: 12
+        Item {
+            id: opened
+            width: 580 - 40; height: notch.height; x: (notch.width - width) / 2
             opacity: win.open ? 1 : 0; visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: win.open ? 260 : 140 } }
 
-            Rectangle { // the call stays put whichever tab you are on
-                visible: Discord.inCall; Layout.fillWidth: true; Layout.preferredHeight: 78; radius: 18; color: win.card
-                RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16; spacing: 10
-                    ColumnLayout { spacing: 1; Layout.preferredWidth: 104; Layout.maximumWidth: 104
-                        T { Layout.fillWidth: true; text: Discord.channel; font.weight: Font.DemiBold }
-                        T { Layout.fillWidth: true; font.pixelSize: 11; color: Discord.error ? win.stop : win.faint; text: Discord.error || (Discord.people.length === 1 ? "Just you" : Discord.people.length + " people") } }
-                    ListView {
-                        Layout.fillWidth: true; Layout.preferredHeight: 62; orientation: ListView.Horizontal; spacing: 6; clip: true; model: Discord.people
-                        delegate: Column { required property var modelData; width: 52; spacing: 2
-                            Face { who: modelData; size: 44; anchors.horizontalCenter: parent.horizontalCenter }
-                            T { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: 11; color: modelData.speaking ? win.ink : win.faint } } }
-                    // as in FaceTime, white means it's switched away from normal
-                    Btn { size: 40; icon: Discord.mute ? "microphone-sensitivity-muted-symbolic" : "audio-input-microphone-symbolic"; on: Discord.mute; tint: "#f5f5f7"; onHit: Discord.toggleMute() }
-                    Btn { size: 40; icon: Discord.deaf ? "audio-volume-muted-symbolic" : "audio-headphones-symbolic"; on: Discord.deaf; tint: "#f5f5f7"; onHit: Discord.toggleDeaf() }
-                    Btn { size: 40; icon: "call-stop-symbolic"; glyph: .6; on: true; tint: win.stop; onHit: Discord.leave() }
+            RowLayout { // the tabs stay next to the edge of the screen, whichever one it is
+                width: parent.width; height: 30; y: win.low ? notch.height - 41 : win.head; spacing: 4
+                Repeater {
+                    model: win.shown
+                    Rectangle { id: side; required property var modelData; readonly property bool on: win.tab === modelData.page; implicitWidth: 40; implicitHeight: 30; radius: 15; color: on ? win.raised : sh.hovered ? win.card : "transparent"
+                        Behavior on color { ColorAnimation { duration: 130 } }
+                        Glyph { anchors.centerIn: parent; width: 18; height: 18; source: side.modelData.icon; tint: side.on ? win.ink : sh.hovered ? "#d0ffffff" : "#8cffffff" }
+                        HoverHandler { id: sh; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: win.show(side.modelData.page) }
+                        Accessible.role: Accessible.PageTab; Accessible.name: modelData.name
+                        Rectangle { visible: (side.modelData.key === "messages" && win.messagesNew > 0) || (side.modelData.key === "mail" && win.mailNew > 0) || (side.modelData.key === "call" && win.calling); width: 7; height: 7; radius: 4; color: side.modelData.key === "call" ? win.live : win.stop; anchors.right: parent.right; anchors.top: parent.top; anchors.rightMargin: 7; anchors.topMargin: 4 } }
                 }
+                Item { Layout.fillWidth: true }
+                Btn { visible: win.tab === 0; size: 28; label: "Lyrics"; on: Config.values.lyrics; onHit: Config.set("lyrics", !on) }
+                Btn { visible: win.tab === 1 && Messages.items.length > 0; size: 28; label: "Clear"; onHit: Messages.clear() }
+                Btn { visible: win.tab === 5 && !!Mail.address; enabled: !Mail.busy; size: 28; label: Mail.busy ? "Checking…" : "Check now"; onHit: Mail.checkNow() }
             }
-            RowLayout {
-                Layout.fillWidth: true; Layout.fillHeight: true; spacing: 18
-                ColumnLayout { spacing: 6
-                    Repeater {
-                        model: win.shown
-                        Rectangle { id: side; required property var modelData; readonly property bool on: win.tab === modelData.page; implicitWidth: 34; implicitHeight: 34; radius: 9; color: on ? win.raised : sh.hovered ? win.card : "transparent"
-                            Behavior on color { ColorAnimation { duration: 130 } }
-                            Glyph { anchors.centerIn: parent; width: 19; height: 19; source: side.modelData.icon; tint: side.on ? win.accent : win.faint }
-                            HoverHandler { id: sh; cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: win.show(side.modelData.page) }
-                            Accessible.role: Accessible.PageTab; Accessible.name: modelData.name
-                            Rectangle { visible: (side.modelData.key === "messages" && win.messagesNew > 0) || (side.modelData.key === "mail" && win.mailNew > 0); width: 8; height: 8; radius: 4; color: win.stop; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 3 } }
-                    }
-                    Item { Layout.fillHeight: true }
-                }
-                StackLayout {
-                    Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: win.tab
+            StackLayout {
+                    id: pages
+                    width: parent.width; height: win.bodyHeight; y: win.low ? 18 : win.head + 44; currentIndex: win.tab
+                    onCurrentIndexChanged: appear.restart()
+                    NumberAnimation { id: appear; target: pages; property: "opacity"; from: 0; to: 1; duration: 240 }
 
                     ColumnLayout { spacing: 12
-                        RowLayout { spacing: 18; Layout.fillWidth: true
-                            Rectangle { Layout.preferredWidth: 124; Layout.preferredHeight: 124; radius: 14; color: win.card
-                                Glyph { anchors.centerIn: parent; width: 44; height: 44; source: "view-media-track"; tint: "#636366" }
-                                Image { id: cover; anchors.fill: parent; source: Music.art; asynchronous: true; visible: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: 248 }
-                                Rectangle { id: coverShape; anchors.fill: parent; radius: 14; visible: false; layer.enabled: true }
-                                MultiEffect { anchors.fill: parent; source: cover; visible: cover.status === Image.Ready; maskEnabled: true; maskSource: coverShape } }
-                            ColumnLayout { Layout.fillWidth: true; spacing: 2
-                                T { Layout.fillWidth: true; text: Music.title || "Not Playing"; font.pixelSize: 17; font.weight: Font.DemiBold; color: Music.title ? win.ink : win.faint }
-                                T { Layout.fillWidth: true; visible: !!Music.artist; text: Music.artist; color: win.faint; font.pixelSize: 14 }
-                                RowLayout { visible: Music.length > 0; Layout.fillWidth: true; Layout.topMargin: 6; spacing: 10
-                                    T { Layout.preferredWidth: 32; text: win.clockOf(Music.position); color: win.faint; font.pixelSize: 11; font.features: { "tnum": 1 } }
-                                    Track { Layout.fillWidth: true; value: Music.length > 0 ? Music.position / Music.length : 0; onMoved: v => Music.seek(v * Music.length) }
-                                    T { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; text: "-" + win.clockOf(Music.length - Music.position); color: win.faint; font.pixelSize: 11; font.features: { "tnum": 1 } } }
-                                RowLayout { visible: !!Music.title; Layout.alignment: Qt.AlignHCenter; spacing: 16
-                                    Btn { plain: true; size: 38; glyph: .6; icon: "media-skip-backward-symbolic"; onHit: Music.previous() }
-                                    Btn { plain: true; size: 44; glyph: .7; icon: Music.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: Music.toggle() }
-                                    Btn { plain: true; size: 38; glyph: .6; icon: "media-skip-forward-symbolic"; onHit: Music.next() } } } }
-                        ColumnLayout { visible: !!(Music.line || Music.after); spacing: 3; Layout.fillWidth: true
-                            T { Layout.fillWidth: true; text: Music.line || "…"; font.pixelSize: 18; font.weight: Font.Bold }
-                            T { Layout.fillWidth: true; text: Music.after; font.pixelSize: 15; font.weight: Font.DemiBold; color: "#636366" } }
+                        RowLayout { spacing: 16; Layout.fillWidth: true
+                            Cover {}
+                            ColumnLayout { Layout.fillWidth: true; spacing: 3
+                                T { Layout.fillWidth: true; text: Music.title || "Nothing playing"; font.pixelSize: 17; font.weight: Font.DemiBold; color: Music.title ? win.ink : win.faint }
+                                T { Layout.fillWidth: true; visible: !!Music.artist; text: Music.artist; color: win.faint; font.pixelSize: 14 } }
+                            RowLayout { visible: !!Music.title; spacing: 6
+                                Btn { plain: true; size: 44; glyph: .5; icon: "media-skip-backward-symbolic"; onHit: Music.previous() }
+                                Btn { plain: true; size: 44; glyph: .58; icon: Music.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: Music.toggle() }
+                                Btn { plain: true; size: 44; glyph: .5; icon: "media-skip-forward-symbolic"; onHit: Music.next() } } }
+                        RowLayout { visible: Music.length > 0; Layout.fillWidth: true; Layout.preferredHeight: 18; spacing: 12
+                            T { Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight; text: win.clockOf(Music.position); color: "#c8ffffff"; font.pixelSize: 12; font.weight: Font.Medium; font.features: { "tnum": 1 } }
+                            Track { Layout.fillWidth: true; value: Music.length > 0 ? Music.position / Music.length : 0; onMoved: v => Music.seek(v * Music.length) }
+                            T { Layout.preferredWidth: 34; text: win.clockOf(Music.length); color: "#c8ffffff"; font.pixelSize: 12; font.weight: Font.Medium; font.features: { "tnum": 1 } } }
+                        ColumnLayout { visible: win.sung && Config.values.lyrics; spacing: 3; Layout.fillWidth: true; Layout.leftMargin: 3
+                            T { Layout.fillWidth: true; text: Music.line || "…"; font.pixelSize: 17; font.weight: Font.DemiBold }
+                            T { Layout.fillWidth: true; text: Music.after; font.pixelSize: 14; font.weight: Font.Medium; color: "#80ffffff" } }
                         Item { Layout.fillHeight: true }
-                        RowLayout { visible: !Discord.inCall; Layout.fillWidth: true; spacing: 8
-                            Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: Discord.status === "ready" ? win.live : "#636366" }
-                            T { Layout.fillWidth: true; font.pixelSize: 12; wrapMode: Text.Wrap; maximumLineCount: 2; color: Discord.error ? win.stop : win.faint
-                                text: Discord.error || ({ setup: "Discord isn't set up. In a terminal, run: cc-notch discord-setup", offline: "Discord isn't running", connect: "Discord is running", waiting: "Approve the request in Discord", ready: "Discord connected. Calls show up here." })[Discord.status] }
-                            Btn { visible: Discord.status === "connect"; size: 26; label: "Connect"; on: true; onHit: Discord.connectNow() } }
                     }
 
                     Item {
-                        Empty { anchors.fill: parent; visible: !Messages.items.length; text: "No Messages\nNew ones show up here as they arrive" }
-                        ListView { anchors.fill: parent; clip: true; spacing: 6; model: Messages.items; visible: count > 0
+                        Empty { anchors.fill: parent; visible: !Messages.items.length; text: "No messages\nNew ones show up here as they arrive" }
+                        ListView { id: messageList; anchors.fill: parent; clip: true; spacing: 6; model: Messages.items; visible: count > 0
                             delegate: Rectangle { required property var modelData; width: ListView.view.width; height: mc.implicitHeight + 18; radius: 12; color: mh.hovered ? win.raised : win.card
                                 HoverHandler { id: mh; cursorShape: Qt.PointingHandCursor }
                                 TapHandler { onTapped: Messages.open(modelData.entry) }
                                 ColumnLayout { id: mc; x: 14; y: 9; width: parent.width - 28; spacing: 2
                                     RowLayout { T { Layout.fillWidth: true; text: modelData.title; font.weight: Font.DemiBold } T { text: modelData.app + "  " + modelData.time; color: win.faint; font.pixelSize: 11 } }
                                     T { Layout.fillWidth: true; text: modelData.text; wrapMode: Text.Wrap; maximumLineCount: 3 } } } }
-                        Btn { visible: Messages.items.length > 1; anchors.right: parent.right; anchors.bottom: parent.bottom; size: 26; label: "Clear"; onHit: Messages.clear() }
                     }
 
                     Item {
-                        Empty { anchors.fill: parent; visible: !Tools.clips.length; text: "Clipboard Is Empty\nThings you copy show up here" }
-                        ListView { anchors.fill: parent; clip: true; spacing: 5; model: Tools.clips
+                        Empty { anchors.fill: parent; visible: !Tools.clips.length; text: "Nothing copied yet\nThings you copy show up here" }
+                        ListView { id: clipList; anchors.fill: parent; clip: true; spacing: 5; model: Tools.clips
                             delegate: Rectangle { required property string modelData; required property int index; width: ListView.view.width; height: 36; radius: 10; color: ch.hovered ? win.raised : win.card
                                 HoverHandler { id: ch; cursorShape: Qt.PointingHandCursor }
                                 TapHandler { onTapped: Tools.copy(modelData) }
-                                T { anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; verticalAlignment: Text.AlignVCenter; text: modelData.slice(0, 300).replace(/\s+/g, " "); color: index === 0 ? win.ink : "#c7c7cc"; font.weight: index === 0 ? Font.Medium : Font.Normal } } }
+                                T { anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; verticalAlignment: Text.AlignVCenter; text: modelData.slice(0, 300).replace(/\s+/g, " "); color: index === 0 ? win.ink : "#c0ffffff"; font.weight: index === 0 ? Font.Medium : Font.Normal } } }
                     }
 
                     Item {
                         Rectangle { anchors.fill: parent; radius: 16; color: files.containsDrag ? Qt.alpha(win.accent, .18) : win.card; border.width: files.containsDrag ? 2 : 0; border.color: win.accent }
-                        Empty { anchors.fill: parent; visible: !Tools.shelf.length; text: files.containsDrag ? "Let go to keep it here" : "Drop Files Here\nThen drag them out wherever you need" }
+                        Empty { anchors.fill: parent; visible: !Tools.shelf.length; text: files.containsDrag ? "Let go to keep it here" : "Drop files here\nThen drag them out wherever you need" }
                         GridView { anchors.fill: parent; anchors.margins: 8; clip: true; cellWidth: 104; cellHeight: 92; model: Tools.shelf
                             delegate: Item { id: cell; required property var modelData; width: 100; height: 88; opacity: modelData.gone ? .4 : 1
                                 Rectangle { anchors.fill: parent; radius: 10; color: fh.hovered ? win.raised : "transparent" }
@@ -353,35 +410,29 @@ Item {
                                 Item { id: ghost; Drag.active: dh.active; Drag.dragType: Drag.Automatic; Drag.supportedActions: Qt.CopyAction; Drag.mimeData: ({ "text/uri-list": cell.modelData.url + "\r\n" }) }
                                 DragHandler { id: dh; target: null; enabled: !cell.modelData.gone }
                                 TapHandler { onTapped: Tools.openFile(cell.modelData.url) }
-                                Glyph { anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 42; height: 42; tint: "#64b5ff"; source: /\.(png|jpe?g|webp|gif|svg)$/i.test(cell.modelData.name) ? "image-x-generic" : /\.(mp4|mkv|webm|mov)$/i.test(cell.modelData.name) ? "video-x-generic" : /\.(zip|gz|xz|7z|zst)$/i.test(cell.modelData.name) ? "package-x-generic" : "text-x-generic" }
+                                Glyph { anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 42; height: 42; tint: win.ink; source: /\.(png|jpe?g|webp|gif|svg)$/i.test(cell.modelData.name) ? "image-x-generic" : /\.(mp4|mkv|webm|mov)$/i.test(cell.modelData.name) ? "video-x-generic" : /\.(zip|gz|xz|7z|zst)$/i.test(cell.modelData.name) ? "package-x-generic" : "text-x-generic" }
                                 T { x: 6; y: 60; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle; text: cell.modelData.name; font.pixelSize: 11 }
                                 Btn { visible: fh.hovered; anchors.right: parent.right; size: 20; icon: "window-close-symbolic"; onHit: Tools.dropFile(cell.modelData.url) } } }
                     }
 
-                    ColumnLayout { Layout.fillWidth: true; spacing: 10
-                        Rectangle { visible: !!Tools.wifi; Layout.fillWidth: true; implicitHeight: 58; radius: 16; color: win.card
-                            RowLayout { anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; spacing: 12
-                                Btn { icon: Tools.wifi === "enabled" ? "network-wireless-symbolic" : "network-wireless-disconnected-symbolic"; glyph: .56; on: Tools.wifi === "enabled"; onHit: Tools.toggleWifi() }
-                                ColumnLayout { Layout.fillWidth: true; spacing: 0
-                                    T { text: "Wi-Fi"; font.weight: Font.DemiBold }
-                                    T { Layout.fillWidth: true; text: Tools.wifi !== "enabled" ? "Off" : Tools.ssid || "Not Connected"; color: win.faint; font.pixelSize: 12 } }
-                                Btn { size: 26; label: "Networks…"; onHit: Tools.wifiSettings() } } }
-                        Rectangle { visible: Tools.volume >= 0; Layout.fillWidth: true; implicitHeight: 76; radius: 16; color: win.card
-                            T { x: 14; y: 10; text: "Sound"; font.weight: Font.DemiBold }
-                            T { anchors.right: parent.right; anchors.rightMargin: 14; y: 11; text: Tools.volumeMuted ? "Muted" : Math.round(Tools.volume * 100) + "%"; color: win.faint; font.pixelSize: 12 }
-                            Track { id: vol; x: 14; y: 35; width: parent.width - 28 - 40; icon: "audio-volume-high-symbolic"; opacity: Tools.volumeMuted ? .45 : 1; value: Tools.volume; onMoved: v => Tools.setVolume(v) }
-                            Btn { anchors.right: parent.right; anchors.rightMargin: 14; y: 35; size: 30; icon: "audio-volume-muted-symbolic"; on: Tools.volumeMuted; tint: "#f5f5f7"; onHit: Tools.toggleVolume() } }
-                        Rectangle { visible: Tools.brightness >= 0; Layout.fillWidth: true; implicitHeight: 76; radius: 16; color: win.card
-                            T { x: 14; y: 10; text: "Display"; font.weight: Font.DemiBold }
-                            T { anchors.right: parent.right; anchors.rightMargin: 14; y: 11; text: Math.round(Tools.brightness * 100) + "%"; color: win.faint; font.pixelSize: 12 }
-                            Track { id: sun; x: 14; y: 35; width: parent.width - 28; icon: "brightness-high-symbolic"; value: Tools.brightness; onMoved: v => Tools.setBrightness(v) } }
-                        T { Layout.fillWidth: true; visible: Tools.brightness < 0 && !!Tools.brightnessNote; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Tools.brightnessNote }
-                        Item { Layout.fillWidth: true; Layout.fillHeight: true }
+                    Item {
+                        ColumnLayout { id: controls; width: parent.width; spacing: 10
+                            RowLayout { visible: !!Tools.wifi; Layout.fillWidth: true; spacing: 14
+                                Btn { size: 46; icon: Tools.wifi === "enabled" ? "network-wireless-symbolic" : "network-wireless-disconnected-symbolic"; on: Tools.wifi === "enabled"; onHit: Tools.toggleWifi() }
+                                ColumnLayout { Layout.fillWidth: true; spacing: 1
+                                    T { text: "Wi-Fi"; font.pixelSize: 14; font.weight: Font.DemiBold }
+                                    T { Layout.fillWidth: true; text: Tools.wifi !== "enabled" ? "Off" : Tools.ssid || "Not connected"; color: win.faint; font.pixelSize: 12 } }
+                                Btn { size: 28; label: "Networks"; onHit: Tools.wifiSettings() } }
+                            RowLayout { visible: Tools.volume >= 0; Layout.fillWidth: true; spacing: 10
+                                Track { id: vol; Layout.fillWidth: true; icon: "audio-volume-high-symbolic"; label: Tools.volumeMuted ? "Muted" : "Sound"; opacity: Tools.volumeMuted ? .5 : 1; value: Tools.volume; onMoved: v => Tools.setVolume(v) }
+                                Btn { size: 42; glyph: .45; icon: "audio-volume-muted-symbolic"; on: Tools.volumeMuted; onHit: Tools.toggleVolume() } }
+                            Track { id: sun; visible: Tools.brightness >= 0; Layout.fillWidth: true; icon: "brightness-high-symbolic"; label: "Brightness"; value: Tools.brightness; onMoved: v => Tools.setBrightness(v) }
+                            T { Layout.fillWidth: true; visible: Tools.brightness < 0 && !!Tools.brightnessNote; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Tools.brightnessNote } }
                     }
 
                     Item {
-                        Empty { anchors.fill: parent; visible: !Mail.items.length; text: Mail.status === "ready" ? "No Mail" : setup.mailWords[Mail.status] }
-                        ListView { anchors.fill: parent; clip: true; spacing: 5; model: Mail.items; visible: count > 0
+                        Empty { anchors.fill: parent; visible: !Mail.items.length; text: Mail.status === "ready" ? "No mail" : setup.mailWords[Mail.status] }
+                        ListView { id: mailList; anchors.fill: parent; clip: true; spacing: 5; model: Mail.items; visible: count > 0
                             delegate: Rectangle { required property var modelData; width: ListView.view.width; height: 52; radius: 12; color: eh.hovered ? win.raised : win.card
                                 HoverHandler { id: eh; cursorShape: Qt.PointingHandCursor }
                                 TapHandler { onTapped: Mail.open(modelData.id) }
@@ -393,11 +444,12 @@ Item {
 
                     // ---- settings
                     ColumnLayout { id: setup; spacing: 12
+                        readonly property real pageHeight: { const p = pagesOf.children[page]; return p ? p.implicitHeight : 200 }
                         property int page: 0
                         readonly property var mailWords: ({ setup: "Not set up. In a terminal, run: cc-notch mail-setup", checking: "Signing in…", ready: Mail.unread + " unread in the inbox",
                             refused: "The server refused the sign-in. Run cc-notch mail-setup again.", offline: "Couldn't reach the mail server. Trying again soon." })
                         Segments { Layout.alignment: Qt.AlignHCenter; options: ["Place", "Look", "Content", "Alerts", "Mail"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
-                        StackLayout { Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: setup.page
+                        StackLayout { id: pagesOf; Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: setup.page
                             ColumnLayout {
                                 Card {
                                     Line { label: "Screen"
@@ -422,8 +474,9 @@ Item {
                                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                                                 TapHandler { onTapped: Config.set("accent", dot.modelData) }
                                                 Accessible.role: Accessible.Button; Accessible.name: modelData || "Default colour" } } }
-                                    Flip { label: "Clock when closed"; key: "show_clock"; visible: !win.cutWidth }
-                                    Flip { label: "Song title when closed"; key: "show_song" }
+                                    Flip { label: "Clock when nothing is on"; key: "show_clock"; visible: !win.cutWidth }
+                                    Flip { label: "Music when closed"; key: "show_song" }
+                                    Flip { label: "Sing along when closed"; note: "The lyric in place of the title"; key: "show_lyric" }
                                     Pick { label: "Opens after hovering"; key: "open_delay"; options: [["At once", 0], ["Briefly", 110], ["A moment", 350], ["Longer", 700]] }
                                     Pick { label: "Closes after leaving"; key: "close_delay"; options: [["At once", 100], ["Briefly", 380], ["A moment", 900], ["Longer", 2000]] }
                                 }
@@ -433,7 +486,7 @@ Item {
                                 Card {
                                     Line { label: "Tabs"
                                         Repeater { model: win.tabs.filter(t => t.key && (t.key !== "messages" || Messages.available))
-                                            Btn { required property var modelData; size: 24; label: modelData.name; on: win.has(modelData.key); onHit: Config.toggleIn("hidden_tabs", modelData.key) } } }
+                                            Btn { required property var modelData; size: 24; icon: modelData.icon; glyph: .6; implicitWidth: 40; Accessible.name: modelData.name; on: win.has(modelData.key); onHit: Config.toggleIn("hidden_tabs", modelData.key) } } }
                                     Line { label: "Messages"; visible: Messages.available
                                         Repeater { model: [["WhatsApp", ["whatsapp", "zapzap"]], ["Telegram", ["telegram"]], ["Discord", ["discord"]], ["Signal", ["signal"]], ["Slack", ["slack"]], ["Element", ["element"]]]
                                             Btn { required property var modelData; readonly property var apps: Config.values.message_apps; size: 24; label: modelData[0]; on: modelData[1].some(a => apps.includes(a))
@@ -461,7 +514,31 @@ Item {
                             }
                         }
                     }
-                }
+
+                    // ---- call
+                    Item {
+                        ColumnLayout { anchors.fill: parent; visible: win.calling; spacing: 14
+                            RowLayout { Layout.fillWidth: true; spacing: 12
+                                ListView { Layout.fillWidth: true; Layout.preferredHeight: 74; orientation: ListView.Horizontal; spacing: 14; clip: true; model: Discord.people; leftMargin: 4
+                                    delegate: Column { required property var modelData; width: 60; topPadding: 4; spacing: 6
+                                        Face { who: modelData; anchors.horizontalCenter: parent.horizontalCenter }
+                                        T { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: 12; font.weight: Font.Medium; color: modelData.speaking ? win.ink : win.faint } } }
+                                ColumnLayout { spacing: 8
+                                    DotClock { Layout.alignment: Qt.AlignRight; time: win.timer; dot: 3.4 }
+                                    T { Layout.alignment: Qt.AlignRight; Layout.maximumWidth: 150; text: Discord.error || Discord.channel; color: Discord.error ? "#ffb3ae" : win.faint; font.pixelSize: 12 } } }
+                            RowLayout { Layout.fillWidth: true; spacing: 10; uniformCellSizes: true
+                                Btn { Layout.fillWidth: true; size: 42; icon: Discord.mute ? "microphone-sensitivity-muted-symbolic" : "audio-input-microphone-symbolic"; label: Discord.mute ? "Unmute" : "Mute"; on: Discord.mute; onHit: Discord.toggleMute() }
+                                Btn { Layout.fillWidth: true; size: 42; icon: Discord.deaf ? "audio-volume-muted-symbolic" : "audio-headphones-symbolic"; label: Discord.deaf ? "Undeafen" : "Deafen"; on: Discord.deaf; onHit: Discord.toggleDeaf() }
+                                Btn { Layout.fillWidth: true; size: 42; icon: "call-stop-symbolic"; label: "Leave"; on: true; tint: "#e0484d"; onHit: Discord.leave() } }
+                        }
+                        RowLayout { visible: !win.calling; anchors.fill: parent; spacing: 16
+                            Rectangle { implicitWidth: 54; implicitHeight: 54; radius: 27; color: win.raised; Glyph { anchors.centerIn: parent; width: 24; height: 24; source: "call-start"; tint: win.ink } }
+                            ColumnLayout { Layout.fillWidth: true; spacing: 3
+                                T { Layout.fillWidth: true; font.pixelSize: 16; font.weight: Font.DemiBold; text: ({ setup: "Discord isn't set up", offline: "Discord isn't running", connect: "Discord is running", waiting: "Approve it in Discord", ready: "No call right now" })[Discord.status] }
+                                T { Layout.fillWidth: true; wrapMode: Text.Wrap; maximumLineCount: 2; color: Discord.error ? "#ffb3ae" : win.faint
+                                    text: Discord.error || ({ setup: "In a terminal, run: cc-notch discord-setup", offline: "Calls show up here once it is", connect: "Connect to see your calls here", waiting: "A window has opened there", ready: "Join one and it shows up here" })[Discord.status] } }
+                            Btn { visible: Discord.status === "connect"; size: 34; label: "Connect"; on: true; onHit: Discord.connectNow() } }
+                    }
             }
         }
     }

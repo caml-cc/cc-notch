@@ -30,10 +30,11 @@ QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Tools`,
 - A tab's number is its place in the `StackLayout`, not its place in the column of buttons. See `tabs` in `Notch.qml`.
 - On Linux the window is as wide as the screen and the notch moves inside it. On macOS it's 680 wide and `Shape.place()` moves it. Both put `position` percent of the spare room on the left, which comes to the same place.
 - Anything that changes the notch's size moves with `Glide`. Don't use a curve that starts at full speed (`OutQuint`, `OutCubic`) for it.
-- Keep animations cheap: animate sizes and positions, not vector paths, and don't call Python from a property that changes every frame.
+- Keep animations cheap, and don't call Python from a property that changes every frame. What's on the closed notch is on screen all day: nothing there may move on every frame (see `Bars`).
+- The preview draws without a GPU: covers and avatars stay blank, and icons can leave ghosts after the notch closes. Neither happens for real.
 - "lintel" is the old name. It stays only in `core.move_old_settings()` and `retire()` in `install.sh`.
 - `Notch.qml` must not import Kirigami, layershell or anything else that exists on one system. Put differences in `Platform/` or behind a property such as `Messages.available`.
-- It should look like macOS on both systems: black, system greys, `Segments`, `Toggle` and `Card` rows. Don't use the desktop's icon theme; a new icon has to be drawn in `Glyph.qml`.
+- The look follows Windrobe's notch (windrobe.yunocreates.pro) on both systems: black at the screen's edge, a light in the far corner (`shade`, the cover's colour for music), tabs along the edge, white pills for what's on, and only as tall as the tab needs (`bodyHeight`). Use our own drawings, not theirs, and no app logos. Don't use the desktop's icon theme; a new icon has to be drawn in `Glyph.qml`.
 - `Shape` in QML is our own object. Import QtQuick.Shapes under a name (`Vector`), or it hides ours and clicks stop passing through.
 - Don't name a QML property `on` plus a capital letter. Qt reads it as a signal handler, and on Fedora's Qt it silently comes back empty.
 - Never block the interface thread. Use `Worker.run(fn, callback)` or D-Bus reply handlers.

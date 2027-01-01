@@ -1,11 +1,11 @@
 """Shared code against a fake Discord. Run: python -m unittest discover tests"""
-import json, os, sys, tempfile, time, unittest
+import json, os, sys, tempfile, threading, time, unittest
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent / "src")]
 import core
 from fake_discord import FakeDiscord
-from PySide6.QtCore import QEventLoop, QTimer
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QBuffer, QEventLoop, QTimer
+from PySide6.QtGui import QColor, QGuiApplication, QImage
 app = QGuiApplication.instance() or QGuiApplication([])
 
 def until(cond, ms=4000):
@@ -20,7 +20,8 @@ class Base(unittest.TestCase):
         core.CONF, core.STATE = d / "conf", d / "state"; self.http = []; self.reply = {}
         real = core.http_json; self.addCleanup(setattr, core, "http_json", real)
         def fake(url, form=None): self.http.append((url, form)); return self.reply
-        core.http_json = fake
+        core.http_json = fake; real_bytes = core.http_bytes; self.addCleanup(setattr, core, "http_bytes", real_bytes); self.pictures = {}
+        core.http_bytes = lambda url: self.pictures[url]
 
 class DiscordTest(Base):
     def start(self, creds):
@@ -55,6 +56,12 @@ class MusicTest(Base):
         m.update("Song", "Artist", "javascript:x", 100, True); self.assertEqual(m.art, ""); until(lambda: m.words)
         m.moved(2); m.tick(); self.assertEqual((m.line, m.after), ("line one", "line two")); m.moved(6); m.tick(); self.assertEqual((m.line, m.after), ("line two", ""))
         m.update("Song", "Artist", "", 100, False); a = m.now(); time.sleep(.05); self.assertEqual(a, m.now()); self.assertEqual(len(self.http), 1)
+    def test_colour_comes_from_the_cover(self):
+        before = threading.active_count()
+        def picture(colour): i = QImage(40, 40, QImage.Format.Format_RGB32); i.fill(QColor(colour)); b = QBuffer(); b.open(QBuffer.OpenModeFlag.WriteOnly); i.save(b, "PNG"); return bytes(b.data())
+        self.pictures = {"https://a/red": picture("#ff2030"), "https://a/bad": b"not a picture"}; m = core.MusicBase(core.Worker(), False)
+        m.update("Song", "Artist", "https://a/red", 1, True); until(lambda: m.tint); c = QColor(m.tint); self.assertGreater(c.red(), 2 * c.green()); self.assertLess(c.valueF(), .75)
+        m.update("Next", "Artist", "https://a/bad", 1, True); self.assertEqual(m.tint, ""); m.gotTint("https://a/red", "#ffffff"); self.assertEqual(m.tint, ""); until(lambda: threading.active_count() <= before)
     def test_lyrics_off_sends_nothing(self): core.MusicBase(core.Worker(), False).update("Song", "Artist", "", 1, True); self.assertEqual(self.http, [])
 
 class ShelfTest(Base):

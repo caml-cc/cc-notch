@@ -24,7 +24,7 @@ It tells you if a package is missing. On Linux it uses the Inter font if you hav
 1. Create an application at https://discord.com/developers/applications (any name). One works for all your computers.
 2. On its OAuth2 page add the redirect `http://localhost` and save. Copy the client ID, and reset the secret to see it.
 3. Run `cc-notch discord-setup` and enter both.
-4. With Discord open, hover the notch, press Connect, and approve in Discord.
+4. With Discord open, hover the notch, go to the phone tab, press Connect, and approve in Discord.
 
 The secret and sign-in are kept in `~/.config/caml/cc-notch/discord.json`, readable only by you.
 
@@ -48,7 +48,7 @@ It only looks: nothing is marked read, moved or deleted. Clicking a message open
 Hover the notch and press the gear. Changes apply at once:
 
 - **Place:** which screen, top or bottom edge, anywhere along it, and whether it stays above fullscreen apps
-- **Look:** colour, what the closed notch shows, how quickly it opens and closes
+- **Look:** colour, what the closed notch shows (clock, song, the line being sung), how quickly it opens and closes
 - **Content:** which tabs to show, which apps' messages to show (Linux), lyrics
 - **Alerts:** whether messages and mail drop down, and for how long
 - **Mail:** the account's state and how often to check

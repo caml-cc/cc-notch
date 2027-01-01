@@ -3,6 +3,7 @@ import getpass, json, os, re, struct, subprocess, sys, threading, time, uuid
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QColor, QImage
 from PySide6.QtNetwork import QLocalSocket
 
 CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "caml" / "cc-notch"
@@ -25,9 +26,10 @@ DEFAULTS = {
     "accent": "",              # e.g. "#5fb3d9"; empty is blue on Linux and the system's on macOS; "system" is Plasma's
     "show_clock": True,        # on the closed notch
     "show_song": True,         # on the closed notch
+    "show_lyric": True,        # the line being sung, in place of the title
     "open_delay": 110,         # milliseconds of hovering before it opens
     "close_delay": 380,
-    "hidden_tabs": [],         # any of: music, messages, mail, clipboard, shelf, controls
+    "hidden_tabs": [],         # any of: call, music, messages, mail, clipboard, shelf, controls
 }
 ALLOWED = {
     "edge": lambda v: v in ("top", "bottom"), "position": lambda v: 0 <= v <= 100, "accent": lambda v: v in ("", "system") or re.fullmatch(r"#[0-9a-fA-F]{6}", v),
@@ -53,6 +55,20 @@ def move_old_settings():
 def http_json(url, form=None):
     req = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode() if form else None, headers={"User-Agent": AGENT})
     with urllib.request.urlopen(req, timeout=12) as r: return json.load(r)
+
+def http_bytes(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=12) as r: return r.read(8_000_000)
+
+def main_colour(data):
+    """The colour a picture leaves you with, as "#rrggbb": vivid parts count for more, and it's kept dark enough for white text. Empty if it isn't a picture."""
+    img = QImage.fromData(data)
+    if img.isNull(): return ""
+    img = img.scaled(24, 24); total, r, g, b = 0, 0, 0, 0
+    for x in range(24):
+        for y in range(24):
+            c = img.pixelColor(x, y); w = (c.hsvSaturationF() * c.valueF()) ** 1.5 + .02; total += w; r += c.redF() * w; g += c.greenF() * w; b += c.blueF() * w
+    c = QColor.fromRgbF(r / total, g / total, b / total)
+    return QColor.fromHsvF(max(0, c.hsvHueF()), min(.7, c.hsvSaturationF() * 1.15), max(.4, min(.72, c.valueF() * 1.1))).name()
 
 def discord_setup():
     print("Create your own app at https://discord.com/developers/applications , then on its OAuth2 page")
@@ -266,20 +282,24 @@ class MusicBase(QObject):
     changed = Signal(); lyricChanged = Signal()
     def __init__(self, work, lyrics):
         super().__init__(); self.work, self.want = work, lyrics
-        self._title = self._artist = self._art = self._line = self._after = ""; self._playing, self._pos, self._len = False, 0.0, 0.0
+        self._tint = ""; self._title = self._artist = self._art = self._line = self._after = ""; self._playing, self._pos, self._len = False, 0.0, 0.0
         self.base, self.at, self.words, self.key = 0.0, time.monotonic(), [], None
         t = QTimer(self, interval=250); t.timeout.connect(self.tick); t.start()
     title = prop(str, "_title", changed); artist = prop(str, "_artist", changed); art = prop(str, "_art", changed)
+    tint = prop(str, "_tint", changed)  # the cover's colour, empty until known
     playing = prop(bool, "_playing", changed); length = prop(float, "_len", changed); position = prop(float, "_pos", lyricChanged)
     line = prop(str, "_line", lyricChanged); after = prop(str, "_after", lyricChanged)
 
     def update(self, title="", artist="", art="", length=0.0, playing=False):
         if playing != self._playing: self.moved(self.now())  # freeze or restart the clock where it stands
         self._title, self._artist, self._len, self._playing = title, artist, length, playing
-        self._art = art if art.startswith(("https://", "http://", "file://", "data:image/")) else ""
+        art = art if art.startswith(("https://", "http://", "file://", "data:image/")) else ""
+        if art != self._art: self._art, self._tint = art, ""; art and self.work.run(lambda: main_colour(http_bytes(art)), lambda c: self.gotTint(art, c))
         key = (title, artist)
         if key != self.key: self.key, self.words = key, []; self.fetch(key, length)
         self.changed.emit(); self.tick()
+    def gotTint(self, art, colour):
+        if art == self._art and isinstance(colour, str): self._tint = colour; self.changed.emit()
     def moved(self, seconds): self.base, self.at = seconds, time.monotonic()
     def now(self): return self.base + (time.monotonic() - self.at if self._playing else 0)
     def tick(self):
