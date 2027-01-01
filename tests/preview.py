@@ -17,9 +17,11 @@ class ShapeStub(QObject):
     screens = Property("QVariantList", lambda s: ["DP-1", "HDMI-A-1"], constant=True)
     @Slot(int, int, int, int)
     def set(self, *a): pass
+    @Slot(bool)
+    def type(self, on): pass
 C = core.Config(); E = mail.MailBase(work, C); E.timer.stop()
 D, M, S, T = Call(work, lambda: []), core.MusicBase(work, False), Messages(), core.ToolsBase(work)
-parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Config": C, "Mail": E}
+parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub(), "Config": C, "Mail": E, "Focus": core.Focus(C), "Tasks": core.Tasks()}
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
 cut = (180, 32) if system == "mac" else (0, 0)
@@ -44,9 +46,12 @@ root.setProperty("tab", 5); shot("open-mail")
 T._clips = ["git push origin main", "https://example.com/some/long/link"]; T.clipsChanged.emit(); root.setProperty("tab", 2); shot("open-clipboard")
 T.addFiles([(Path(__file__).resolve().parent.parent / "README.md").as_uri(), "file:///nowhere/holiday.png"]); root.setProperty("tab", 3); shot("open-shelf")
 T._vol, T._wifi, T._ssid = .58, "enabled", "Home"; T.changed.emit(); root.setProperty("tab", 4); shot("open-controls")
+F, K = parts["Focus"], parts["Tasks"]; root.setProperty("tab", 8); shot("open-focus"); F.toggle(); F.ends -= 395; F.tick(); shot("open-focus-running")
+root.setProperty("tab", 9); shot("open-todo-empty"); [K.add(x) for x in ("book the dentist", "gym at 6", "water the plants")]; K.toggle(K.items[0]["id"]); shot("open-todo")
 D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 7); shot("open-connect")
 def find(item, test): return next(filter(None, [item if test(item) else None, *(find(c, test) for c in item.childItems())]), None)
 setup = find(root, lambda i: i.property("mailWords") is not None); root.setProperty("tab", 6)
 for i, name in enumerate(("place", "look", "content", "alerts", "mail")): setup.setProperty("page", i); shot(f"settings-{name}")
 setup.setProperty("page", 0); C.set("accent", "#f0a04b"); C.set("edge", "bottom"); C.set("position", 0); view.setInitialProperties({}); root.setProperty("cutWidth", 0); root.setProperty("cutHeight", 0); shot("bottom-left-open"); root.setProperty("open", False); shot("bottom-left-closed")
+root.setProperty("open", True); root.setProperty("tab", 9); root.setProperty("typing", True); shot("open-todo-typing"); root.setProperty("typing", False); root.setProperty("open", False); M.update(); D.changed.emit(); shot("closed-focus"); F.finished.emit(); shot("focus-peek")
 sys.stdout.flush(); os._exit(0)

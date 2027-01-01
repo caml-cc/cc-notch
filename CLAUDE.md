@@ -15,18 +15,18 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 ## Layout
 
 - `src/cc_notch.py` starts up, picks the system, hands the objects to QML.
-- `src/core.py` everything shared: `Config`, `Discord`, and the bases `MusicBase`, `MessagesBase`, `ToolsBase`.
+- `src/core.py` everything shared: `Config`, `Discord`, `Focus`, `Tasks`, and the bases `MusicBase`, `MessagesBase`, `ToolsBase`.
 - `src/mail.py` mail over IMAP: `mail-setup`, the checking, and `MailBase`.
 - `src/plat_linux.py` MPRIS, notification monitoring, Klipper, wpctl, nmcli, PowerDevil.
 - `src/plat_mac.py` Spotify/Music, pasteboard, volume, Wi-Fi, window placement.
 - `src/ui/Notch.qml` the whole interface. `src/ui/<system>/Main.qml` is only the window; `src/ui/<system>/Platform/` supplies `Look` (accent, font). `src/ui/Glyph.qml` draws every icon.
 
-QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Tools`, `Shape`, `Config`.
+QML sees these context objects: `Discord`, `Music`, `Messages`, `Mail`, `Focus`, `Tasks`, `Tools`, `Shape`, `Config`.
 
 ## Rules that aren't obvious
 
 - A new setting goes in `DEFAULTS` (and `ALLOWED` if it has limits) in `core.py`. QML reads `Config.values.x` and writes `Config.set("x", v)`; if Python has to react, add it to `apply()` in `cc_notch.py`.
-- The notch takes no keyboard input, so settings are buttons and sliders. Anything typed belongs in a terminal command such as `mail-setup`.
+- The notch has the keyboard only while `typing` is true (adding a to-do); `Shape.type()` borrows it and must give it back. Everything else is buttons and sliders, and secrets belong in a terminal command such as `mail-setup`.
 - A tab's number is its place in the `StackLayout`, not its place in the column of buttons. See `tabs` in `Notch.qml`.
 - On Linux the window is as wide as the screen and the notch moves inside it. On macOS it's 680 wide and `Shape.place()` moves it. Both put `position` percent of the spare room on the left, which comes to the same place.
 - Anything that changes the notch's size moves with `Glide`. Don't use a curve that starts at full speed (`OutQuint`, `OutCubic`) for it.
@@ -55,7 +55,7 @@ The address and app password are in `~/.config/caml/cc-notch/mail.json`, mode 60
 
 ## Privacy
 
-Messages, mail and clipboard stay in memory. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail server, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
+Messages, mail and clipboard stay in memory. To-dos are saved, mode 600, and go nowhere else. Clipboard entries marked private by password managers are skipped on macOS. The only outside requests are Discord sign-in and avatars, album art, the user's own mail server, and lyrics lookups to lrclib.net (off with `"lyrics": false`). Don't store lyrics in the repo or in tests; use made-up lines.
 
 ## Status
 

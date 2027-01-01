@@ -27,7 +27,8 @@ Item {
     property bool settling: false // it has just been moved from Settings, so give the pointer time to follow
     readonly property bool low: Config.values.edge === "bottom"
     // In the order shown. `page` is the place in the StackLayout below; the settings have no key because they can't be hidden.
-    readonly property var tabs: [{ page: 7, key: "call", name: "Call", icon: "call-start" }, { page: 0, key: "music", name: "Music", icon: "view-media-track" }, { page: 1, key: "messages", name: "Messages", icon: "dialog-messages" },
+    readonly property var tabs: [{ page: 7, key: "call", name: "Call", icon: "call-start" }, { page: 0, key: "music", name: "Music", icon: "view-media-track" },
+        { page: 8, key: "focus", name: "Focus", icon: "chronometer" }, { page: 9, key: "todo", name: "To-do", icon: "view-task" }, { page: 1, key: "messages", name: "Messages", icon: "dialog-messages" },
         { page: 5, key: "mail", name: "Mail", icon: "mail-message" }, { page: 2, key: "clipboard", name: "Clipboard", icon: "edit-paste" }, { page: 3, key: "shelf", name: "Shelf", icon: "folder" },
         { page: 4, key: "controls", name: "Controls", icon: "audio-volume-high-symbolic" }, { page: 6, key: "", name: "Settings", icon: "configure" }]
     readonly property var shown: tabs.filter(t => has(t.key))
@@ -35,7 +36,12 @@ Item {
     readonly property int mailNew: has("mail") ? Mail.fresh : 0
     readonly property bool song: Config.values.show_song && Music.playing && !!Music.title
     // macOS: content sits in equal wings either side of the housing, and disappears when there's nothing to show
-    readonly property bool busy: calling || song || messagesNew + mailNew > 0
+    readonly property bool focusing: Focus.started && has("focus")
+    property bool typing: false // a to-do; the only time the notch has the keyboard
+    onTypingChanged: { Shape.type(typing); if (!typing && !pointer) closer.restart() }
+    readonly property bool active: Window.active
+    onActiveChanged: if (!active) typing = false
+    readonly property bool busy: calling || song || focusing || messagesNew + mailNew > 0
     readonly property int wing: busy ? Math.max(leftWing.implicitWidth, rightWing.implicitWidth) + 22 : 0
     onPointerChanged: if (pointer) { closer.stop(); opener.start() } else { opener.stop(); if (!files.containsDrag) closer.start() }
     readonly property bool calling: Discord.inCall && has("call")
@@ -48,8 +54,9 @@ Item {
     readonly property string said: Config.values.show_lyric && Music.line ? Music.line : Music.title
     readonly property bool sung: !!(Music.line || Music.after)
     // The light in the corner: the cover's colour for music, one for each of the other tabs
-    readonly property color shade: peek && !open ? noteShade : ({ 0: Music.tint || "#5b5b66", 1: "#1f8f5a", 2: "#a35f26", 3: "#236ea8", 4: "#5f4bb0", 5: "#2563cc", 6: "#555560", 7: calling ? "#5754d4" : "#555560" })[tab]
-    readonly property color noteShade: noteTab === 5 ? "#2f7bf6" : ({ telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
+    readonly property color shade: peek && !open ? noteShade : ({ 0: Music.tint || "#5b5b66", 1: "#1f8f5a", 2: "#a35f26", 3: "#236ea8", 4: "#5f4bb0", 5: "#2563cc", 6: "#555560", 7: calling ? "#5754d4" : "#555560", 8: "#b3472b", 9: "#2c8a57" })[tab]
+    readonly property color noteShade: noteTab === 5 ? "#2f7bf6" : ({ focus: "#d2603c", telegram: "#2aabee", whatsapp: "#25b85a", discord: "#5865f2", signal: "#3a76f0", slack: "#8b3fa0" })[(note.app || "").toLowerCase()] || "#c8742c"
+    function minutesOf(s) { return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0") }
     function dim(c, k) { return Qt.rgba(c.r * k, c.g * k, c.b * k, 1) }
     function hueOf(name) { let n = 0; for (const c of String(name)) n = (n * 31 + c.charCodeAt(0)) % 360; return n / 360 }
     function colourOf(v) { return v === "system" ? Look.system : v || Look.accent }
@@ -62,21 +69,22 @@ Item {
     // Just as tall as what's on the tab
     readonly property int bodyHeight: { const list = (l, n) => n ? Math.max(50, Math.min(230, l.contentHeight)) : 110
         switch (tab) { case 0: return sung && Config.values.lyrics ? 168 : 108; case 1: return list(messageList, Messages.items.length); case 2: return list(clipList, Tools.clips.length); case 3: return Tools.shelf.length > 5 ? 206 : 110
-        case 4: return controls.implicitHeight; case 5: return list(mailList, Mail.items.length); case 7: return calling ? 130 : 84; default: return 38 + setup.pageHeight } }
+        case 4: return controls.implicitHeight; case 5: return list(mailList, Mail.items.length); case 7: return calling ? 130 : 84; case 8: return 76; case 9: return Math.min(230, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
     readonly property rect goal: Qt.rect(Math.round((width - goalWidth) * Config.values.position / 100), low ? height - goalHeight : 0, goalWidth, goalHeight)
     onGoalChanged: Qt.callLater(reshape)
     function reshape() { Shape.set(goal.x, goal.y, goal.width, goal.height) }
     function has(key) { return !Config.values.hidden_tabs.includes(key) && (key !== "messages" || Messages.available) }
     function peekAt(items, page) { if (!items.length) return; note = items[0]; noteTab = page; peek = true; peekEnd.restart() }
-    function show(i) { if (!shown.some(t => t.page === i)) i = shown[0].page; tab = i; if (i === 1) Messages.read(); if (i === 5) Mail.read(); if (i === 2) Tools.loadClips(); if (i === 4) Tools.loadControls() }
+    function show(i) { typing = false; if (i === 9) Tasks.load(); if (!shown.some(t => t.page === i)) i = shown[0].page; tab = i; if (i === 1) Messages.read(); if (i === 5) Mail.read(); if (i === 2) Tools.loadClips(); if (i === 4) Tools.loadControls() }
 
     Connections { target: Messages; function onArrived() { if (win.open && win.tab === 1) Messages.read(); else if (!win.open && win.has("messages") && Config.values.message_peek) win.peekAt(Messages.items, 1) } }
     Connections { target: Mail; function onArrived() { if (win.open && win.tab === 5) Mail.read(); else if (!win.open && win.has("mail") && Config.values.mail_peek) win.peekAt(Mail.items.filter(m => m.new), 5) } }
+    Connections { target: Focus; function onFinished() { if (!win.open) win.peekAt([{ app: "Focus", title: "Time's up", text: Config.values.focus_minutes + " minutes done. Take a break." }], 8) } }
     Connections { target: Config; function onEdited(key) { if (["screen", "edge", "position"].includes(key)) { win.settling = true; settled.restart(); if (!win.pointer) closer.restart() } } }
     Timer { id: settled; interval: 2500; onTriggered: win.settling = false }
     Timer { id: peekEnd; interval: Config.values.peek_seconds * 1000; onTriggered: win.peek = false }
     Timer { id: opener; interval: Config.values.open_delay; onTriggered: { const m = win.peek; win.peek = false; win.open = true; win.show(m ? win.noteTab : win.tab) } }
-    Timer { id: closer; interval: win.settling ? 2500 : Config.values.close_delay; onTriggered: win.open = false }
+    Timer { id: closer; interval: win.settling ? 2500 : Config.values.close_delay; onTriggered: if (!(win.typing && win.active)) { win.open = false; win.typing = false } }
     Timer { interval: 2500; running: win.open && win.tab === 4; repeat: true; onTriggered: if (!vol.pressed && !sun.pressed) Tools.loadControls() }
 
     // Core Animation's default curve. One that starts at full speed covers 100 pixels in its first frame, which looks like stutter however steady the frames are.
@@ -287,6 +295,10 @@ Item {
         component News: Row { spacing: 7; visible: win.messagesNew + win.mailNew > 0
             Glyph { visible: win.messagesNew > 0; width: 15; height: 15; source: "dialog-messages"; tint: win.accent }
             Glyph { visible: win.mailNew > 0; width: 15; height: 15; source: "mail-message"; tint: win.accent } }
+        component Ring: Vector.Shape { implicitWidth: 16; implicitHeight: 16; preferredRendererType: Vector.Shape.CurveRenderer; opacity: Focus.running ? 1 : .5
+            Vector.ShapePath { strokeColor: "#40ffffff"; strokeWidth: 2.5; fillColor: "transparent"; PathAngleArc { centerX: 8; centerY: 8; radiusX: 6.5; radiusY: 6.5; startAngle: 0; sweepAngle: 360 } }
+            Vector.ShapePath { strokeColor: "#ff8a5c"; strokeWidth: 2.5; fillColor: "transparent"; capStyle: Vector.ShapePath.RoundCap; PathAngleArc { centerX: 8; centerY: 8; radiusX: 6.5; radiusY: 6.5; startAngle: -90; sweepAngle: 360 * Focus.left / Math.max(1, Focus.length) } } }
+        component Remaining: T { text: win.minutesOf(Focus.left); font.weight: Font.DemiBold; font.features: { "tnum": 1 }; opacity: Focus.running ? 1 : .5 }
         component Live: Item { implicitWidth: 18; implicitHeight: 18; Rectangle { anchors.fill: parent; radius: 9; color: win.live; opacity: .25 } Rectangle { anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: win.live } }
         component Hushed: Glyph { visible: Discord.mute || Discord.deaf; implicitWidth: 15; implicitHeight: 15; source: Discord.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: win.stop }
         RowLayout {
@@ -299,8 +311,10 @@ Item {
             Cover { visible: win.song && !win.calling; size: 22 }
             Said { visible: win.song && !win.calling; Layout.fillWidth: true; Layout.maximumWidth: 340 }
             Bars { visible: win.song && !win.calling }
+            Ring { visible: win.focusing && !win.calling }
+            Remaining { visible: win.focusing && !win.calling; Layout.fillWidth: !win.song; horizontalAlignment: Text.AlignRight }
             T { visible: win.calling; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; text: win.timer; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
-            T { id: clock; visible: Config.values.show_clock && !win.song && !win.calling; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; font.weight: Font.Medium; font.features: { "tnum": 1 }
+            T { id: clock; visible: Config.values.show_clock && !win.song && !win.calling && !win.focusing; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; font.weight: Font.Medium; font.features: { "tnum": 1 }
                 Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clock.text = Qt.formatTime(new Date(), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) } }
         }
         // ---- closed, around a camera housing
@@ -311,6 +325,7 @@ Item {
             Live { visible: win.calling }
             Cover { visible: win.song && !win.calling; size: 20 }
             Said { visible: win.song && !win.calling; Layout.maximumWidth: 130; horizontalAlignment: Text.AlignLeft; font.pixelSize: 12 }
+            Ring { visible: win.focusing && !win.song && !win.calling }
             T { visible: win.calling; Layout.maximumWidth: 90; text: Discord.channel; font.pixelSize: 12 }
         }
         RowLayout {
@@ -318,12 +333,14 @@ Item {
             visible: leftWing.visible; anchors.right: parent.right; anchors.rightMargin: 13; height: win.cutHeight; spacing: 8
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
             Bars { visible: win.song && !win.calling }
+            Remaining { visible: win.focusing && !win.calling; font.pixelSize: 12 }
             T { visible: win.calling; text: win.timer; font.pixelSize: 12; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
         }
         // ---- a message or mail lands
         RowLayout {
             x: 20; y: win.cutHeight; width: 470 - 42; height: 82; spacing: 16; visible: win.peek && !win.open
-            Face { who: ({ name: win.note.title || "?", avatar: "" }); size: 54; ring: Qt.lighter(win.noteShade, 1.15)
+            Rectangle { visible: win.noteTab === 8; implicitWidth: 54; implicitHeight: 54; radius: 27; color: win.raised; Glyph { anchors.centerIn: parent; width: 28; height: 28; source: "chronometer"; tint: win.ink } }
+            Face { visible: win.noteTab !== 8; who: ({ name: win.note.title || "?", avatar: "" }); size: 54; ring: Qt.lighter(win.noteShade, 1.15)
                 Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -3; width: 24; height: 24; radius: 12; color: "black"
                     Rectangle { anchors.fill: parent; anchors.margins: 2; radius: 10; color: win.noteShade; Glyph { anchors.centerIn: parent; width: 12; height: 12; source: win.noteTab === 5 ? "mail-message" : "dialog-messages"; tint: "white" } } } }
             ColumnLayout { Layout.fillWidth: true; spacing: 3
@@ -338,10 +355,10 @@ Item {
             Behavior on opacity { NumberAnimation { duration: win.open ? 260 : 140 } }
 
             RowLayout { // the tabs stay next to the edge of the screen, whichever one it is
-                width: parent.width; height: 30; y: win.low ? notch.height - 41 : win.head; spacing: 4
+                width: parent.width; height: 30; y: win.low ? notch.height - 41 : win.head; spacing: 2
                 Repeater {
                     model: win.shown
-                    Rectangle { id: side; required property var modelData; readonly property bool on: win.tab === modelData.page; implicitWidth: 40; implicitHeight: 30; radius: 15; color: on ? win.raised : sh.hovered ? win.card : "transparent"
+                    Rectangle { id: side; required property var modelData; readonly property bool on: win.tab === modelData.page; implicitWidth: 36; implicitHeight: 30; radius: 15; color: on ? win.raised : sh.hovered ? win.card : "transparent"
                         Behavior on color { ColorAnimation { duration: 130 } }
                         Glyph { anchors.centerIn: parent; width: 18; height: 18; source: side.modelData.icon; tint: side.on ? win.ink : sh.hovered ? "#d0ffffff" : "#8cffffff" }
                         HoverHandler { id: sh; cursorShape: Qt.PointingHandCursor }
@@ -352,6 +369,8 @@ Item {
                 Item { Layout.fillWidth: true }
                 Btn { visible: win.tab === 0; size: 28; label: "Lyrics"; on: Config.values.lyrics; onHit: Config.set("lyrics", !on) }
                 Btn { visible: win.tab === 1 && Messages.items.length > 0; size: 28; label: "Clear"; onHit: Messages.clear() }
+                Btn { visible: win.tab === 9 && Tasks.done > 0; size: 28; label: "Clear done"; onHit: Tasks.clearDone() }
+                Btn { visible: win.tab === 9; size: 28; glyph: .6; icon: "list-add"; on: win.typing; Accessible.name: "Add a to-do"; onHit: win.typing = !win.typing }
                 Btn { visible: win.tab === 5 && !!Mail.address; enabled: !Mail.busy; size: 28; label: Mail.busy ? "Checking…" : "Check now"; onHit: Mail.checkNow() }
             }
             StackLayout {
@@ -499,6 +518,7 @@ Item {
                                 Card {
                                     Flip { label: "Drop down for messages"; key: "message_peek"; visible: Messages.available }
                                     Flip { label: "Drop down for mail"; key: "mail_peek" }
+                                    Flip { label: "Sound when focus ends"; key: "focus_sound" }
                                     Pick { label: "Stay down for"; key: "peek_seconds"; options: [["3 s", 3], ["5 s", 5], ["8 s", 8], ["15 s", 15]] }
                                 }
                                 Item { Layout.fillHeight: true }
@@ -538,6 +558,40 @@ Item {
                                 T { Layout.fillWidth: true; wrapMode: Text.Wrap; maximumLineCount: 2; color: Discord.error ? "#ffb3ae" : win.faint
                                     text: Discord.error || ({ setup: "In a terminal, run: cc-notch discord-setup", offline: "Calls show up here once it is", connect: "Connect to see your calls here", waiting: "A window has opened there", ready: "Join one and it shows up here" })[Discord.status] } }
                             Btn { visible: Discord.status === "connect"; size: 34; label: "Connect"; on: true; onHit: Discord.connectNow() } }
+                    }
+
+                    // ---- focus
+                    RowLayout { spacing: 8
+                        ColumnLayout { spacing: 8
+                            DotClock { time: win.minutesOf(Focus.left); dot: 5.4 }
+                            T { font.pixelSize: 12; color: win.faint; text: Focus.running ? "Until " + Qt.formatTime(new Date(Focus.until), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : Focus.started ? "Paused" : "Minutes to focus for" } }
+                        Item { Layout.fillWidth: true }
+                        Repeater { model: [15, 25, 45, 60]
+                            Btn { required property int modelData; visible: !Focus.started; size: 38; implicitWidth: 46; label: modelData; on: Config.values.focus_minutes === modelData; onHit: Focus.pick(modelData) } }
+                        Btn { visible: Focus.started; size: 38; glyph: .48; icon: "view-refresh"; Accessible.name: "Start over"; onHit: Focus.reset() }
+                        Btn { Layout.leftMargin: 8; size: 56; glyph: .42; on: true; icon: Focus.running ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: Focus.toggle() }
+                    }
+
+                    // ---- to-do
+                    ColumnLayout { spacing: 5
+                        Rectangle { visible: win.typing; Layout.fillWidth: true; implicitHeight: 42; radius: 21; color: win.raised
+                            Rectangle { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 20; height: 20; radius: 10; color: "transparent"; border.width: 1.5; border.color: win.faint }
+                            TextInput { id: field; x: 44; width: parent.width - 60; height: parent.height; verticalAlignment: TextInput.AlignVCenter; clip: true; color: win.ink; selectionColor: win.accent; font.family: Look.font; font.pixelSize: 14; maximumLength: 300
+                                focus: win.typing; onVisibleChanged: { text = ""; if (visible) forceActiveFocus() }
+                                onAccepted: if (text.trim()) { Tasks.add(text); text = "" } else win.typing = false
+                                Keys.onEscapePressed: win.typing = false
+                                T { visible: !field.text; anchors.verticalCenter: parent.verticalCenter; text: "What needs doing? Enter adds it, Esc stops"; color: win.faint; font.pixelSize: 14 } } }
+                        Item { Layout.fillWidth: true; Layout.fillHeight: true
+                            Empty { anchors.fill: parent; visible: !Tasks.items.length && !win.typing; text: "Nothing to do\nPress + to add something" }
+                            ListView { anchors.fill: parent; clip: true; spacing: 5; model: Tasks.items
+                                delegate: Rectangle { id: task; required property var modelData; width: ListView.view.width; height: 42; radius: 21; color: th.hovered ? win.raised : win.card
+                                    HoverHandler { id: th; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { onTapped: Tasks.toggle(task.modelData.id) }
+                                    Rectangle { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 20; height: 20; radius: 10; color: task.modelData.done ? win.ink : "transparent"; border.width: task.modelData.done ? 0 : 1.5; border.color: win.faint
+                                        Glyph { visible: task.modelData.done; anchors.centerIn: parent; width: 14; height: 14; source: "dialog-ok"; tint: "#1c1c1e" } }
+                                    T { x: 44; width: parent.width - 90; height: parent.height; verticalAlignment: Text.AlignVCenter; text: task.modelData.text; font.pixelSize: 14; font.weight: Font.Medium; font.strikeout: task.modelData.done; color: task.modelData.done ? win.faint : win.ink }
+                                    Btn { visible: th.hovered; anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter; plain: true; size: 24; icon: "window-close-symbolic"; Accessible.name: "Remove"; onHit: Tasks.remove(task.modelData.id) }
+                                    Accessible.role: Accessible.CheckBox; Accessible.name: modelData.text; Accessible.checked: modelData.done } } }
                     }
             }
         }

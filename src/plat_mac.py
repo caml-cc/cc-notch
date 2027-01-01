@@ -14,6 +14,7 @@ UI = "mac"
 def prepare(): pass
 def check(app): return None
 def pick_screen(app, conf): return app.primaryScreen()  # Shape puts it on the right one
+def chime(): spawn("afplay", "/System/Library/Sounds/Glass.aiff")
 def discord_paths():
     tmp = os.environ.get("TMPDIR") or os.confstr(65537) or "/tmp"  # 65537 is _CS_DARWIN_USER_TEMP_DIR
     return sorted(glob.glob(os.path.join(tmp, "discord-ipc-[0-9]")))
@@ -149,11 +150,20 @@ class Shape(QObject):
         NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyAccessory)  # no Dock icon
         own_pointer()
         self.qt = win; self.ns = ns = objc.objc_object(c_void_p=ctypes.c_void_p(int(win.winId()))).window()
-        ns.setStyleMask_(ns.styleMask() | NSWindowStyleMaskNonactivatingPanel)
-        ns.setLevel_(NSMainMenuWindowLevel + 2); ns.setHidesOnDeactivate_(False); ns.setHasShadow_(False)
+        self.dress()
         self.arrange(); ns.setIgnoresMouseEvents_(True); ns.orderFrontRegardless()
         self.eye = QTimer(self, interval=50); self.eye.setTimerType(Qt.TimerType.PreciseTimer); self.eye.timeout.connect(self.look); self.eye.start()
         t = QTimer(self, interval=2000); t.timeout.connect(self.place); t.start()
+    def dress(self):  # Qt puts its own choices back whenever the window's flags change
+        ns = self.ns; ns.setStyleMask_(ns.styleMask() | NSWindowStyleMaskNonactivatingPanel)
+        ns.setLevel_(NSMainMenuWindowLevel + 2); ns.setHidesOnDeactivate_(False); ns.setHasShadow_(False)
+    @Slot(bool)
+    def type(self, on):
+        """Takes the keyboard for a to-do, without bringing this app to the front, and gives it back afterwards."""
+        if not self.ns: return
+        self.qt.setFlag(Qt.WindowType.WindowDoesNotAcceptFocus, not on); self.dress(); self.arrange()
+        if on: self.ns.makeKeyWindow(); self.ns.makeFirstResponder_(self.ns.contentView())
+        else: self.ns.orderOut_(None); self.ns.orderFrontRegardless()  # macOS hands the keyboard back only when the window leaves
     def arrange(self):
         if not self.ns: return
         self.ns.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle

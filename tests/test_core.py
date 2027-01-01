@@ -64,6 +64,22 @@ class MusicTest(Base):
         m.update("Next", "Artist", "https://a/bad", 1, True); self.assertEqual(m.tint, ""); m.gotTint("https://a/red", "#ffffff"); self.assertEqual(m.tint, ""); until(lambda: threading.active_count() <= before)
     def test_lyrics_off_sends_nothing(self): core.MusicBase(core.Worker(), False).update("Song", "Artist", "", 1, True); self.assertEqual(self.http, [])
 
+class FocusTest(Base):
+    def test_counts_down_pauses_and_says_when_it_is_over(self):
+        rang, over = [], []; conf = core.Config(); f = core.Focus(conf, lambda: rang.append(1)); f.finished.connect(lambda: over.append(1))
+        f.pick(15); self.assertEqual((f.left, core.Config()["focus_minutes"]), (900, 15)); f.toggle(); f.ends -= 60; f.tick(); self.assertEqual(f.left, 840)
+        f.toggle(); self.assertEqual((f.running, f.started), (False, True)); time.sleep(.05); f.toggle(); self.assertAlmostEqual(f.ends - time.time(), 840, delta=1)
+        f.ends = 0; f.tick(); self.assertEqual((rang, over, f.running, f.started, f.left), ([1], [1], False, False, 900)); self.assertFalse(f.timer.isActive())
+
+class TasksTest(Base):
+    def test_add_tick_and_clear(self):
+        t = core.Tasks(); t.add("  gym \n at 6 "); t.add("   "); t.add("call mum"); self.assertEqual([i["text"] for i in t.items], ["call mum", "gym at 6"])
+        t.toggle(t.items[0]["id"]); self.assertEqual([(i["text"], i["done"]) for i in t.items], [("gym at 6", False), ("call mum", True)]); self.assertEqual(t.done, 1)
+        core.Tasks().add("from the terminal"); t.clearDone(); self.assertEqual([i["text"] for i in core.Tasks().items], ["from the terminal", "gym at 6"])
+        self.assertEqual((core.STATE / "todo.json").stat().st_mode & 0o777, 0o600); t.remove(t.items[0]["id"]); self.assertEqual(len(t.items), 1)
+    def test_a_damaged_file_is_survived(self):
+        core.write_private(core.STATE / "todo.json", [1, {"id": "a"}, {"id": "b", "text": "ok"}]); self.assertEqual([i["text"] for i in core.Tasks().items], ["ok"])
+
 class ShelfTest(Base):
     def test_files_only_and_remembered(self):
         t = core.ToolsBase(core.Worker()); t.addFiles(["file:///tmp/a%20b.pdf", "file:///tmp/a%20b.pdf", "https://example.com/x"])

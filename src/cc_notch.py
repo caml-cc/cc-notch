@@ -10,7 +10,8 @@ def main():
     core.move_old_settings()
     if sys.argv[1:] == ["discord-setup"]: return core.discord_setup()
     if sys.argv[1:] == ["mail-setup"]: return mail.setup()
-    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup]")
+    if sys.argv[1:2] == ["todo"] and sys.argv[2:]: return core.Tasks().add(" ".join(sys.argv[2:]))
+    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | todo <something to do>]")
     if sys.platform == "darwin": import plat_mac as system
     else: import plat_linux as system
     from PySide6.QtCore import QUrl
@@ -24,7 +25,7 @@ def main():
     problem = system.check(app)
     if problem: sys.exit(problem)
     conf, work = core.Config(), core.Worker()
-    parts = {"Discord": core.Discord(work, system.discord_paths), **system.build(work, conf), "Config": conf}
+    parts = {"Discord": core.Discord(work, system.discord_paths), **system.build(work, conf), "Focus": core.Focus(conf, system.chime), "Tasks": core.Tasks(), "Config": conf}
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)
     engine.load(QUrl.fromLocalFile(str(HERE / "ui" / system.UI / "Main.qml")))

@@ -15,6 +15,9 @@ PROPS = "org.freedesktop.DBus.Properties"
 def prepare(): DBusGMainLoop(set_as_default=True)
 def check(app): return None if app.platformName() in ("wayland", "offscreen") else "cc-notch needs a Plasma Wayland session."
 def pick_screen(app, conf): return next((s for s in app.screens() if s.name() == conf["screen"]), app.primaryScreen())
+def chime():
+    for player, *rest in (("canberra-gtk-play", "-i", "complete"), ("pw-play", "/usr/share/sounds/freedesktop/stereo/complete.oga"), ("paplay", "/usr/share/sounds/freedesktop/stereo/complete.oga")):
+        if shutil.which(player): return spawn(player, *rest)
 def unless_quiet(bus, show):
     """Calls show() unless Do Not Disturb is on."""
     try: bus.get_object("org.freedesktop.Notifications", "/org/freedesktop/Notifications", introspect=False).Get("org.freedesktop.Notifications", "Inhibited",
@@ -140,6 +143,9 @@ class Shape(QObject):
         super().__init__(); self.conf, self.win, app = conf, None, QGuiApplication.instance()
         for s in (app.screenAdded, app.screenRemoved): s.connect(lambda _: (self.changed.emit(), self.arrange()))
     def attach(self, win): self.win = win
+    @Slot(bool)
+    def type(self, on):  # Main.qml has asked for the keyboard by now
+        if on and self.win: self.win.requestActivate()
     def arrange(self):
         """Moves to the chosen screen. Wayland fixes a panel's screen when it appears, so it has to appear again."""
         s = pick_screen(QGuiApplication.instance(), self.conf)

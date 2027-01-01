@@ -6,6 +6,7 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland) and macOS 12 or l
 - **Music** with timed lyrics
 - **WhatsApp and Telegram messages** as they arrive (Linux)
 - **New mail** from any IMAP account
+- A **focus timer** and a **to-do list**
 - **Clipboard history**, a **file shelf**, volume, Wi-Fi, brightness (Linux)
 
 ## Install
@@ -34,6 +35,14 @@ The secret and sign-in are kept in `~/.config/caml/cc-notch/discord.json`, reada
 2. Run `cc-notch mail-setup` and enter your address and that password. It signs in once to check before saving.
 
 It only looks: nothing is marked read, moved or deleted. Clicking a message opens it in Gmail on the web, or in Mail on macOS; on Linux other accounts open your mail app. The password is kept in `~/.config/caml/cc-notch/mail.json`, readable only by you; delete that file to sign out. One account at a time. Outlook.com doesn't work, because Microsoft no longer accepts passwords from apps.
+
+## To-do list
+
+Press + and type; Enter adds it and Esc stops. That's the only time the notch takes the keyboard. You can also add from a terminal:
+
+    cc-notch todo gym at 6
+
+The list is kept in `~/.local/state/cc-notch/todo.json`.
 
 ## What differs on macOS
 

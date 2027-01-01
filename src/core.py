@@ -29,11 +29,13 @@ DEFAULTS = {
     "show_lyric": True,        # the line being sung, in place of the title
     "open_delay": 110,         # milliseconds of hovering before it opens
     "close_delay": 380,
-    "hidden_tabs": [],         # any of: call, music, messages, mail, clipboard, shelf, controls
+    "focus_minutes": 25,
+    "focus_sound": True,       # when the time is up
+    "hidden_tabs": [],         # any of: call, music, focus, todo, messages, mail, clipboard, shelf, controls
 }
 ALLOWED = {
     "edge": lambda v: v in ("top", "bottom"), "position": lambda v: 0 <= v <= 100, "accent": lambda v: v in ("", "system") or re.fullmatch(r"#[0-9a-fA-F]{6}", v),
-    "peek_seconds": lambda v: 1 <= v <= 60, "mail_minutes": lambda v: 1 <= v <= 1440, "open_delay": lambda v: 0 <= v <= 5000, "close_delay": lambda v: 0 <= v <= 10000,
+    "peek_seconds": lambda v: 1 <= v <= 60, "focus_minutes": lambda v: 1 <= v <= 600, "mail_minutes": lambda v: 1 <= v <= 1440, "open_delay": lambda v: 0 <= v <= 5000, "close_delay": lambda v: 0 <= v <= 10000,
     "message_apps": lambda v: all(isinstance(a, str) for a in v), "hidden_tabs": lambda v: all(isinstance(a, str) for a in v),
 }
 
@@ -327,6 +329,55 @@ class MusicBase(QObject):
     def previous(self): self.send("previous")
     @Slot(float)
     def seek(self, s): self.send("seek", s); self.moved(s); self.tick()
+
+class Focus(QObject):
+    """A countdown. It goes by the clock on the wall, so sleeping the computer doesn't stretch it."""
+    changed = Signal(); finished = Signal()
+    def __init__(self, conf, chime=lambda: None):
+        super().__init__(); self.conf, self.chime, self.ends = conf, chime, 0.0
+        self._running, self._started, self._left = False, False, conf["focus_minutes"] * 60
+        self.timer = QTimer(self, interval=250); self.timer.timeout.connect(self.tick)
+    running = prop(bool, "_running", changed); started = prop(bool, "_started", changed)  # started stays true while paused
+    left = prop(int, "_left", changed); length = Property(int, lambda s: s.conf["focus_minutes"] * 60, notify=changed)
+    until = Property(float, lambda s: s.ends * 1000, notify=changed)
+    def tick(self):
+        left = max(0, round(self.ends - time.time()))
+        if left != self._left: self._left = left; self.changed.emit()
+        if not left:
+            self.reset(); self.finished.emit()
+            if self.conf["focus_sound"]: self.chime()
+    @Slot()
+    def toggle(self):
+        self._running = not self._running
+        if self._running: self._started, self.ends = True, time.time() + self._left; self.timer.start()
+        else: self.timer.stop()
+        self.changed.emit()
+    @Slot()
+    def reset(self): self.timer.stop(); self._running = self._started = False; self._left = self.length; self.changed.emit()
+    @Slot(int)
+    def pick(self, minutes): self.conf.set("focus_minutes", minutes); self.reset()
+
+class Tasks(QObject):
+    """The to-do list. Read again before every change, because `cc-notch todo` writes to the same file."""
+    changed = Signal()
+    def __init__(self): super().__init__(); self._items = []; self.load()
+    items = prop("QVariantList", "_items", changed)
+    done = Property(int, lambda s: sum(i["done"] for i in s._items), notify=changed)
+    @Slot()
+    def load(self):
+        raw = read_json(STATE / "todo.json", [])
+        self._items = [{"id": str(i["id"]), "text": i["text"], "done": bool(i.get("done"))} for i in (raw if isinstance(raw, list) else []) if isinstance(i, dict) and isinstance(i.get("text"), str) and i.get("id")]; self.changed.emit()
+    def save(self, items): self._items = sorted(items, key=lambda i: i["done"]); write_private(STATE / "todo.json", self._items); self.changed.emit()
+    @Slot(str)
+    def add(self, text):
+        text = re.sub(r"\s+", " ", text).strip()[:300]; self.load()
+        if text: self.save([{"id": uuid.uuid4().hex, "text": text, "done": False}] + self._items)
+    @Slot(str)
+    def toggle(self, id): self.load(); self.save([{**i, "done": not i["done"]} if i["id"] == id else i for i in self._items])
+    @Slot(str)
+    def remove(self, id): self.load(); self.save([i for i in self._items if i["id"] != id])
+    @Slot()
+    def clearDone(self): self.load(); self.save([i for i in self._items if not i["done"]])
 
 class MessagesBase(QObject):
     """Recent messages, in memory only. `available` hides the tab where a system can't do it."""
