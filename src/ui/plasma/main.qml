@@ -33,7 +33,19 @@ PlasmoidItem {
 
     compactRepresentation: MouseArea { onClicked: root.expanded = !root.expanded
         Glyph { anchors.centerIn: parent; width: Math.min(parent.width, parent.height) * .8; height: width; tint: Kirigami.Theme.textColor; source: Plasmoid.icon } }
-    fullRepresentation: Card { kind: root.kind; now: root.now; accent: root.accent; system: Kirigami.Theme.highlightColor; font: root.now && root.now.font || root.usual
-        Layout.preferredWidth: implicitWidth; Layout.preferredHeight: implicitHeight; Layout.minimumWidth: list ? 240 : implicitWidth; Layout.minimumHeight: implicitHeight - (list ? 120 : 0)
-        onAct: (what, arg) => root.call("Do", [root.kind, what, arg]) }
+    // The card comes from v<build>/, the folder of the version the notch names: Plasma keeps a file it has loaded until it starts again,
+    // so a new version has to be a new file. Without a name, or if that folder isn't there (yet), it's the Card.qml beside this one.
+    fullRepresentation: Item {
+        readonly property var card: shown.item
+        readonly property bool list: !!card && !!card.list
+        Layout.preferredWidth: card ? card.implicitWidth : 180; Layout.preferredHeight: card ? card.implicitHeight : 100
+        Layout.minimumWidth: list ? 240 : Layout.preferredWidth; Layout.minimumHeight: card ? card.implicitHeight - (list ? 120 : 0) : 100
+        Loader { id: shown; anchors.fill: parent
+            readonly property string build: root.now && /^[0-9a-f]{12}$/.test(String(root.now.build || "")) ? String(root.now.build) : ""
+            property string missing: ""
+            source: build && build !== missing ? Qt.resolvedUrl("v" + build + "/Card.qml") : Qt.resolvedUrl("Card.qml")
+            onStatusChanged: if (status === Loader.Error && build) { const b = build; Qt.callLater(() => missing = b); retry.restart() }
+            onLoaded: { item.kind = Qt.binding(() => root.kind); item.now = Qt.binding(() => root.now); item.accent = Qt.binding(() => root.accent); item.system = Qt.binding(() => Kirigami.Theme.highlightColor); item.font = Qt.binding(() => root.now && root.now.font || root.usual) }
+            Timer { id: retry; interval: 20000; onTriggered: shown.missing = "" } } // the widgets may be installed after the notch has started
+        Connections { target: shown.item; function onAct(what, arg) { root.call("Do", [root.kind, what, arg]) } } }
 }

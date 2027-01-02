@@ -59,7 +59,8 @@ class PlasmaTest(unittest.TestCase):
             made = plasmoids.write(t); self.assertEqual(len(made), len(plasmoids.KINDS))
             for folder, kind in zip(made, plasmoids.KINDS):
                 about = json.loads((folder / "metadata.json").read_text()); self.assertEqual((about["KPlugin"]["Id"], about["KPackageStructure"]), (folder.name, "Plasma/Applet")); ui = folder / "contents/ui"; main = (ui / "main.qml").read_text(); self.assertIn(f'kind: "{kind}"', main); self.assertNotIn("@KIND@", main)
-                for f in ui.iterdir(): self.assertFalse([l for l in f.read_text().splitlines() if l.startswith("import") and "Platform" in l], f)  # Plasma doesn't have that
+                own = ui / ("v" + plasmoids.build()); self.assertEqual(sorted(p.name for p in own.iterdir()), sorted(plasmoids.DRAWN)); self.assertTrue(all((own / f).read_bytes() == (ui / f).read_bytes() for f in plasmoids.DRAWN))  # the card also in a folder of its own version
+                for f in ui.glob("*.qml"): self.assertFalse([l for l in f.read_text().splitlines() if l.startswith("import") and "Platform" in l], f)  # Plasma doesn't have that
                 for name in ("Discord.", "Music.", "Tasks.", "Mail.", "Config."): self.assertNotIn(" " + name, (ui / "Card.qml").read_text())
     def test_install_and_remove(self):
         if os.name == "nt": self.skipTest("only for Plasma")
@@ -67,7 +68,8 @@ class PlasmaTest(unittest.TestCase):
             old = dict(os.environ); self.addCleanup(lambda: (os.environ.clear(), os.environ.update(old))); tool = Path(t, "bin/kpackagetool6"); tool.parent.mkdir(); os.environ.update(XDG_DATA_HOME=t + "/data", PATH=f"{tool.parent}:{old['PATH']}", LOG=t + "/log")
             tool.write_text('#!/bin/sh\necho "$3" >> "$LOG"; d="$XDG_DATA_HOME/plasma/plasmoids"; mkdir -p "$d"\ncase $3 in --remove) rm -r "$d/$4";; *) rm -rf "$d/${4##*/}"; cp -r "$4" "$d/";; esac\n'); tool.chmod(0o755); log = Path(t, "log")
             self.assertFalse(plasmoids.install()); self.assertEqual(log.read_text().split(), ["--install"] * len(plasmoids.KINDS)); log.write_text(""); self.assertFalse(plasmoids.install()); self.assertEqual(log.read_text(), "")  # nothing new
-            (plasmoids.home() / "com.circuitcamel.ccnotch.todo/contents/ui/Card.qml").write_text("old"); self.assertTrue(plasmoids.install()); self.assertEqual(log.read_text().split(), ["--upgrade"])
+            (plasmoids.home() / "com.circuitcamel.ccnotch.todo/contents/ui/Card.qml").write_text("old"); self.assertFalse(plasmoids.install()); self.assertEqual(log.read_text().split(), ["--upgrade"])  # a new card shows at once
+            log.write_text(""); (plasmoids.home() / "com.circuitcamel.ccnotch.todo/contents/ui/main.qml").write_text("old"); self.assertTrue(plasmoids.install()); self.assertEqual(log.read_text().split(), ["--upgrade"])  # a new main.qml waits for Plasma to start again
             other = plasmoids.home() / "org.example.other"; other.mkdir(); plasmoids.remove(); self.assertEqual(list(plasmoids.home().iterdir()), [other]); plasmoids.remove()
 
 if __name__ == "__main__": unittest.main()

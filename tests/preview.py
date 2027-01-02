@@ -84,16 +84,17 @@ for i, hb in enumerate(Th.d["habits"]): hb["days"] = [(Th.day - __import__("date
 cards(widgets.KINDS); D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 7); shot("open-connect")
 def find(item, test): return next(filter(None, [item if test(item) else None, *(find(c, test) for c in item.childItems())]), None)
 setup = find(root, lambda i: i.property("mailWords") is not None); root.setProperty("tab", 6)
-for i, name in enumerate(("place", "look", "tabs", "alerts", "mail", "calendars", "widgets", "update")): setup.setProperty("page", i); shot(f"settings-{name}")
+for i, name in enumerate(("place", "look", "tabs", "update")): setup.setProperty("page", i); shot(f"settings-{name}")
 deep = find(root, lambda i: i.property("group") is not None and i.property("sourceComponent") is not None)
-for name in ("Look", "Widgets", "Folder", "All settings"):
+def deepShot(name, file):
     QMetaObject.invokeMethod(deep, "show", Q_ARG("QVariant", name)); loop = QEventLoop(); QTimer.singleShot(500, loop.quit); loop.exec()
-    w = deep.property("item"); w.grabWindow().save(str(folder / f"advanced-{name.split()[0].lower()}.png")); print(folder / f"advanced-{name.split()[0].lower()}.png")
+    w = deep.property("item"); w.grabWindow().save(str(folder / f"{file}.png")); print(folder / f"{file}.png")
+for name in ("Place", "Alerts", "Mail", "Calendars", "Widgets", "Size", "Folder", "All settings"): deepShot(name, "advanced-" + name.split()[0].lower())
 V = parts["Updates"]; V._version = "Version b48e97d, 2027-01-01"; V._branch, V._branches = "features", ["features", "main", "unstable"]; V.set("latest", "This is the newest version."); shot("settings-update-latest"); V.set("new", "", ["A made-up improvement", "A fix with a title so long that it can't fit on one line of this page and is cut off at the end of the row", "Another", "One more", "And this", "The last"]); shot("settings-update-new")
 V.set("new", "Files in /home/someone/projects/cc-notch were changed, so git left it as it was.", ["A made-up improvement"]); shot("settings-update-trouble")
 setup.setProperty("page", 0); C.set("accent", "#f0a04b"); C.set("edge", "bottom"); C.set("position", 0); view.setInitialProperties({}); root.setProperty("cutWidth", 0); root.setProperty("cutHeight", 0); shot("bottom-left-open"); root.setProperty("open", False); shot("bottom-left-closed")
 root.setProperty("open", True); root.setProperty("tab", 9); root.setProperty("typing", True); shot("open-todo-typing"); root.setProperty("typing", False); root.setProperty("open", False); M.show(); D.changed.emit(); shot("closed-focus"); F.finished.emit(); shot("focus-peek")
-C.set("edge", "top"); C.set("position", 50); root.setProperty("open", True); root.setProperty("tab", 6); setup.setProperty("page", 4); B.status = "refused"; E.changed.emit(); shot("settings-mail-refused"); E.all = []; E.changed.emit(); shot("settings-mail-empty")
+C.set("edge", "top"); C.set("position", 50); root.setProperty("open", True); root.setProperty("tab", 6); B.status = "refused"; E.changed.emit(); deepShot("Mail", "advanced-mail-refused"); E.all = []; E.changed.emit(); deepShot("Mail", "advanced-mail-empty")
 def room(name, w, h):
     """The Tools tab's own windows, with made-up contents."""
     from PySide6.QtQml import QQmlComponent

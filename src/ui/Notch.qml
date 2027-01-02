@@ -363,7 +363,9 @@ Item {
         sourceComponent: Window {
             id: deep
             width: 860; height: 620; minimumWidth: 720; minimumHeight: 440; visible: true; title: "cc-notch settings"; color: "#0c0c0f"; transientParent: null
-            readonly property var groups: [...Config.advanced.map(g => g.name), "Folder", "All settings"]
+            readonly property var first: ["Place", "Alerts", "Mail", "Calendars", "Widgets"] // the notch's own pages, then the finer settings
+            readonly property var groups: [...first, ...Config.advanced.map(g => g.name).filter(n => !first.includes(n)), "Folder", "All settings"]
+            readonly property string named: groups[group] || ""
             property int group: 0
             property bool sure: false
             function pick(name) { const i = groups.indexOf(name); group = i < 0 ? 0 : i; sure = false; rows.contentY = 0 }
@@ -374,7 +376,7 @@ Item {
                     T { text: "Settings"; font.pixelSize: 20; font.weight: Font.DemiBold; Layout.bottomMargin: 10; Layout.leftMargin: 10 }
                     Repeater { model: deep.groups
                         Rectangle { id: part; required property string modelData; required property int index; readonly property bool on: deep.group === index
-                            Layout.fillWidth: true; Layout.topMargin: index === Config.advanced.length ? 10 : 0; implicitHeight: 32; radius: 16; color: on ? "white" : ph.hovered ? win.card : "transparent"
+                            Layout.fillWidth: true; Layout.topMargin: index === deep.first.length || index === deep.groups.length - 2 ? 10 : 0; implicitHeight: 32; radius: 16; color: on ? "white" : ph.hovered ? win.card : "transparent"
                             T { x: 14; width: parent.width - 18; height: parent.height; verticalAlignment: Text.AlignVCenter; text: part.modelData; font.pixelSize: 13; font.weight: Font.Medium; color: part.on ? "#1c1c1e" : win.ink }
                             HoverHandler { id: ph; cursorShape: Qt.PointingHandCursor }
                             TapHandler { onTapped: deep.pick(part.modelData) }
@@ -383,14 +385,59 @@ Item {
                 Rectangle { Layout.fillWidth: true; Layout.fillHeight: true; radius: 18; color: win.card
                     Flickable { id: rows; anchors.fill: parent; anchors.margins: 6; anchors.leftMargin: 18; anchors.rightMargin: 14; contentHeight: list.implicitHeight + 12; clip: true; boundsBehavior: Flickable.StopAtBounds
                         ColumnLayout { id: list; y: 6; width: parent.width; spacing: 0
-                            readonly property var here: Config.advanced[deep.group]
+                            readonly property var here: Config.advanced.find(g => g.name === deep.named) || null
+                            // where it sits
+                            ColumnLayout { visible: deep.named === "Place"; Layout.fillWidth: true; spacing: 0
+                                Line { label: "Fine position" // applied on letting go, or it would slide out from under the pointer
+                                    Track { id: spot; property real held: -1; Layout.preferredWidth: 220; value: held >= 0 ? held : Config.values.position / 100; onMoved: v => held = v
+                                        onPressedChanged: if (!pressed && held >= 0) { const v = Math.round(held * 100); held = -1; Config.set("position", v) } }
+                                    T { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; color: win.faint; font.pixelSize: 12; text: Math.round(spot.value * 100) + "%" } }
+                                Flip { visible: !!Look.panels; label: "Sit over " + Look.panels; key: "over_panels" }
+                                Flip { label: "Stay above fullscreen apps"; key: "over_fullscreen" }
+                                Flip { visible: !Config.values.over_fullscreen; label: "In a call, stay above them"; key: "call_over_fullscreen" }
+                                Flip { label: "No drop-downs over them"; key: "quiet_fullscreen" }
+                                T { Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 10; wrapMode: Text.Wrap; font.pixelSize: 12; color: win.faint; text: "Screen, edge and position are in the notch's own settings. How long it waits before opening and closing is under Opening." } }
+                            // drop-downs
+                            ColumnLayout { visible: deep.named === "Alerts"; Layout.fillWidth: true; spacing: 0
+                                Flip { label: "Drop down for messages"; key: "message_peek"; visible: Messages.available }
+                                Flip { label: "Drop down for mail"; key: "mail_peek" }
+                                Pick { visible: Calendar.accounts.length > 0; label: "Before an event"; key: "calendar_remind"; options: [["Off", 0], ["5 min", 5], ["10 min", 10], ["30 min", 30], ["1 h", 60]] }
+                                Flip { visible: win.has("shelf") && Config.values.screenshots; label: "Drop down for screenshots"; key: "screenshot_peek" }
+                                Flip { label: "Sound when focus ends"; key: "focus_sound" } }
+                            // mail accounts
+                            ColumnLayout { visible: deep.named === "Mail"; Layout.fillWidth: true; spacing: 0
+                                Line { visible: !Mail.accounts.length; label: "No account" }
+                                Repeater { model: Mail.accounts
+                                    Line { id: inbox; required property var modelData; label: modelData.address; note: ({ checking: "Signing in…", ready: modelData.unread + " unread", refused: "Sign-in refused", offline: "Can't be reached" })[modelData.status] || ""
+                                        Btn { visible: inbox.modelData.status === "refused"; enabled: !inbox.modelData.busy && win.has("mail"); size: 24; label: "Try Again"; onHit: Mail.retry(inbox.modelData.address) } } }
+                                Line { visible: Mail.accounts.length > 0; label: "All inboxes"; note: Mail.unread + " unread"
+                                    Btn { enabled: !Mail.busy && win.has("mail"); size: 24; label: Mail.busy ? "Checking…" : "Check Now"; onHit: Mail.checkNow() } }
+                                T { Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 10; wrapMode: Text.Wrap; font.pixelSize: 12; color: Mail.status === "refused" ? win.stop : win.faint; text: win.has("mail") ? setup.mailWords[Mail.status] : "Mail is off. Turn its tab on under Tabs in the notch's settings." } }
+                            // calendars, each shown or not; a hidden one is only not shown
+                            ColumnLayout { visible: deep.named === "Calendars"; Layout.fillWidth: true; spacing: 0
+                                Line { visible: !Calendar.accounts.length; label: "No calendar" }
+                                Repeater { model: Calendar.accounts
+                                    ColumnLayout { id: source; required property var modelData; Layout.fillWidth: true; spacing: 0
+                                        Line { label: source.modelData.name; note: ({ checking: "Signing in…", ready: source.modelData.count + (source.modelData.count === 1 ? " calendar" : " calendars"), refused: "Sign-in refused", offline: "Can't be reached" })[source.modelData.status] || ""
+                                            Btn { visible: source.modelData.status === "refused"; enabled: !source.modelData.busy; size: 24; label: "Try Again"; onHit: Calendar.retry(source.modelData.name) } }
+                                        Repeater { model: Calendar.calendars.filter(c => c.account === source.modelData.name)
+                                            Line { id: one; required property var modelData; Layout.leftMargin: 16; label: modelData.name; note: modelData.on ? "" : "Hidden, still in your account"
+                                                Rectangle { implicitWidth: 10; implicitHeight: 10; radius: 5; color: one.modelData.colour; opacity: one.modelData.on ? 1 : .35 }
+                                                Toggle { label: "Show " + one.label; on: one.modelData.on; onHit: Config.toggleIn("hidden_calendars", one.modelData.id) } } } } }
+                                T { Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 10; wrapMode: Text.Wrap; font.pixelSize: 12; color: Calendar.status === "refused" ? win.stop : win.faint; text: win.has("calendar") ? (Calendar.calendars.length ? "Switch one off to stop showing it. It stays in your account. " : "") + setup.calendarWords[Calendar.status] : "The calendar is off. Turn its tab on under Tabs in the notch's settings." } }
+                            // the widgets on the desktop
+                            ColumnLayout { visible: deep.named === "Widgets"; Layout.fillWidth: true; spacing: 0
+                                Line { visible: !Desk.drawn; label: "On the desktop"; note: Desk.gallery ? "In macOS's own widget list" : ""; Btn { visible: !Desk.gallery; size: 24; label: "Add Widgets…"; onHit: Desk.add() } }
+                                GridLayout { visible: Desk.drawn; Layout.fillWidth: true; columns: 2; columnSpacing: 28; rowSpacing: 0
+                                    Repeater { model: Desk.drawn ? Desk.kinds : []; Line { id: widget; required property var modelData; Layout.preferredWidth: 1; label: modelData.name; Toggle { label: widget.label; on: Desk.shown.includes(widget.modelData.key); onHit: Desk.toggle(widget.modelData.key) } } } }
+                                T { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 6; wrapMode: Text.Wrap; font.pixelSize: 12; color: win.faint; text: Desk.drawn ? "They sit on the desktop, behind your windows. Drag one to move it." : Desk.gallery ? "Right-click the desktop, choose Edit Widgets, and search for cc-notch. macOS decides how often they're drawn again, so a song or a call can take a while to change." : "Opens Plasma's list of widgets. Search for cc-notch, then drag one to the desktop or a panel." } }
                             Repeater { model: list.here ? list.here.rows : []; Option {} }
                             WidgetSetup { visible: !!list.here && list.here.name === "Widgets" }
                             Item { visible: !!list.here; Layout.fillWidth: true; implicitHeight: 44
                                 Rectangle { width: parent.width; height: 1; color: "#14ffffff" }
                                 Btn { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; size: 26; label: Config.canUndo ? "Undo" : "Reset These"; onHit: Config.canUndo ? Config.undo() : Config.reset(list.here.rows.map(r => r.key)) } }
                             // the notch's own folder
-                            ColumnLayout { visible: deep.groups[deep.group] === "Folder"; Layout.fillWidth: true; spacing: 0
+                            ColumnLayout { visible: deep.named === "Folder"; Layout.fillWidth: true; spacing: 0
                                 Line { label: "The notch's folder"; note: Config.where; Btn { size: 24; label: "Open"; onHit: Config.openFolder() } }
                                 Item { Layout.fillWidth: true; implicitHeight: 48
                                     Rectangle { width: parent.width; height: 1; color: "#14ffffff" }
@@ -400,7 +447,7 @@ Item {
                                         Btn { size: 28; label: "Default"; visible: Config.values.folder !== "~/cc-notch"; onHit: { Config.set("folder", "~/cc-notch"); folderBox.text = "~/cc-notch" } } } }
                                 T { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 10; wrapMode: Text.Wrap; font.pixelSize: 12; color: win.faint; text: "Downloads, the photos for the Photos widget, the mood board's pictures and saved drawings go in folders in here. The settings stay where they are. Files already in the old folder aren't moved." } }
                             // everything at once
-                            ColumnLayout { visible: deep.groups[deep.group] === "All settings"; Layout.fillWidth: true; spacing: 0
+                            ColumnLayout { visible: deep.named === "All settings"; Layout.fillWidth: true; spacing: 0
                                 Line { label: "Settings file"; note: "Changes you save there apply at once"; Btn { size: 24; label: "Open"; onHit: Config.openFile() } }
                                 Line { label: "Changed from default"; note: String(Object.keys(Config.defaults).filter(k => JSON.stringify(Config.values[k]) !== JSON.stringify(Config.defaults[k])).length) + " of " + Object.keys(Config.defaults).length }
                                 Line { label: "Reset everything"; note: deep.sure ? "Sign-ins, to-dos and the shelf stay" : ""
@@ -783,8 +830,8 @@ Item {
                         readonly property var mailWords: ({ setup: "Not set up. In a terminal, run: cc-notch mail-setup", checking: "Signing in…", ready: "To add or remove one, in a terminal run: cc-notch mail-setup or mail-remove",
                             refused: "The server refused the sign-in. Run cc-notch mail-setup again.", offline: "Couldn't reach the mail server. Trying again soon." })
                         RowLayout { Layout.alignment: Qt.AlignHCenter; spacing: 8
-                            Segments { pad: 13; options: ["Place", "Look", "Tabs", "Alerts", "Mail", "Calendars", "Widgets", "Update"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
-                            Btn { size: 26; label: "Advanced…"; Accessible.description: "Every setting, in a window of its own"; onHit: { win.open = false; advanced.show("") } } }
+                            Segments { pad: 14; options: ["Place", "Look", "Tabs", "Update"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
+                            Btn { size: 26; label: "More Settings…"; Accessible.description: "Alerts, mail, calendars, widgets and everything else, in a window of its own"; onHit: { win.open = false; advanced.show("") } } }
                         StackLayout { id: pagesOf; Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: setup.page
                             ColumnLayout {
                                 Card {
@@ -793,16 +840,6 @@ Item {
                                             Segments { id: screens; options: [["Main", ""], ...(Shape.screens.length > 1 ? [["Every screen", "*"]] : []), ...Shape.screens.map(s => [s, s])]; chosen: Config.values.screen; onPick: v => Config.set("screen", v) } } }
                                     Pick { label: "Edge"; key: "edge"; options: [["Top", "top"], ["Bottom", "bottom"]] }
                                     Pick { label: "Position"; key: "position"; options: [["Left", 0], ["Centre", 50], ["Right", 100]] }
-                                    Line { label: "Fine position" // applied on letting go, or it would slide out from under the pointer
-                                        Track { id: spot; property real held: -1; Layout.preferredWidth: 200; value: held >= 0 ? held : Config.values.position / 100; onMoved: v => held = v
-                                            onPressedChanged: if (!pressed && held >= 0) { const v = Math.round(held * 100); held = -1; Config.set("position", v) } }
-                                        T { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; color: win.faint; font.pixelSize: 12; text: Math.round(spot.value * 100) + "%" } }
-                                    Flip { visible: !!Look.panels; label: "Sit over " + Look.panels; key: "over_panels" }
-                                    Flip { label: "Stay above fullscreen apps"; key: "over_fullscreen" }
-                                    Flip { visible: !Config.values.over_fullscreen; label: "In a call, stay above them"; key: "call_over_fullscreen" }
-                                    Flip { label: "No drop-downs over them"; key: "quiet_fullscreen" }
-                                    Pick { label: "Opens after hovering"; key: "open_delay"; options: [["At once", 0], ["Briefly", 110], ["A moment", 350], ["Longer", 700]] }
-                                    Pick { label: "Closes after leaving"; key: "close_delay"; options: [["At once", 100], ["Briefly", 380], ["A moment", 900], ["Longer", 2000]] }
                                 }
                                 Item { Layout.fillHeight: true }
                             }
@@ -826,7 +863,7 @@ Item {
                                 Card {
                                     Line { label: "Tabs"
                                         Repeater { model: win.tabs.filter(t => t.key && (t.key !== "messages" || Messages.available))
-                                            Btn { required property var modelData; size: 24; icon: modelData.icon; glyph: .6; implicitWidth: 40; Accessible.name: modelData.name; on: win.has(modelData.key); onHit: Config.toggleIn("hidden_tabs", modelData.key) } } }
+                                            Btn { required property var modelData; size: 24; icon: modelData.icon; glyph: .6; implicitWidth: 34; Accessible.name: modelData.name; on: win.has(modelData.key); onHit: Config.toggleIn("hidden_tabs", modelData.key) } } }
                                     Line { label: "Messages"; visible: Messages.available
                                         Repeater { model: [["WhatsApp", ["whatsapp", "zapzap"]], ["Telegram", ["telegram"]], ["Discord", ["discord"]], ["Signal", ["signal"]], ["Slack", ["slack"]], ["Element", ["element"]]]
                                             Btn { required property var modelData; readonly property var apps: Config.values.message_apps; size: 24; label: modelData[0]; on: modelData[1].some(a => apps.includes(a))
@@ -834,59 +871,6 @@ Item {
                                     Flip { visible: win.has("shelf"); label: "Screenshots go on the shelf"; note: Shots.note || win.opt.shots_keep === 1 ? "Only the newest one" : "The newest " + win.opt.shots_keep + ", until you take them off"; key: "screenshots" }
                                     Flip { label: "Lyrics"; note: "Sends song titles to lrclib.net"; key: "lyrics" }
                                 }
-                                Item { Layout.fillHeight: true }
-                            }
-                            ColumnLayout {
-                                Card {
-                                    Flip { label: "Drop down for messages"; key: "message_peek"; visible: Messages.available }
-                                    Flip { label: "Drop down for mail"; key: "mail_peek" }
-                                    Pick { visible: Calendar.accounts.length > 0; label: "Before an event"; key: "calendar_remind"; options: [["Off", 0], ["5 min", 5], ["10 min", 10], ["30 min", 30], ["1 h", 60]] }
-                                    Flip { visible: win.has("shelf") && Config.values.screenshots; label: "Drop down for screenshots"; key: "screenshot_peek" }
-                                    Flip { label: "Sound when focus ends"; key: "focus_sound" }
-                                    Pick { label: "Stay down for"; key: "peek_seconds"; options: [["3 s", 3], ["5 s", 5], ["8 s", 8], ["15 s", 15]] }
-                                }
-                                Item { Layout.fillHeight: true }
-                            }
-                            ColumnLayout { spacing: 8
-                                Card {
-                                    Line { visible: !Mail.accounts.length; label: "No account" }
-                                    Flickable { visible: Mail.accounts.length > 0; Layout.fillWidth: true; implicitHeight: Math.min(4, Mail.accounts.length) * 38; contentHeight: inboxes.implicitHeight; clip: true
-                                        ColumnLayout { id: inboxes; width: parent.width; spacing: 0
-                                            Repeater { model: Mail.accounts
-                                                Line { required property var modelData; label: modelData.address; note: ({ checking: "Signing in…", ready: modelData.unread + " unread", refused: "Sign-in refused", offline: "Can't be reached" })[modelData.status]
-                                                    Btn { visible: parent.parent.modelData.status === "refused"; enabled: !parent.parent.modelData.busy && win.has("mail"); size: 24; label: "Try Again"; onHit: Mail.retry(parent.parent.modelData.address) } } } } }
-                                    Line { visible: Mail.accounts.length > 0; label: "All inboxes"; note: Mail.unread + " unread"
-                                        Btn { enabled: !Mail.busy && win.has("mail"); size: 24; label: Mail.busy ? "Checking…" : "Check Now"; onHit: Mail.checkNow() } }
-                                    Pick { label: "Look for new mail every"; key: "mail_minutes"; options: [["1 min", 1], ["2 min", 2], ["5 min", 5], ["15 min", 15]] }
-                                }
-                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: Mail.status === "refused" ? win.stop : win.faint; text: win.has("mail") ? setup.mailWords[Mail.status] : "Mail is off. Turn its tab on under Tabs." }
-                                Item { Layout.fillHeight: true }
-                            }
-                            ColumnLayout { spacing: 8
-                                Card {
-                                    Line { visible: !Calendar.accounts.length; label: "No calendar" }
-                                    Repeater { model: Calendar.accounts.slice(0, 3)
-                                        Line { id: source; required property var modelData; label: modelData.name; note: ({ checking: "Signing in…", ready: modelData.count + (modelData.count === 1 ? " calendar" : " calendars"), refused: "Sign-in refused", offline: "Can't be reached" })[modelData.status]
-                                            Btn { visible: source.modelData.status === "refused"; enabled: !source.modelData.busy; size: 24; label: "Try Again"; onHit: Calendar.retry(source.modelData.name) } } }
-                                    Flickable { id: calList; visible: Calendar.calendars.length > 0; Layout.fillWidth: true; implicitHeight: Math.min(5, Calendar.calendars.length) * 38; contentHeight: which.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
-                                        ColumnLayout { id: which; width: parent.width - (calList.contentHeight > calList.height ? 8 : 0); spacing: 0
-                                            Repeater { model: Calendar.calendars
-                                                Line { id: one; required property var modelData; label: modelData.name; note: (Calendar.accounts.length > 1 ? modelData.account + (modelData.on ? "" : "  ·  ") : "") + (modelData.on ? "" : "Hidden, still there")
-                                                    Rectangle { implicitWidth: 10; implicitHeight: 10; radius: 5; color: one.modelData.colour; opacity: one.modelData.on ? 1 : .35 }
-                                                    Toggle { label: "Show " + one.label; on: one.modelData.on; onHit: Config.toggleIn("hidden_calendars", one.modelData.id) } } } } }
-                                    Rectangle { visible: calList.visible && calList.contentHeight > calList.height; parent: calList; x: calList.width - 4; y: (calList.height - height) * calList.contentY / Math.max(1, calList.contentHeight - calList.height); width: 3; height: calList.height * calList.height / calList.contentHeight; radius: 1.5; color: win.hover }
-                                }
-                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: Calendar.status === "refused" ? win.stop : win.faint; text: win.has("calendar") ? (Calendar.calendars.length ? "Switch one off to stop showing it. It stays in your account. " : "") + setup.calendarWords[Calendar.status] : "The calendar is off. Turn its tab on under Tabs." }
-                                Item { Layout.fillHeight: true }
-                            }
-                            ColumnLayout { spacing: 8
-                                Card {
-                                    Line { visible: !Desk.drawn; label: "On the desktop"; note: Desk.gallery ? "In macOS's own widget list" : ""; Btn { visible: !Desk.gallery; size: 24; label: "Add Widgets…"; onHit: { win.open = false; Desk.add() } } }
-                                    Line { label: "Habits, countdowns, the weather"; Btn { size: 24; label: "Set Up…"; onHit: { win.open = false; advanced.show("Widgets") } } }
-                                    GridLayout { visible: Desk.drawn; Layout.fillWidth: true; columns: 2; columnSpacing: 28; rowSpacing: 0 // two columns, or they wouldn't fit
-                                        Repeater { model: Desk.drawn ? Desk.kinds : []; Line { id: widget; required property var modelData; Layout.preferredWidth: 1; label: modelData.name; Toggle { label: widget.label; on: Desk.shown.includes(widget.modelData.key); onHit: Desk.toggle(widget.modelData.key) } } } }
-                                }
-                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Desk.drawn ? "They sit on the desktop, behind your windows. Drag one to move it." : Desk.gallery ? "Right-click the desktop, choose Edit Widgets, and search for cc-notch. macOS decides how often they're drawn again, so a song or a call can take a while to change." : "Opens Plasma's list of widgets. Search for cc-notch, then drag one to the desktop or a panel." }
                                 Item { Layout.fillHeight: true }
                             }
                             ColumnLayout { spacing: 8
@@ -1010,10 +994,11 @@ Item {
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 32; radius: 16; color: win.raised; border.width: linkField.activeFocus ? 1.5 : 0; border.color: win.accent
                                     TextInput { id: linkField; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; verticalAlignment: TextInput.AlignVCenter; clip: true; color: win.ink; selectionColor: win.accent; selectByMouse: true; font.family: win.font; font.pixelSize: 13; maximumLength: 2000
                                         focus: win.typing && win.tab === 11
+                                        enabled: focus // until the notch has the keyboard, a click goes past it to the box, which asks for it
                                         onAccepted: { if (toolsPage.fits && Grab.hasTool && Grab.state !== "working") Grab.save(text, "video"); win.typing = false }
                                         Keys.onEscapePressed: win.typing = false
                                         T { visible: !linkField.text; anchors.verticalCenter: parent.verticalCenter; text: win.typing ? "Paste with Ctrl+V" : "Paste a link to a video"; color: win.faint; font.pixelSize: 13 } }
-                                    TapHandler { onTapped: { win.typing = true; linkField.forceActiveFocus() } }
+                                    TapHandler { onTapped: { win.typing = true; Qt.callLater(() => linkField.forceActiveFocus()) } }
                                     HoverHandler { cursorShape: Qt.IBeamCursor } }
                                 Btn { size: 32; label: "Video"; enabled: toolsPage.fits && Grab.hasTool && Grab.state !== "working"; opacity: enabled ? 1 : .45; Accessible.description: "The best quality there is"; onHit: { win.typing = false; Grab.save(linkField.text, "video") } }
                                 Btn { size: 32; label: "Sound"; enabled: toolsPage.fits && Grab.hasTool && Grab.state !== "working"; opacity: enabled ? 1 : .45; Accessible.description: "Only the sound, at the best quality there is"; onHit: { win.typing = false; Grab.save(linkField.text, "sound") } } }

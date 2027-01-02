@@ -181,7 +181,7 @@ class Agenda(QObject):
 
     def edited(self, key):
         if key in ("calendar_days", "hidden_tabs"): self.checkNow()
-        if key in ("hidden_calendars", "clock_hours"): self.show()
+        if key in ("hidden_calendars", "clock_hours"): self.show(); self.changed.emit()  # the switches, also when no event was shown or hidden
     def tick(self):
         if "calendar" in self.conf["hidden_tabs"]: return
         saved = accounts()

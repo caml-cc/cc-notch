@@ -268,13 +268,20 @@ class Widgets(dbus.service.Object):
     def __init__(self, desk):
         self.desk, self.asking = desk, {}; self.bus = dbus.SessionBus(); self.name = dbus.service.BusName(self.NAME, self.bus); super().__init__(self.name, "/Widgets")
         desk.waiting = lambda kind: bool(self.asking.get(kind)); desk.told.connect(self.tell)
+    def said(self, kind):
+        """What a widget is told, with which version of its drawing to load (see build() in plasmoids.py)."""
+        if self.build is None:
+            try: import plasmoids; self.build = plasmoids.build()
+            except OSError: self.build = ""
+        return self.desk.text(kind, build=self.build) if self.build else self.desk.text(kind)
+    build = None
     @dbus.service.method(NAME + ".Widgets", in_signature="ss", out_signature="s", async_callbacks=("ok", "bad"))
     def Read(self, kind, seen, ok, bad):
-        text = self.desk.text(str(kind)); asking = self.asking.setdefault(str(kind), [])
+        text = self.said(str(kind)); asking = self.asking.setdefault(str(kind), [])
         if json.loads(text).get("v") != str(seen) or len(asking) > 50: return ok(text)
-        asking.append(ok); QTimer.singleShot(self.PATIENCE, lambda: ok in asking and (asking.remove(ok), ok(self.desk.text(str(kind)))))
+        asking.append(ok); QTimer.singleShot(self.PATIENCE, lambda: ok in asking and (asking.remove(ok), ok(self.said(str(kind)))))
     def tell(self, kind):
-        asking = self.asking.get(kind, []); all_ = asking[:]; asking.clear(); text = self.desk.text(kind) if all_ else ""
+        asking = self.asking.get(kind, []); all_ = asking[:]; asking.clear(); text = self.said(kind) if all_ else ""
         for ok in all_: ok(text)
     @dbus.service.method(NAME + ".Widgets", in_signature="sss", out_signature="")
     def Do(self, kind, what, arg): self.desk.do(str(kind), str(what), str(arg))

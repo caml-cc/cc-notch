@@ -96,8 +96,8 @@ if mac; then
 else
     run=/usr/bin/python3
     mkdir -p "$U"; cp packaging/cc-notch.service "$U/"
+    "$run" "$D/plasmoids.py" install || true   # the desktop widgets, which Plasma lists under Add Widgets; before the notch starts, which tells them what to load
     systemctl --user daemon-reload; systemctl --user enable cc-notch.service; systemctl --user restart cc-notch.service
-    "$run" "$D/plasmoids.py" install || true   # the desktop widgets, which Plasma lists under Add Widgets
 fi
 printf '#!/bin/sh\nexec "%s" "%s/cc_notch.py" "$@"\n' "$run" "$D" > "$B/cc-notch"; chmod 755 "$B/cc-notch"
 sleep 4

@@ -33,7 +33,7 @@ Item {
     readonly property string words: !now ? missing : kind === "music" && !now.title ? "Nothing is playing" : kind === "call" && !now.inCall ? ({ setup: "Discord isn't set up. In a terminal, run: cc-notch discord-setup", offline: "Discord isn't running", connect: "Connect Discord in the notch" })[now.status] || "Not in a call"
         : kind === "todo" && !now.items.length ? "Nothing to do" : kind === "messages" && !now.items.length ? "No new messages" : kind === "mail" && now.off ? "Mail is turned off in the notch" : kind === "mail" && !now.items.length ? ({ setup: "Mail isn't set up. In a terminal, run: cc-notch mail-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the mail server", checking: "Checking…" })[now.status] || "No unread mail"
         : kind === "calendar" && now.off ? "The calendar is turned off in the notch" : kind === "calendar" && !now.items.length ? ({ setup: "No calendar yet. In a terminal, run: cc-notch calendar-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the calendar server", checking: "Checking…" })[now.status] || "Nothing coming up"
-        : kind === "habits" && !now.items.length ? "Add habits in the notch, under Settings > Advanced > Widgets" : kind === "countdown" && !now.items.length ? "Add a countdown in the notch, under Settings > Advanced > Widgets" : kind === "photos" && !now.items.length ? "Put pictures in " + now.folder : kind === "board" && !now.items.length ? "Paste pictures on the mood board, from the notch's Tools tab" : ""
+        : kind === "habits" && !now.items.length ? "Add habits in the notch, under Settings > More Settings > Widgets" : kind === "countdown" && !now.items.length ? "Add a countdown in the notch, under Settings > More Settings > Widgets" : kind === "photos" && !now.items.length ? "Put pictures in " + now.folder : kind === "board" && !now.items.length ? "Paste pictures on the mood board, from the notch's Tools tab" : ""
     implicitWidth: 320; implicitHeight: list ? 300 : 150
 
     property real clock: Date.now()
@@ -267,7 +267,7 @@ Item {
                 T { Layout.alignment: Qt.AlignRight; text: card.held.weather ? card.held.weather.words : ""; font.pixelSize: 12 }
                 T { Layout.alignment: Qt.AlignRight; text: card.held.weather ? "H " + card.held.weather.high + "°  L " + card.held.weather.low + "°" : ""; font.pixelSize: 12; color: card.faint }
                 T { Layout.alignment: Qt.AlignRight; Layout.maximumWidth: 110; text: card.held.place || ""; font.pixelSize: 11; color: card.faint } }
-            T { visible: !card.held.weather && !card.held.place; Layout.maximumWidth: 100; Layout.alignment: Qt.AlignVCenter; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignRight; font.pixelSize: 11; color: card.faint; text: "For the weather, set a place under Settings > Advanced > Widgets" } } }
+            T { visible: !card.held.weather && !card.held.place; Layout.maximumWidth: 100; Layout.alignment: Qt.AlignVCenter; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignRight; font.pixelSize: 11; color: card.faint; text: "For the weather, set a place under Settings > More Settings > Widgets" } } }
 
     Component { id: habits
         ColumnLayout { spacing: 8

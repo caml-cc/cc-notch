@@ -1,4 +1,4 @@
-"""Every setting under Settings > Advanced, in the order shown. The menu, the limits and the reset buttons are all made from this.
+"""Every setting in the groups of Settings > More Settings, in the order shown. The menu, the limits and the reset buttons are all made from this.
 Kinds: flip (on or off), slide (a number), pick (a few choices), step (many choices, one at a time), hue (a colour, saved into another setting), order (the tabs)."""
 import sys
 
@@ -75,7 +75,7 @@ GROUPS = [
         flip("peek_private", False, "Keep the words private", "Messages and mail say only who they're from, and events only when"),
         flip("respect_dnd", True, "Respect Do Not Disturb", "Messages, mail and events don't drop down while it's on", only=("linux",)),
         flip("focus_peek", True, "Drop down when focus ends"),
-        step("focus_chime", "", "Sound when focus ends", CHIMES, "Plays as you choose"),
+        step("focus_chime", "", "Which sound", CHIMES, "When focus ends, if its sound is on"),
         flip("link_peek", True, "Drop down for links", "When a link is copied or an upload fails"),
     ]),
     ("Content", [

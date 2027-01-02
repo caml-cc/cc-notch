@@ -70,10 +70,10 @@ class Desk(QObject):
         elif kind == "board" and "Rooms" in p: d |= p["Rooms"].look()
         return d
     @Slot(str, result=str)
-    def text(self, kind):
+    def text(self, kind, **extra):
         """The same as JSON, with a `v` that's different whenever anything else is."""
         if kind not in KINDS: return "{}"
-        d = self.look(kind); d["v"] = hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:16]; return json.dumps(d)
+        d = {**self.look(kind), **extra}; d["v"] = hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:16]; return json.dumps(d)
 
     @Slot(str, str, str)
     def do(self, kind, what, arg=""):

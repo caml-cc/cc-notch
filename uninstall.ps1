@@ -8,7 +8,7 @@ if ($env:XDG_CONFIG_HOME) { $places += "$env:XDG_CONFIG_HOME\caml\cc-notch" }
 if ($env:XDG_STATE_HOME) { $places += "$env:XDG_STATE_HOME\cc-notch" }
 if ($env:LOCALAPPDATA) { $places += "$env:LOCALAPPDATA\cc-notch" }   # what Qt prepared, to start faster
 $found = @($places | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique)
-# The notch's own folder (~\cc-notch, or where Settings > Advanced > Folder says) holds your downloads, photos, the mood board and drawings.
+# The notch's own folder (~\cc-notch, or where Settings > More Settings > Folder says) holds your downloads, photos, the mood board and drawings.
 # It's asked about on its own, and kept with -Yes. Only a folder inside your home, never your home itself.
 $own = $null
 try {

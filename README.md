@@ -66,18 +66,18 @@ The second one also deletes the settings, the Discord, mail and calendar sign-in
 
 They show the same things as the notch and have working buttons, so the notch has to be running. Besides one for each tab there are:
 
-- **Clock:** the time, the date and the weather, in the notch's dotted numbers; AM or PM only on the 12-hour clock. For the weather, give your town under **Settings > Advanced… > Widgets** (or `cc-notch weather London`). It comes from open-meteo.com.
-- **Habits:** a heart for each of the last seven days; press today's when you've done it. Add and remove them under **Settings > Advanced… > Widgets**.
+- **Clock:** the time, the date and the weather, in the notch's dotted numbers; AM or PM only on the 12-hour clock. For the weather, give your town under **Settings > More Settings… > Widgets** (or `cc-notch weather London`). It comes from open-meteo.com.
+- **Habits:** a heart for each of the last seven days; press today's when you've done it. Add and remove them under **Settings > More Settings… > Widgets**.
 - **Photos:** three of the pictures in `~/cc-notch/Photos`, others each hour. Press them for others now.
-- **Countdown:** days until something, added under **Settings > Advanced… > Widgets**: what, and when (`1 March`, `2027-06-10`, `in 12 days`).
-- **Water:** glasses today, up to 20, against the goal under Settings > Advanced… > Widgets.
+- **Countdown:** days until something, added under **Settings > More Settings… > Widgets**: what, and when (`1 March`, `2027-06-10`, `in 12 days`).
+- **Water:** glasses today, up to 20, against the goal under Settings > More Settings… > Widgets.
 - **Moon:** tonight's moon and the week ahead, worked out on your computer.
 - **Mood board:** pictures from your mood board; press for others, or **Open** for the board.
 - **Calendar:** the month, with a dot on each day that has something, beside what's coming up.
 
 What they keep is in `~/.local/state/cc-notch/desk.json`, readable only by you. macOS's own widgets can't be typed into, so habits and countdowns are added in the notch's settings, or from a terminal: `cc-notch habit Stretch`, `cc-notch countdown Trip 1 March`. Photos isn't among macOS's own, because they may only read what the notch sends them.
 
-- **KDE:** the installer adds them to Plasma like any others. Right-click the desktop, **Add or Manage Widgets**, and search for cc-notch; or press the button under **Settings > Widgets** in the notch. They can be resized, and they also go in a panel. They need Plasma 6.3 or later. After an update, ones already on the desktop change at the next login.
+- **KDE:** the installer adds them to Plasma like any others. Right-click the desktop, **Add or Manage Widgets**, and search for cc-notch; or press the button under **Settings > More Settings… > Widgets**. They can be resized, and they also go in a panel. They need Plasma 6.3 or later. After an update they change at once, except the first time after this version, which needs one more login.
 - **macOS 14 or later:** they're macOS's own. Right-click the desktop, **Edit Widgets**, and search for cc-notch. The installer builds them on your Mac, which needs Xcode from the App Store: install it, open it once, and run `./install.sh` again. Buttons work, but macOS decides how often a widget is drawn again, so a song or a call can take a while to change, and to-dos can't be typed in one. macOS keeps pictures of its widgets on disk, including the mail and events they show.
 - **Windows, and a Mac without those:** turn them on under **Settings > Widgets** in the notch, and drag them where you want them. They sit on the desktop behind your windows. They aren't in the system's own widget list, because that only takes apps made for it. Messages isn't there on macOS.
 
@@ -118,7 +118,7 @@ Run `cc-notch calendar-setup` and enter one of these. Run it again for each othe
 - **An iCloud, Fastmail or Yahoo address**, with an app password from the account's security settings.
 - **A private iCal link**, for Google and others that don't let apps sign in with a password. In Google Calendar on the web, open the calendar's settings and copy **Secret address in iCal format**. Google can take hours to put changes in there.
 
-The tab shows the next two weeks. **Settings > Calendars** stops showing single calendars (they stay in your account), **Settings > Alerts** sets how long before an event the notch drops down, and how far it looks ahead and how often it checks are under **Advanced > Content**.
+The tab shows the next two weeks. **Settings > More Settings… > Calendars** stops showing single calendars (they stay in your account), **Settings > Alerts** sets how long before an event the notch drops down, and how far it looks ahead and how often it checks are under **Advanced > Content**.
 
 It can only read: the notch has no way to add, change or delete an event, and refuses to send the server any request that would. Events stay in memory. The sign-in or link is kept in `~/.config/caml/cc-notch/calendar.json`, readable only by you; `cc-notch calendar-remove` takes one out again.
 
@@ -130,7 +130,7 @@ Two buttons there open windows of their own:
 - **Draw**: an endless page on blueprint, dark or white paper. Right-drag or hold Space to move around, and use the wheel to zoom. **Save picture** puts it in `~/cc-notch/Drawings`.
 - **Mood board**: copy a picture in your browser and press **Paste**, or drop pictures on it. A link to a page, a Pinterest pin or a whole Pinterest board brings in its pictures. Drag them around and size them by the corner. There's a widget for it too.
 
-The folder, `~/cc-notch`, can be moved under **Settings > Advanced… > Folder**. Your settings don't go there.
+The folder, `~/cc-notch`, can be moved under **Settings > More Settings… > Folder**. Your settings don't go there.
 
 ## To-do list
 
@@ -182,15 +182,11 @@ If you said no, allow it under System Settings > Privacy & Security > Files and 
 
 Hover the notch and press the gear. Changes apply at once:
 
-- **Place:** which screen, top or bottom edge, anywhere along it, whether it covers Plasma's panel or the taskbar or sits beside it (Linux and Windows), and whether it stays above fullscreen apps
+- **Place:** which screen, top or bottom edge, left, centre or right
 - **Look:** colour, what the closed notch shows (clock, song, the line being sung)
-- **Tabs:** which tabs to show, which apps' messages to show (Linux and Windows), lyrics
-- **Alerts:** whether messages and mail drop down, and for how long
-- **Mail:** the accounts' state and how often to check
-- **Calendars:** each calendar, to show or not
-- **Widgets:** which are on the desktop
+- **Tabs:** which tabs to show, which apps' messages to show (Linux and Windows), screenshots, lyrics
 - **Update:** updates and which branch
-- **Advanced…:** opens a window with everything else, in groups: sizes and corners, colours and light, animations, how it opens and the order of the tabs, what the closed notch shows, lyrics timing, alerts, and how much is kept; the habits, countdowns and weather place for the widgets; and the notch's folder. The round arrow beside a setting puts it back; **Reset These** does a group and **All settings** everything, and both can be undone
+- **More Settings…:** opens a window with the rest. **Place** has the fine position, Plasma's panel or the taskbar, and fullscreen apps; **Alerts** what drops down; **Mail** and **Calendars** the accounts, and a switch to show each calendar or not; **Widgets** which are on the desktop; and then, in groups: sizes and corners, colours and light, animations, how it opens and the order of the tabs, what the closed notch shows, lyrics timing, alerts, and how much is kept; the habits, countdowns and weather place for the widgets; and the notch's folder. The round arrow beside a setting puts it back; **Reset These** does a group and **All settings** everything, and both can be undone
 
 They're kept in `~/.config/caml/cc-notch/config.json`. You can edit that too, and what you save applies at once. `DEFAULTS` in `src/core.py` and `src/options.py` list every setting. `message_apps` there takes any app's name, not only the ones in the menu.
 

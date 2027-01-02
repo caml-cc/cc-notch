@@ -1,4 +1,4 @@
-"""What the small desktop widgets keep: habits, countdowns, water, and the place for the weather. Saved in desk.json, mode 600. They're set up under Settings > Advanced > Widgets.
+"""What the small desktop widgets keep: habits, countdowns, water, and the place for the weather. Saved in desk.json, mode 600. They're set up under Settings > More Settings > Widgets.
 The weather (open-meteo.com) is the only request, and only once a place has been given."""
 import datetime, json, math, random, re, sys, time, urllib.parse, uuid
 from pathlib import Path
@@ -133,7 +133,7 @@ class Things(QObject):
         self.load()
         if change(self.d, kind, what, arg, self.day) is not None: self.save(kind)
 
-    # ---- for Settings > Advanced > Widgets, which has the keyboard, unlike the widgets
+    # ---- for Settings > More Settings > Widgets, which has the keyboard, unlike the widgets
     @Slot(str, result="QVariant")
     def shown(self, kind): return self.look(kind)
     @Slot(str, str, result=bool)
@@ -177,7 +177,7 @@ def change(d, kind, what, arg, day):
     return None
 
 def add(kind, words):
-    """`cc-notch habit Stretch`, `countdown Trip 1 March`: the same as in Settings > Advanced > Widgets."""
+    """`cc-notch habit Stretch`, `countdown Trip 1 March`: the same as in Settings > More Settings > Widgets."""
     kind = {"habit": "habits"}.get(kind, kind); t = Things.__new__(Things); t.load()
     got = change(t.d, kind, "add", " ".join(words), datetime.date.today())
     if got is None: sys.exit("Use: cc-notch countdown <name> <date>, such as: cc-notch countdown Trip 1 March" if kind == "countdown" else "Nothing to add.")

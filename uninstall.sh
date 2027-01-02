@@ -10,7 +10,7 @@ add() { local f; for f in "$@"; do [[ ! -e $f && ! -L $f ]] || found+=("$f"); do
 for c in "$HOME/.config" ${XDG_CONFIG_HOME:+"$XDG_CONFIG_HOME"}; do add "$c/caml/cc-notch" "$c/lintel"; done   # lintel is the old name
 for s in "$HOME/.local/state" ${XDG_STATE_HOME:+"$XDG_STATE_HOME"}; do add "$s/cc-notch" "$s/lintel"; done
 for c in "$HOME/.cache" ${XDG_CACHE_HOME:+"$XDG_CACHE_HOME"} "$HOME/Library/Caches"; do add "$c/cc-notch"; done
-# The notch's own folder (~/cc-notch, or where Settings > Advanced > Folder says) holds your downloads, photos, the mood board and drawings.
+# The notch's own folder (~/cc-notch, or where Settings > More Settings > Folder says) holds your downloads, photos, the mood board and drawings.
 # It's asked about on its own, and kept with --yes. Only a folder inside your home, never your home itself.
 own=$(python3 -c 'import json, os, sys
 home = os.path.realpath(sys.argv[1]); f = "~/cc-notch"
