@@ -323,7 +323,7 @@ Item {
         ColumnLayout { spacing: 6
             readonly property var first: card.held.items[0]
             RowLayout { visible: !!parent.first; spacing: 12
-                T { text: parent.parent.first ? parent.parent.first.days : ""; font.pixelSize: 44; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
+                DotClock { Layout.alignment: Qt.AlignVCenter; time: parent.parent.first ? String(parent.parent.first.days) : ""; dot: time.length > 2 ? 3.6 : 4.4 }
                 ColumnLayout { spacing: 0; Layout.fillWidth: true
                     T { text: !parent.parent.parent.first ? "" : parent.parent.parent.first.days === 0 ? "Today" : parent.parent.parent.first.days === 1 ? "day until" : "days until"; color: card.faint; font.pixelSize: 12 }
                     T { Layout.fillWidth: true; text: parent.parent.parent.first ? parent.parent.parent.first.name : ""; font.pixelSize: 16; font.weight: Font.DemiBold } }
