@@ -368,7 +368,7 @@ struct Board: View {
                 VStack(alignment: .leading, spacing: 3) { ForEach(Array(items.prefix(fit).enumerated()), id: \.offset) { _, item in brief(item) } }
                 Spacer(minLength: 0)
             }.frame(width: half)
-            Month(today: now.date, dots: Set(said.dots ?? []), tint: bright, face: font).frame(width: half, height: room.height)
+            MonthGrid(today: now.date, dots: Set(said.dots ?? []), tint: bright, face: { size, weight in font(size, weight) }).frame(width: half, height: room.height)
         }
     }
     func brief(_ item: Said.Item) -> some View {
@@ -476,7 +476,7 @@ struct Board: View {
 }
 
 // This month, Monday first, today ringed and a dot under each day that has something
-struct Month: View {
+struct MonthGrid: View {
     let today: Date, dots: Set<String>, tint: Color, face: (CGFloat, Font.Weight) -> Font
     var body: some View {
         let c = Calendar(identifier: .gregorian), parts = c.dateComponents([.year, .month, .day], from: today)
