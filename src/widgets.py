@@ -62,7 +62,7 @@ class Desk(QObject):
         elif kind == "focus":
             f = p["Focus"]; d |= {"running": f.running, "started": f.started, "length": f.length, "choices": [int(n) for n in self.conf["focus_choices"].split()], **({"until": round(f.ends * 1000)} if f.running else {"left": f.left})}
         elif kind == "todo": d |= {"items": p["Tasks"].items, "done": p["Tasks"].done}
-        elif kind == "messages": d |= {"items": [{k: m.get(k, "") for k in ("app", "title", "text", "time", "entry", "new")} for m in p["Messages"].items[:20]]}
+        elif kind == "messages": d |= {"items": [{k: m.get(k, "") for k in ("app", "title", "text", "time", "entry", "new", "id")} for m in p["Messages"].items[:20]]}
         elif kind == "mail":
             m = p["Mail"]; d |= {"off": "mail" in self.conf["hidden_tabs"], "status": m.status, "unread": m.unread, "items": [{k: i.get(k, "") for k in ("app", "title", "text", "time", "account", "id")} for i in m.items[:20]]}
         elif kind == "calendar": d |= {"off": "calendar" in self.conf["hidden_tabs"], "status": p["Calendar"].status, "items": p["Calendar"].items[:40], "dots": p["Calendar"].days(), "today": time.strftime("%Y-%m-%d")}
@@ -92,7 +92,7 @@ class Desk(QObject):
             if what in ("add", "toggle", "remove"): getattr(p["Tasks"], what)(arg)
             elif what == "clear": p["Tasks"].clearDone()
         elif kind == "messages":
-            if what == "open" and any(m.get("entry") == arg for m in p["Messages"].items): p["Messages"].open(arg)
+            if what == "open" and (m := p["Messages"].mine({"id": arg})): p["Messages"].go(m)
             elif what == "clear": p["Messages"].clear()
         elif kind == "calendar":
             if what == "check": p["Calendar"].checkNow()

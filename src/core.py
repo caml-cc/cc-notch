@@ -504,7 +504,14 @@ class MessagesBase(QObject):
     def __init__(self): super().__init__(); self._items = []
     items = prop("QVariantList", "_items", changed); unread = Property(int, lambda s: sum(m.get("new", False) for m in s._items), notify=changed)
     available = Property(bool, lambda s: s.AVAILABLE, notify=changed)
-    def add(self, item): item["new"] = True; self._items = ([item] + self._items)[:self.keep]; self.changed.emit()
+    def add(self, item): item["new"] = True; item.setdefault("id", uuid.uuid4().hex[:12]); self._items = ([item] + self._items)[:self.keep]; self.changed.emit()
+    def gone_where(self, which):
+        """Takes the messages which(message) picks off the list: they've been read where they came from."""
+        left = [m for m in self._items if not which(m)]
+        if len(left) != len(self._items): self._items = left; self.changed.emit()
+    def mine(self, message):
+        """The message as it's kept here, for one that came back from QML or a widget, by its id; None if it's gone."""
+        return next((m for m in self._items if m.get("id") == str(message.get("id") or "")), None)
     def seen_where(self, which):
         """Marks the messages which(message) picks as read."""
         found = [m for m in self._items if m.get("new") and which(m)]
@@ -518,8 +525,8 @@ class MessagesBase(QObject):
     def open(self, entry): self.launch(entry)
     @Slot("QVariantMap")
     def go(self, message):
-        """A message or its drop-down was clicked: brings up the app it came from."""
-        self.launch(str(message.get("entry") or ""))
+        """A message or its drop-down was clicked: brings up the app it came from, and it's off the list."""
+        m = self.mine(message) or message; self.launch(str(m.get("entry") or "")); self.gone_where(lambda x: x is m)
     def launch(self, entry): pass
     def listenFor(self, apps): pass
 

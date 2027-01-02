@@ -100,7 +100,7 @@ class Messages(MessagesBase):
         try:
             what, a = m.get_member(), m.get_args_list()
             if what == "Notify": self.take(*a[:7]) and self.asked.update({(m.get_sender(), m.get_serial()): self._items[0]}); self.asked = dict(list(self.asked.items())[-50:])
-            elif what == "CloseNotification" or what == "NotificationClosed" and a[1] != 1: self.seen_where(lambda i: i.get("nid") == a[0])  # the app takes it back once it's read; 1 means it only timed out
+            elif what == "CloseNotification" or what == "NotificationClosed" and a[1] != 1: self.gone_where(lambda i: i.get("nid") == a[0])  # the app takes it back once it's read, or it was dismissed; 1 means it only timed out
             elif m.get_type() == dbus.lowlevel.MESSAGE_TYPE_METHOD_RETURN and (m.get_destination(), m.get_reply_serial()) in self.asked: self.asked.pop((m.get_destination(), m.get_reply_serial()))["nid"] = a[0]  # the number it was given
         except Exception as e: print("notification skipped:", type(e).__name__, file=sys.stderr)
         return dbus.lowlevel.HANDLER_RESULT_HANDLED  # a monitor must never answer
@@ -110,20 +110,28 @@ class Messages(MessagesBase):
         who = f"{app} {entry} {site}".lower(); kind = next((a for a in self.apps if a in who), None)
         if not kind: return
         text = html.unescape(re.sub(r"<[^>]*>", "", body)); text = re.sub(r"^\s*web\.(whatsapp\.com|telegram\.org)\s*", "", text).strip()
-        self.add({"app": {"zapzap": "WhatsApp", "whatsapp": "WhatsApp"}.get(kind, kind.capitalize()), "title": str(title), "text": text[:600], "time": time.strftime("%H:%M"), "entry": entry, "kind": ("zapzap", "whatsapp") if kind in ("zapzap", "whatsapp") else (kind,)})
+        self.add({"app": {"zapzap": "WhatsApp", "whatsapp": "WhatsApp"}.get(kind, kind.capitalize()), "title": str(title), "text": text[:600], "time": time.strftime("%H:%M"), "entry": entry, "act": "default" if "default" in [str(k) for k in actions[::2]] else "", "kind": ("zapzap", "whatsapp") if kind in ("zapzap", "whatsapp") else (kind,)})
         unless_quiet(self.bus, self.arrived.emit) if self.polite else self.arrived.emit(); return True
     def front(self, app):
         """An app's window has come to the front. Not every app takes its notifications back, so this counts as having read them."""
-        self.seen_where(lambda m: any(k in app.lower() for k in m["kind"]))
+        self.gone_where(lambda m: any(k in app.lower() for k in m["kind"]))
     def launch(self, entry):
         if re.fullmatch(r"[\w.\-]+", entry) and shutil.which("kstart"): spawn("kstart", "--application", entry)
     @Slot("QVariantMap")
     def go(self, message):
-        """Discord's notifications say nothing of where they came from, so its app is looked for by name. Only the app: the chat itself can be
-        opened only by whoever shows the notification, which is Plasma."""
-        kinds = [str(k) for k in message.get("kind") or []]; entry = str(message.get("entry") or "")
+        """Opens the chat: Plasma is asked to press the notification's own action, as a click on it would, and the app answers by showing that chat.
+        Then the app is brought up, because on Wayland it may not raise itself. Discord's notifications say nothing of where they came from,
+        so its app is looked for by name. The message is then off the list."""
+        m = self.mine(message) or message
+        kinds = [str(k) for k in m.get("kind") or []]; entry = str(m.get("entry") or "")
         entry = entry if entry and desktop_file(entry) else next((e for k in kinds for e in APPS.get(k, ()) if desktop_file(e)), "")
-        self.launch(entry)
+        nid, act = m.get("nid"), str(m.get("act") or "")
+        if nid and act: self.press(int(nid), act, lambda *_: self.launch(entry))
+        else: self.launch(entry)
+        self.gone_where(lambda x: x is m)
+    def press(self, nid, act, then):
+        try: self.bus.get_object("org.freedesktop.Notifications", "/org/freedesktop/Notifications", introspect=False).get_dbus_method("InvokeAction", "org.kde.NotificationManager")(dbus.UInt32(nid), act, reply_handler=then, error_handler=then)
+        except dbus.DBusException: then()
 
 APPS = {"discord": ("discord", "com.discordapp.Discord", "vesktop", "dev.vencord.Vesktop", "discord-canary", "com.discordapp.DiscordCanary", "discord-ptb", "webcord", "io.github.spacingbat3.webcord")}
 def desktop_file(entry):
@@ -225,8 +233,8 @@ class Fullscreen(dbus.service.Object):
         for s in self.shapes: s.told(full)
     @dbus.service.method("cc.notch.Fullscreen", in_signature="s", out_signature="")
     def app(self, name):
+        self.front(str(name))  # first, so the messages hear of it whatever the notches do
         for s in self.shapes: s.saw(str(name))
-        self.front(str(name))
 
 class Shape(QObject):
     """Only the visible notch takes the mouse; the rest of the window lets clicks through."""

@@ -304,7 +304,7 @@ Item {
                     T { id: when; anchors.right: parent.right; anchors.rightMargin: 12; y: 9; text: note.modelData.time; font.pixelSize: 11; color: card.faint }
                     T { x: 24; y: 26; width: parent.width - 36; text: note.modelData.text.replace(/\s+/g, " "); font.pixelSize: 12; color: card.faint }
                     HoverHandler { id: up; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: card.act("open", card.kind === "mail" ? note.modelData.id : note.modelData.entry) }
+                    TapHandler { onTapped: card.act("open", note.modelData.id) }
                     Accessible.role: Accessible.Button; Accessible.name: modelData.title } } } }
 
     readonly property bool twelve: (held.hours || "auto") === "12" || (held.hours || "auto") === "auto" && /a/i.test(Qt.locale().timeFormat(Locale.ShortFormat))
