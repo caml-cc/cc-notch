@@ -36,6 +36,11 @@ class DeskTest(Base):
     def test_lights_are_the_notch_s(self):
         root = Path(widgets.__file__).parent; shade = re.search(r"color shade: opt\.glow_from.*", (root / "ui/Notch.qml").read_text()).group(); tabs = dict(re.findall(r'(\d+): (?:calling \? |opt\.glow_cover && Music\.tint \|\| )?"(#\w+)"', shade)); there = {k: tabs[n] for k, n in {"music": "0", "messages": "1", "mail": "5", "call": "7", "focus": "8", "todo": "9", "calendar": "10"}.items()}; self.assertEqual({k: widgets.LIGHTS[k] for k in there}, there)
         swift = re.search(r"let lights.*", (root.parent / "packaging/widgets/Look.swift").read_text()).group(); mac = {k: "#" + v for k, v in re.findall(r'"(\w+)": 0x(\w+)', swift)}; self.assertEqual({k: mac.get(k) for k in widgets.LIGHTS if k not in ("messages", "photos", "board")}, {k: v for k, v in widgets.LIGHTS.items() if k not in ("messages", "photos", "board")})  # macOS's own have none of these
+    def test_the_sizes_are_macos_s_and_the_same_in_the_card(self):
+        card = (Path(widgets.__file__).parent / "ui/Card.qml").read_text(); fam = re.search(r'property string family: \[(.*?)\]\.includes\(kind\) \? "small" : \[(.*?)\]\.includes\(kind\) \? "large"', card)
+        small, large = (re.findall(r'"(\w+)"', g) for g in fam.groups()); self.assertEqual({k: "small" for k in small} | {k: "large" for k in large}, widgets.FAMILY)
+        self.assertIn("implicitWidth: family === \"small\" ? 170 : 364; implicitHeight: family === \"large\" ? 382 : 170", card); self.assertEqual(widgets.SIZES, {"small": (170, 170), "medium": (364, 170), "large": (364, 382)})
+        self.assertTrue(set(widgets.FAMILY) <= set(widgets.KINDS))
     def test_the_small_ones(self):
         d = self.desk(); t = self.parts["Things"]; t.sky.stop(); t.tick.stop(); d.waiting = lambda kind: kind == "water"; d.text("water"); d.flush(); self.told.clear()
         d.do("water", "add", ""); until(lambda: self.told); self.assertEqual((self.told, json.loads(d.text("water"))["glasses"]), (["water"], 1)); self.assertEqual(json.loads(d.text("water"))["light"], widgets.LIGHTS["water"])

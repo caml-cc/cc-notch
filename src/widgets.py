@@ -5,12 +5,14 @@ from PySide6.QtGui import QCursor, QGuiApplication
 from plasmoids import KINDS
 import extras
 
-WIDE, LOW, TALL, GAP = 320, 150, 300, 20
+GAP = 20
+SIZES = {"small": (170, 170), "medium": (364, 170), "large": (364, 382)}  # macOS's own, used everywhere
+FAMILY = {"cover": "small", "countdown": "small", "song": "large", "photos": "large", "todo": "large", "messages": "large", "mail": "large", "habits": "large"}  # the rest are medium; `family` in Card.qml says the same
 SAME = {"cover": "music", "song": "music"}  # widgets that show the same as another, drawn differently
 LIGHTS = {"music": "#5b5b66", "call": "#5754d4", "focus": "#b3472b", "todo": "#2c8a57", "messages": "#1f8f5a", "mail": "#2563cc", "calendar": "#a83a5b",  # `shade` in Notch.qml, and `lights` in Look.swift
           "clock": "#2f6690", "habits": "#b8325a", "photos": "#8a5a2b", "countdown": "#6b45b0", "water": "#1b7fb5", "moon": "#3b3f73"}  # and these only there
 THEME = ("accent", "font", "glow_from", "glow_cover", "glow", "contrast", "solid", "corner_open")  # settings of the notch that the widgets follow
-def tall(kind): return TALL if kind in ("todo", "messages", "mail", "calendar", "habits") else LOW
+def size(kind): return SIZES[FAMILY.get(kind, "medium")]
 
 class Desk(QObject):
     changed = Signal(); told = Signal(str); themed = Signal()  # told: this one has something new to show. themed: all of them look different
@@ -116,14 +118,15 @@ class Desk(QObject):
     @Slot(str, result="QVariantMap")
     def spot(self, kind):
         """Where it goes: where it was left if that's still on a screen, or else in a column on the right."""
-        at = self.conf["widgets"].get(kind) or []; w, h = WIDE, tall(kind); areas = [s.availableGeometry() for s in QGuiApplication.screens()]
+        at = self.conf["widgets"].get(kind) or []; (w, h), col = size(kind), SIZES["large"][0]; areas = [s.availableGeometry() for s in QGuiApplication.screens()]
         if at and any(a.left() - w / 2 <= at[0] <= a.right() - w / 2 and a.top() <= at[1] <= a.bottom() - 40 for a in areas): return {"x": at[0], "y": at[1], "w": w, "h": h}
-        main = QGuiApplication.primaryScreen(); a = main.availableGeometry() if main else None; x, y = (a.right() - w - GAP, a.top() + GAP + 30) if a else (0, 0)
-        for k in self.shown:
+        main = QGuiApplication.primaryScreen(); a = main.availableGeometry() if main else None; right, y = (a.right() - GAP, a.top() + GAP + 30) if a else (col, 0)
+        for k in self.shown:  # in columns as wide as the widest, each one against the right of its column
             if self.conf["widgets"].get(k) and k != kind: continue
-            if a and y + tall(k) > a.bottom() and y > a.top() + GAP + 30: x, y = x - w - GAP, a.top() + GAP + 30
+            if a and y + size(k)[1] > a.bottom() and y > a.top() + GAP + 30: right, y = right - col - GAP, a.top() + GAP + 30
             if k == kind: break
-            y += tall(k) + GAP
+            y += size(k)[1] + GAP
+        x = right - w
         return {"x": x, "y": y, "w": w, "h": h}
     @Slot(result=QPoint)
     def pointer(self): return QCursor.pos()

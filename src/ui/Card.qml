@@ -34,7 +34,9 @@ Item {
         : kind === "todo" && !now.items.length ? "Nothing to do" : kind === "messages" && !now.items.length ? "No new messages" : kind === "mail" && now.off ? "Mail is turned off in the notch" : kind === "mail" && !now.items.length ? ({ setup: "Mail isn't set up. In a terminal, run: cc-notch mail-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the mail server", checking: "Checking…" })[now.status] || "No unread mail"
         : kind === "calendar" && now.off ? "The calendar is turned off in the notch" : kind === "calendar" && !now.items.length ? ({ setup: "No calendar yet. In a terminal, run: cc-notch calendar-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the calendar server", checking: "Checking…" })[now.status] || "Nothing coming up"
         : kind === "habits" && !now.items.length ? "Add habits in the notch, under Settings > More Settings > Widgets" : kind === "countdown" && !now.items.length ? "Add a countdown in the notch, under Settings > More Settings > Widgets" : kind === "photos" && !now.items.length ? "Put pictures in " + now.folder : ""
-    implicitWidth: kind === "countdown" || kind === "cover" ? 180 : 320; implicitHeight: kind === "calendar" ? 150 : kind === "countdown" || kind === "cover" ? 180 : kind === "song" || kind === "photos" ? 260 : list ? 300 : 150
+    // macOS's own sizes, on every system: small, medium and large. `FAMILY` in widgets.py says the same
+    readonly property string family: ["cover", "countdown"].includes(kind) ? "small" : ["song", "photos", "todo", "messages", "mail", "habits"].includes(kind) ? "large" : "medium"
+    implicitWidth: family === "small" ? 170 : 364; implicitHeight: family === "large" ? 382 : 170
 
     property real clock: Date.now()
     Timer { interval: 1000; repeat: true; triggeredOnStart: true; running: card.visible && !!card.now && (["music", "song"].includes(card.kind) && !!card.now.playing || card.kind === "focus" && !!card.now.running || card.kind === "clock"); onTriggered: card.clock = Date.now() }
@@ -162,14 +164,14 @@ Item {
         ColumnLayout { id: tall; spacing: 0
             readonly property real at: Math.min(card.held.length || 1e9, Math.max(0, card.held.playing ? (card.clock - card.held.zero) / 1000 : card.held.at || 0))
             RowLayout { spacing: 12
-                Rectangle { implicitWidth: 56; implicitHeight: 56; radius: 12; color: card.raised
-                    Glyph { visible: !face.ready; anchors.centerIn: parent; width: 24; height: 24; source: "view-media-track"; tint: card.faint }
-                    Round { id: face; anchors.fill: parent; corner: 12; source: card.held.art } }
+                Rectangle { implicitWidth: 84; implicitHeight: 84; radius: 14; color: card.raised
+                    Glyph { visible: !face.ready; anchors.centerIn: parent; width: 30; height: 30; source: "view-media-track"; tint: card.faint }
+                    Round { id: face; anchors.fill: parent; corner: 14; source: card.held.art } }
                 ColumnLayout { Layout.fillWidth: true; spacing: 2
-                    T { Layout.fillWidth: true; text: card.held.title; font.pixelSize: 15; font.weight: Font.DemiBold }
-                    T { Layout.fillWidth: true; text: card.held.artist; font.pixelSize: 12; color: card.faint } } }
-            Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.topMargin: 14; clip: true
-                Fade { width: parent.width; size: 21; weight: Font.DemiBold; lines: 3; tint: card.held.line ? "white" : card.faint; text: card.held.line || (card.held.sung ? "…" : "") } }
+                    T { Layout.fillWidth: true; text: card.held.title; font.pixelSize: 17; font.weight: Font.DemiBold }
+                    T { Layout.fillWidth: true; text: card.held.artist; font.pixelSize: 13; color: card.faint } } }
+            Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.topMargin: 20; clip: true
+                Fade { width: parent.width; size: 26; weight: Font.DemiBold; lines: 5; tint: card.held.line ? "white" : card.faint; text: card.held.line || (card.held.sung ? "…" : "") } }
             Item { visible: card.held.length > 0; Layout.fillWidth: true; implicitHeight: 14
                 Line { anchors.verticalCenter: parent.verticalCenter; width: parent.width; part: tall.at / (card.held.length || 1) }
                 TapHandler { onTapped: p => card.act("seek", String(Math.round(p.position.x / parent.width * card.held.length))) }
@@ -367,7 +369,7 @@ Item {
 
     Component { id: photos
         Item {
-            Prints { anchors.fill: parent; items: card.held.items; framed: true; size: Math.min(160, height * .72, width * (card.held.items.length > 1 ? .5 : .72)) }
+            Prints { anchors.fill: parent; items: card.held.items; framed: true; size: Math.min(220, height * .62, width * (card.held.items.length > 1 ? .52 : .66)) }
             TapHandler { onTapped: card.act("next", "") }
             HoverHandler { id: ph; cursorShape: card.held.items.length ? Qt.PointingHandCursor : Qt.ArrowCursor }
             Btn { visible: ph.hovered || !card.held.items.length; anchors.right: parent.right; anchors.bottom: parent.bottom; size: 26; label: card.held.items.length ? "" : "Open the folder"; icon: "folder"; Accessible.name: "Open the folder"; onHit: card.act("open", "") } } }
