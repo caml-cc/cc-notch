@@ -642,8 +642,7 @@ Item {
                             T { Layout.fillWidth: true; visible: Tools.brightness < 0 && !!Tools.brightnessNote; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Tools.brightnessNote }
                             RowLayout { Layout.fillWidth: true; spacing: 8; uniformCellSizes: true
                                 Btn { visible: PC.hasNight; Layout.fillWidth: true; size: 34; label: "Night light"; on: PC.nightLight; onHit: PC.toggleNight() }
-                                Btn { visible: PC.hasTurbo; Layout.fillWidth: true; size: 34; label: "Turbo"; on: PC.turbo; Accessible.description: "The fastest power setting, for games"; onHit: PC.toggleTurbo() }
-                                Btn { visible: PC.canRecord; Layout.fillWidth: true; size: 34; label: "Record screen"; onHit: { win.open = false; PC.record() } } } }
+                                Btn { visible: PC.hasTurbo; Layout.fillWidth: true; size: 34; label: "Turbo"; on: PC.turbo; Accessible.description: "The fastest power setting, for games"; onHit: PC.toggleTurbo() } } }
                         }
                     }
 

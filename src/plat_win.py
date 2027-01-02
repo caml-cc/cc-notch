@@ -454,7 +454,7 @@ class Widgets:
             if className(h, name, 80) and name.value in self.DESKTOP and isVisible(h): return True
         return False
 desk = None
-# ---- PC: night light, turbo, screen recording
+# ---- PC: night light, turbo
 HIGH = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"  # Windows' own High performance plan
 def night(on=None, before=None):
     """Windows keeps Night light in an undocumented blob, so this opens its page instead."""
@@ -464,7 +464,6 @@ def turbo(on=None, before=None):
     if on is None: return HIGH in out("powercfg", "/getactivescheme").lower()
     subprocess.run(["powercfg", "/setactive", HIGH if on else (before or "381b4222-f694-41f0-9685-ff5bb260df2e")], check=True, timeout=6, **core.QUIET); return on  # the other is Balanced
 def turbo_before(): return (re.findall(r"[0-9a-f-]{36}", out("powercfg", "/getactivescheme").lower()) or [""])[0]
-def record(): launch("ms-screenclip:?type=recording"); return True  # Snipping Tool, with its recording chosen
 
 def settle(win):
     global desk

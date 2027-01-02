@@ -269,7 +269,7 @@ def explore():
     try: dbus.SessionBus().get_object("org.kde.plasmashell", "/PlasmaShell", introspect=False).toggleWidgetExplorer(dbus_interface="org.kde.PlasmaShell", **IGNORE)
     except dbus.DBusException: pass  # Plasma isn't running
 
-# ---- PC: night light, turbo, screen recording. Each blocks, so pc.PC runs them on the worker
+# ---- PC: night light, turbo. Each blocks, so pc.PC runs them on the worker
 def kwin(key, value=None):
     if value is None: return out("kreadconfig6", "--file", "kwinrc", "--group", "NightColor", "--key", key).strip()
     subprocess.run(["kwriteconfig6", "--file", "kwinrc", "--group", "NightColor", "--key", key, value], check=True, timeout=6)
@@ -288,9 +288,6 @@ def turbo(on=None, before=None):
     if on is None: return out("powerprofilesctl", "get").strip() == "performance"
     subprocess.run(["powerprofilesctl", "set", "performance" if on else (before or "balanced")], check=True, timeout=6); return on
 def turbo_before(): return out("powerprofilesctl", "get").strip()
-def record():
-    if shutil.which("spectacle"): spawn("spectacle", "--record", "region"); return True
-    return False
 
 def build(work, conf):
     messages, shape = Messages(conf["message_apps"]), Shape(conf); shape.watch.front = messages.front

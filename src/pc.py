@@ -1,4 +1,4 @@
-"""Looking after the computer: night light, turbo for games and screen recording, in the controls tab. The systems do the work (night(), turbo(), record() in plat_*.py); this keeps what was there before in before.json, so turning off, or uninstalling, puts it back."""
+"""Looking after the computer: night light and turbo for games, in the controls tab. The systems do the work (night(), turbo() in plat_*.py); this keeps what was there before in before.json, so turning off, or uninstalling, puts it back."""
 from PySide6.QtCore import Property, QObject, Signal, Slot
 import core
 
@@ -16,7 +16,6 @@ class PC(QObject):
     # None where the system can't; Windows' night light opens its settings, so it's never shown as on
     nightLight = Property(bool, lambda s: bool(s._night), notify=changed); hasNight = Property(bool, lambda s: s._night is not None, notify=changed)
     turbo = Property(bool, lambda s: bool(s._turbo), notify=changed); hasTurbo = Property(bool, lambda s: s._turbo is not None, notify=changed)
-    canRecord = Property(bool, lambda s: hasattr(s.system, "record"), constant=True)
     def flip(self, what):
         if what in self.busy or not hasattr(self.system, what): return
         self.busy.add(what); on = not getattr(self, "_" + what); get = getattr(self.system, what + "_before", None)
@@ -31,5 +30,3 @@ class PC(QObject):
     def toggleNight(self): self.flip("night")
     @Slot()
     def toggleTurbo(self): self.flip("turbo")
-    @Slot()
-    def record(self): self.work.run(self.system.record, lambda r: None)

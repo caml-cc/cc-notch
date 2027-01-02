@@ -26,7 +26,7 @@ parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub
 shots.Shots.folder = staticmethod(lambda: core.STATE / "nowhere"); parts["Shots"] = shots.Shots(work, C, T, parts["Store"])
 parts["Updates"] = update.Updates(work, core.STATE); G = parts["Calendar"] = caldav.Agenda(work, C); G.timer.stop(); G.tick = lambda: None
 class Here: settle = staticmethod(lambda win: None) if system != "linux" else None
-parts["PC"] = pcs = pc.PC(work, type("Sys", (), {"__name__": "plat_linux", "night": staticmethod(lambda on=None, before=None: False), "turbo": staticmethod(lambda on=None, before=None: True), "record": staticmethod(lambda: True)})()); parts["Grab"] = Gr = grab.Grab(work, T); parts["Rooms"] = R = rooms.Rooms(work); parts["Things"] = Th = extras.Things(work, C); Th.sky.stop(); Th.folder = lambda: core.CONF / "prints"
+parts["PC"] = pcs = pc.PC(work, type("Sys", (), {"__name__": "plat_linux", "night": staticmethod(lambda on=None, before=None: False), "turbo": staticmethod(lambda on=None, before=None: True)})()); parts["Grab"] = Gr = grab.Grab(work, T); parts["Rooms"] = R = rooms.Rooms(work); parts["Things"] = Th = extras.Things(work, C); Th.sky.stop(); Th.folder = lambda: core.CONF / "prints"
 parts["Desk"] = widgets.Desk(C, parts, Here)
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
