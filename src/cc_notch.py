@@ -60,6 +60,7 @@ def main():
     for sig in (app.screenAdded, app.screenRemoved): sig.connect(lambda _: QTimer.singleShot(800, spread))  # once the screen has settled
     spread()
     if parts["Desk"].drawn: engine.load(QUrl.fromLocalFile(str(HERE / "ui" / "Desktop.qml")))
+    elif hasattr(system, "Widgets"): parts["Widgets"] = system.Widgets(parts["Desk"])
     opened = {}
     def show(name):
         """The Tools tab's windows (Draw, Board, Week, Find) are made the first time they're asked for; closing only hides one."""
@@ -71,7 +72,6 @@ def main():
             opened[name] = w
         w.show(); w.raise_(); w.requestActivate()
     parts["Rooms"].show = show
-    elif hasattr(system, "Widgets"): parts["Widgets"] = system.Widgets(parts["Desk"])
     def apply(key):  # the rest is read from Config as it's needed
         if key == "lyrics": parts["Music"].setLyrics(conf[key])
         elif key == "message_apps": parts["Messages"].listenFor(conf[key])
