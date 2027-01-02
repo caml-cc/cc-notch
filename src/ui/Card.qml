@@ -34,7 +34,7 @@ Item {
         : kind === "todo" && !now.items.length ? "Nothing to do" : kind === "messages" && !now.items.length ? "No new messages" : kind === "mail" && now.off ? "Mail is turned off in the notch" : kind === "mail" && !now.items.length ? ({ setup: "Mail isn't set up. In a terminal, run: cc-notch mail-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the mail server", checking: "Checking…" })[now.status] || "No unread mail"
         : kind === "calendar" && now.off ? "The calendar is turned off in the notch" : kind === "calendar" && !now.items.length ? ({ setup: "No calendar yet. In a terminal, run: cc-notch calendar-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the calendar server", checking: "Checking…" })[now.status] || "Nothing coming up"
         : kind === "habits" && !now.items.length ? "Add habits in the notch, under Settings > More Settings > Widgets" : kind === "countdown" && !now.items.length ? "Add a countdown in the notch, under Settings > More Settings > Widgets" : kind === "photos" && !now.items.length ? "Put pictures in " + now.folder : ""
-    implicitWidth: kind === "countdown" ? 190 : kind === "cover" ? 180 : 320; implicitHeight: kind === "calendar" ? 150 : kind === "countdown" ? 210 : kind === "cover" ? 180 : kind === "song" ? 260 : list ? 300 : 150
+    implicitWidth: kind === "countdown" || kind === "cover" ? 180 : 320; implicitHeight: kind === "calendar" ? 150 : kind === "countdown" || kind === "cover" ? 180 : kind === "song" || kind === "photos" ? 260 : list ? 300 : 150
 
     property real clock: Date.now()
     Timer { interval: 1000; repeat: true; triggeredOnStart: true; running: card.visible && !!card.now && (["music", "song"].includes(card.kind) && !!card.now.playing || card.kind === "focus" && !!card.now.running || card.kind === "clock"); onTriggered: card.clock = Date.now() }
@@ -360,14 +360,14 @@ Item {
             Item { id: photo; required property string modelData; required property int index
                 readonly property int n: prints.items.length
                 width: prints.size; height: prints.framed ? prints.size + prints.edge * 2.6 : prints.size * 1.1; rotation: [-6, 3, 7, -3, 5][index % 5]; z: index
-                x: (prints.width - width) / 2 + (n > 1 ? (index - (n - 1) / 2) * Math.min(prints.size * .72, (prints.width - width) / Math.max(1, n - 1)) : 0); y: (prints.height - height) / 2 + [4, -6, 2, -3, 6][index % 5]
+                x: (prints.width - width) / 2 + (n > 1 ? (index - (n - 1) / 2) * Math.min(prints.size * .72, Math.max(0, prints.width - width - 36) / Math.max(1, n - 1)) : 0); y: (prints.height - height) / 2 + [4, -6, 2, -3, 6][index % 5]
                 Rectangle { anchors.fill: parent; anchors.margins: -1; radius: prints.framed ? 4 : 9; color: "#50000000"; anchors.topMargin: 3; anchors.leftMargin: 2 } // a soft shadow
                 Rectangle { visible: prints.framed; anchors.fill: parent; radius: 3; color: "#f4f2ee" }
                 Round { anchors.fill: parent; anchors.margins: prints.edge; anchors.bottomMargin: prints.framed ? prints.edge * 3.6 : 0; corner: prints.framed ? 2 : 8; source: photo.modelData } } } }
 
     Component { id: photos
         Item {
-            Prints { anchors.fill: parent; items: card.held.items; framed: true; size: Math.min(120, height * .74) }
+            Prints { anchors.fill: parent; items: card.held.items; framed: true; size: Math.min(160, height * .72, width * (card.held.items.length > 1 ? .5 : .72)) }
             TapHandler { onTapped: card.act("next", "") }
             HoverHandler { id: ph; cursorShape: card.held.items.length ? Qt.PointingHandCursor : Qt.ArrowCursor }
             Btn { visible: ph.hovered || !card.held.items.length; anchors.right: parent.right; anchors.bottom: parent.bottom; size: 26; label: card.held.items.length ? "" : "Open the folder"; icon: "folder"; Accessible.name: "Open the folder"; onHit: card.act("open", "") } } }
@@ -377,9 +377,9 @@ Item {
             property int at: 0
             readonly property var first: card.held.items[at % Math.max(1, card.held.items.length)]
             Column { anchors.centerIn: parent; width: parent.width; spacing: 4
-                DotClock { anchors.horizontalCenter: parent.horizontalCenter; unlit: 0; time: cd.first ? String(cd.first.days) : ""; dot: time.length > 2 ? 5.4 : 7 }
+                DotClock { anchors.horizontalCenter: parent.horizontalCenter; unlit: 0; time: cd.first ? String(cd.first.days) : ""; dot: time.length > 2 ? 5 : 6.4 }
                 T { anchors.horizontalCenter: parent.horizontalCenter; topPadding: 6; color: card.faint; font.pixelSize: 13; text: !cd.first ? "" : cd.first.days === 0 ? "today" : cd.first.days === 1 ? "day" : "days" }
-                T { width: parent.width; topPadding: 6; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; maximumLineCount: 2; font.pixelSize: 16; font.weight: Font.DemiBold; text: cd.first ? cd.first.name : "" } }
+                T { width: parent.width; topPadding: 6; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; font.pixelSize: 15; font.weight: Font.DemiBold; text: cd.first ? cd.first.name : "" } }
             Row { visible: card.held.items.length > 1; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: -6; spacing: 5
                 Repeater { model: Math.min(card.held.items.length, 8); Rectangle { required property int index; width: 5; height: 5; radius: 2.5; color: "white"; opacity: index === cd.at % card.held.items.length ? .9 : .3 } } }
             TapHandler { enabled: card.held.items.length > 1; onTapped: cd.at = (cd.at + 1) % card.held.items.length }
