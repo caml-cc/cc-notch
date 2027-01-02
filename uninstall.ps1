@@ -8,7 +8,7 @@ if ($env:XDG_CONFIG_HOME) { $places += "$env:XDG_CONFIG_HOME\caml\cc-notch" }
 if ($env:XDG_STATE_HOME) { $places += "$env:XDG_STATE_HOME\cc-notch" }
 if ($env:LOCALAPPDATA) { $places += "$env:LOCALAPPDATA\cc-notch" }   # what Qt prepared, to start faster
 $found = @($places | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique)
-# The notch's own folder (~\cc-notch, or where Settings > More Settings > Folder says) holds your downloads, photos, the mood board and drawings.
+# The notch's own folder (~\cc-notch, or where Settings > More Settings > Folder says) holds your downloads, photos and drawings.
 # It's asked about on its own, and kept with -Yes. Only a folder inside your home, never your home itself.
 $own = $null
 try {
@@ -25,7 +25,7 @@ if ($found) { Write-Host "Besides the program itself, it deletes:"; $found | For
 Write-Host "Files you uploaded stay on your server and their links keep working, but the notch's list of them is deleted."
 if (-not $Yes -and (Read-Host "Delete all of it? [y/N]") -notmatch "^[yY]") { Write-Host "Nothing was deleted."; exit 1 }
 if ($own -and $Yes) { Write-Host "$own is kept: it has your downloads and pictures."; $own = $null }
-elseif ($own -and (Read-Host "Also delete $own, with your downloads, photos, mood board and drawings? [y/N]") -notmatch "^[yY]") { $own = $null }
+elseif ($own -and (Read-Host "Also delete $own, with your downloads, photos and drawings? [y/N]") -notmatch "^[yY]") { $own = $null }
 
 & "$PSScriptRoot\install.ps1" remove 6> $null   # it would say that the settings are kept
 # Put back the power plan that Turbo changed (pc.py keeps it in before.json)

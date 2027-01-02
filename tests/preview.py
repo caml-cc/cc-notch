@@ -103,7 +103,5 @@ def room(name, w, h):
     win.resize(w, h); loop = QEventLoop(); QTimer.singleShot(700, loop.quit); loop.exec(); win.grabWindow().save(str(folder / f"room-{name.lower()}.png")); print(folder / f"room-{name.lower()}.png"); win.close()
 import math, datetime
 R.keepDrawing(json.dumps({"paper": "blueprint", "strokes": [{"c": "white", "w": 3, "p": [v for t in range(60) for v in (200 + t * 8, 300 + 80 * math.sin(t / 6))]}, {"c": "#ffd166", "w": 9, "p": [v for t in range(40) for v in (500 + 90 * math.cos(t / 6.3), 420 + 90 * math.sin(t / 6.3))]}]}))
-for i, col in enumerate(("#d2455f", "#e8a05c", "#2f7bf6", "#1f9d55", "#8a4fd8")):
-    img = QImage(300, 200 + 60 * (i % 3), QImage.Format.Format_RGB32); img.fill(QColor(col)); img.save(str(core.STATE / f"p{i}.png")); R.dropOnBoard([QUrl.fromLocalFile(str(core.STATE / f"p{i}.png")).toString()])
-room("Draw", 1100, 720); room("Board", 1100, 720)
+room("Draw", 1100, 720)
 sys.stdout.flush(); os._exit(0)

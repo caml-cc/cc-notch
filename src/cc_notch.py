@@ -63,7 +63,7 @@ def main():
     elif hasattr(system, "Widgets"): parts["Widgets"] = system.Widgets(parts["Desk"])
     opened = {}
     def show(name):
-        """The Tools tab's windows (Draw, Board, Week, Find) are made the first time they're asked for; closing only hides one."""
+        """The Tools tab's windows (Draw) are made the first time they're asked for; closing only hides one."""
         from shiboken6 import isValid
         w = opened.get(name)
         if w is None or not isValid(w):

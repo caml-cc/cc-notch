@@ -1,7 +1,7 @@
 import QtQuick
 import Platform
 
-// A button in the windows the Tools tab opens (Draw, Board, Week, Find).
+// A button in the windows the Tools tab opens (Draw).
 Rectangle {
     id: chip; property alias text: label.text; property bool lit: false; property bool dim: false; property bool warn: false; signal hit()
     implicitWidth: label.implicitWidth + 22; implicitHeight: 30; radius: 15; opacity: dim ? .45 : 1

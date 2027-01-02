@@ -10,7 +10,7 @@ add() { local f; for f in "$@"; do [[ ! -e $f && ! -L $f ]] || found+=("$f"); do
 for c in "$HOME/.config" ${XDG_CONFIG_HOME:+"$XDG_CONFIG_HOME"}; do add "$c/caml/cc-notch" "$c/lintel"; done   # lintel is the old name
 for s in "$HOME/.local/state" ${XDG_STATE_HOME:+"$XDG_STATE_HOME"}; do add "$s/cc-notch" "$s/lintel"; done
 for c in "$HOME/.cache" ${XDG_CACHE_HOME:+"$XDG_CACHE_HOME"} "$HOME/Library/Caches"; do add "$c/cc-notch"; done
-# The notch's own folder (~/cc-notch, or where Settings > More Settings > Folder says) holds your downloads, photos, the mood board and drawings.
+# The notch's own folder (~/cc-notch, or where Settings > More Settings > Folder says) holds your downloads, photos and drawings.
 # It's asked about on its own, and kept with --yes. Only a folder inside your home, never your home itself.
 own=$(python3 -c 'import json, os, sys
 home = os.path.realpath(sys.argv[1]); f = "~/cc-notch"
@@ -28,7 +28,7 @@ if [[ ${1:-} != --yes ]]; then
     a=; read -rp "Delete all of it? [y/N] " a || true
     [[ $a == [yY]* ]] || { echo "Nothing was deleted."; exit 1; }
     if [[ -n $own ]]; then
-        a=; read -rp "Also delete $own, with your downloads, photos, mood board and drawings? [y/N] " a || true
+        a=; read -rp "Also delete $own, with your downloads, photos and drawings? [y/N] " a || true
         [[ $a == [yY]* ]] || own=
     fi
 elif [[ -n $own ]]; then echo "$own is kept: it has your downloads and pictures."; own=

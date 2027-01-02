@@ -43,7 +43,7 @@ DEFAULTS = {
     "hidden_calendars": [],
     "hidden_tabs": [],         # any of: call, music, focus, todo, messages, mail, calendar, clipboard, shelf, controls, tools
     "widgets": {},             # macOS and Windows: which are on the desktop, and where. Plasma keeps its own
-    "folder": "~/cc-notch",    # where downloads, photos for the widget, the mood board and drawings go; not the settings
+    "folder": "~/cc-notch",    # where downloads, photos for the widget and drawings go; not the settings
     **options.DEFAULTS,        # the ones under Advanced
 }
 ALLOWED = {
@@ -59,7 +59,7 @@ def read_json(path, default):
     try: return json.loads(Path(path).read_text("utf-8-sig"))
     except (OSError, ValueError): return default
 
-PARTS = ("Downloads", "Photos", "Mood board", "Drawings")
+PARTS = ("Downloads", "Photos", "Drawings")
 def top(conf):
     """Where the notch's own folder is: the "folder" setting, ~/cc-notch at first."""
     t = Path(os.path.expanduser(os.path.expandvars(conf["folder"] or "~/cc-notch")))

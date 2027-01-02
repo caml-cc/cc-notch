@@ -445,7 +445,7 @@ Item {
                                         Box { id: folderBox; Layout.fillWidth: true; text: Config.values.folder; hint: "~/cc-notch"; onEntered: t => Config.set("folder", t.trim() || "~/cc-notch") }
                                         Btn { size: 28; label: "Use"; enabled: folderBox.text.trim() !== Config.values.folder; opacity: enabled ? 1 : .45; onHit: Config.set("folder", folderBox.text.trim() || "~/cc-notch") }
                                         Btn { size: 28; label: "Default"; visible: Config.values.folder !== "~/cc-notch"; onHit: { Config.set("folder", "~/cc-notch"); folderBox.text = "~/cc-notch" } } } }
-                                T { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 10; wrapMode: Text.Wrap; font.pixelSize: 12; color: win.faint; text: "Downloads, the photos for the Photos widget, the mood board's pictures and saved drawings go in folders in here. The settings stay where they are. Files already in the old folder aren't moved." } }
+                                T { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 10; wrapMode: Text.Wrap; font.pixelSize: 12; color: win.faint; text: "Downloads, the photos for the Photos widget and saved drawings go in folders in here. The settings stay where they are. Files already in the old folder aren't moved." } }
                             // everything at once
                             ColumnLayout { visible: deep.named === "All settings"; Layout.fillWidth: true; spacing: 0
                                 Line { label: "Settings file"; note: "Changes you save there apply at once"; Btn { size: 24; label: "Open"; onHit: Config.openFile() } }
@@ -1029,9 +1029,7 @@ Item {
                                 Flickable { anchors.fill: parent; anchors.margins: 8; clip: true; contentHeight: log.implicitHeight; contentY: Math.max(0, contentHeight - height); boundsBehavior: Flickable.StopAtBounds
                                     TextEdit { id: log; width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; text: Grab.details; color: win.faint; font.family: "monospace"; font.pixelSize: 10 } } }
                             Item { visible: !!Grab.state && !(Grab.state === "failed" && toolsPage.more); implicitHeight: 4 } }
-                        RowLayout { Layout.fillWidth: true; spacing: 8; uniformCellSizes: true
-                            Btn { Layout.fillWidth: true; size: 32; label: "Draw"; onHit: { win.open = false; Rooms.open("Draw") } }
-                            Btn { Layout.fillWidth: true; size: 32; label: "Mood board"; onHit: { win.open = false; Rooms.open("Board") } } }
+                        Btn { Layout.fillWidth: true; size: 32; label: "Draw"; onHit: { win.open = false; Rooms.open("Draw") } }
                         Card {
                             Line { label: "Free up space"; note: Grab.junkSize.caches === undefined ? "" : "Caches " + toolsPage.size(Grab.junkSize.caches) + (Grab.junkSize.bin ? "  ·  Bin " + toolsPage.size(Grab.junkSize.bin) : "")
                                 Btn { visible: Grab.confirming; size: 24; label: "Keep them"; onHit: Grab.notSure() }
