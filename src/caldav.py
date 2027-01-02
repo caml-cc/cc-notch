@@ -175,7 +175,7 @@ class Agenda(QObject):
     busy = Property(bool, lambda s: any(a.busy for a in s.all), notify=changed)
     def coloured(self):
         """Each with a colour: its own, or one that isn't taken."""
-        all_ = [c for a in self.all for c in a.calendars]; spare = [c for c in COLOURS if c not in [x["colour"].lower() for x in all_]] or COLOURS; n = iter(range(len(all_)))
+        all_ = [{**c, "account": a.name} for a in self.all for c in a.calendars]; spare = [c for c in COLOURS if c not in [x["colour"].lower() for x in all_]] or COLOURS; n = iter(range(len(all_)))
         return [{**c, "colour": c["colour"] or spare[next(n) % len(spare)]} for c in all_]
     calendars = Property("QVariantList", lambda s: [{**c, "on": c["id"] not in s.conf["hidden_calendars"]} for c in s.coloured()], notify=changed)
 

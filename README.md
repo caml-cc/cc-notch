@@ -9,7 +9,7 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland), macOS 12 or late
 - **Calendars** over CalDAV, only ever read: what's coming up, and a reminder before it starts
 - A **focus timer** and a **to-do list**
 - **Sound:** the volume, which speakers and microphone to use, and which apps are playing, each with its own volume (not on macOS)
-- **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, Wi-Fi, brightness (Linux, and laptops on Windows)
+- **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, sound, brightness (Linux, and laptops on Windows) and night light
 - **Widgets** for the desktop: music, call, focus timer, to-do, messages, mail and calendar
 
 ## Install
@@ -60,22 +60,22 @@ By hand it's this in the folder you installed from, then the installer again:
 | Keeps your settings and sign-ins | `./install.sh remove` | `.\install.bat remove` |
 | Deletes everything | `./uninstall.sh` | double-click `uninstall.bat` |
 
-The second one also deletes the settings, the Discord, mail and calendar sign-ins, the to-do list, the shelf and the log. It shows what it will delete and asks first. It leaves cc-store, your screenshots and the files on your server alone.
+The second one also deletes the settings, the Discord, mail and calendar sign-ins, the to-do list, the shelf and the log. It shows what it will delete and asks first. It leaves cc-store, your screenshots and the files on your server alone. It asks separately about the notch's folder (`~/cc-notch`, with your downloads and pictures), and keeps it when run with `--yes`.
 
 ## Widgets on the desktop
 
 They show the same things as the notch and have working buttons, so the notch has to be running. Besides one for each tab there are:
 
-- **Clock:** the time, the date and the weather. For the weather, tell it where you are once: `cc-notch weather London` (`cc-notch weather off` stops it). It comes from open-meteo.com.
-- **Habits:** a heart for each of the last seven days; press today's when you've done it.
-- **Photos:** three of the pictures in `Pictures/cc-notch`, others each hour. Press them for others now.
-- **Countdown:** days until something. Type `Trip 1 March`, `Exam 2027-06-10` or `Party in 12 days`.
-- **Water:** glasses today, against the goal under Settings > Advanced > Widgets.
-- **Moon:** tonight's moon, worked out on your computer.
-- **Notes:** one note to type in.
-- **Reading:** the book you're reading, with its cover and author, found by the title at openlibrary.org (off under Advanced > Widgets). **Done** moves on to the next.
+- **Clock:** the time, the date and the weather, in the notch's dotted numbers; AM or PM only on the 12-hour clock. For the weather, give your town under **Settings > Advanced… > Widgets** (or `cc-notch weather London`). It comes from open-meteo.com.
+- **Habits:** a heart for each of the last seven days; press today's when you've done it. Add and remove them under **Settings > Advanced… > Widgets**.
+- **Photos:** three of the pictures in `~/cc-notch/Photos`, others each hour. Press them for others now.
+- **Countdown:** days until something, added under **Settings > Advanced… > Widgets**: what, and when (`1 March`, `2027-06-10`, `in 12 days`).
+- **Water:** glasses today, up to 20, against the goal under Settings > Advanced… > Widgets.
+- **Moon:** tonight's moon and the week ahead, worked out on your computer.
+- **Mood board:** pictures from your mood board; press for others, or **Open** for the board.
+- **Calendar:** the month, with a dot on each day that has something, beside what's coming up.
 
-What they keep is in `~/.local/state/cc-notch/desk.json`, readable only by you. macOS's own widgets can't be typed into, so there you add from a terminal: `cc-notch habit Stretch`, `cc-notch countdown Trip 1 March`, `cc-notch book <title>`, `cc-notch note <text>`. Photos isn't among macOS's own, because they may only read what the notch sends them.
+What they keep is in `~/.local/state/cc-notch/desk.json`, readable only by you. macOS's own widgets can't be typed into, so habits and countdowns are added in the notch's settings, or from a terminal: `cc-notch habit Stretch`, `cc-notch countdown Trip 1 March`. Photos isn't among macOS's own, because they may only read what the notch sends them.
 
 - **KDE:** the installer adds them to Plasma like any others. Right-click the desktop, **Add or Manage Widgets**, and search for cc-notch; or press the button under **Settings > Widgets** in the notch. They can be resized, and they also go in a panel. They need Plasma 6.3 or later. After an update, ones already on the desktop change at the next login.
 - **macOS 14 or later:** they're macOS's own. Right-click the desktop, **Edit Widgets**, and search for cc-notch. The installer builds them on your Mac, which needs Xcode from the App Store: install it, open it once, and run `./install.sh` again. Buttons work, but macOS decides how often a widget is drawn again, so a song or a call can take a while to change, and to-dos can't be typed in one. macOS keeps pictures of its widgets on disk, including the mail and events they show.
@@ -97,6 +97,10 @@ The envelope and the speech bubble on the closed notch go away when you look at 
 - **Mail** read on your phone or in a browser: at the next check, which is every 30 seconds for the first five minutes after new mail, and as often as you've set after that.
 - **Messages (Linux):** at once, when the app takes its notification back, when you dismiss the notification, or when you open the app's window.
 
+Clicking a message, or its drop-down, opens its app. For Discord (or Vesktop) on Linux that's the app only, not the chat: only Plasma could open the chat.
+
+In the clipboard tab, hover an entry and press × to take it off the list. On Linux Klipper can't forget one, so the notch hides it until you copy it again; taking off the newest also empties the clipboard.
+
 ## Linking mail
 
 1. Make an app password in your mail account's security settings. For Gmail that's https://myaccount.google.com/apppasswords.
@@ -114,19 +118,19 @@ Run `cc-notch calendar-setup` and enter one of these. Run it again for each othe
 - **An iCloud, Fastmail or Yahoo address**, with an app password from the account's security settings.
 - **A private iCal link**, for Google and others that don't let apps sign in with a password. In Google Calendar on the web, open the calendar's settings and copy **Secret address in iCal format**. Google can take hours to put changes in there.
 
-The tab shows the next two weeks. **Settings > Calendar** turns single calendars off, **Settings > Alerts** sets how long before an event the notch drops down, and how far it looks ahead and how often it checks are under **Advanced > Content**.
+The tab shows the next two weeks. **Settings > Calendars** stops showing single calendars (they stay in your account), **Settings > Alerts** sets how long before an event the notch drops down, and how far it looks ahead and how often it checks are under **Advanced > Content**.
 
 It can only read: the notch has no way to add, change or delete an event, and refuses to send the server any request that would. Events stay in memory. The sign-in or link is kept in `~/.config/caml/cc-notch/calendar.json`, readable only by you; `cc-notch calendar-remove` takes one out again.
 
 ## Tools
 
-The wrench tab. Copy a link, then press **Save the video**, **Only the sound** or **Its pictures**; they go to `Downloads/cc-notch`, and videos onto the shelf too. Videos need [yt-dlp](https://github.com/yt-dlp/yt-dlp): **Get yt-dlp** installs it for you with pip. Hover a video on the shelf and press the film button to make a copy that any video editor takes (needs ffmpeg). **Free up space** empties the apps' caches and the bin, after asking once more. **What fills the drive** shows the biggest folders in your home folder; press one to open it. Only save what you're allowed to.
+The wrench tab. Paste a link into it and press **Video** or **Sound**: it saves the best quality there is, shows how far it's got, and a ring on the closed notch that turns into a tick when it's done. The file goes to `~/cc-notch/Downloads`, and onto the shelf. If it fails, hover the red **i** for why, and **Details** shows what yt-dlp said. Videos need [yt-dlp](https://github.com/yt-dlp/yt-dlp): **Get yt-dlp** installs it for you with pip; the best quality also needs ffmpeg. The notch doesn't read your clipboard for this. Hover a video on the shelf and press the film button to make a copy that any video editor takes (needs ffmpeg). **Free up space** empties the apps' caches and the bin, after asking once more. Only save what you're allowed to.
 
-Four buttons there open windows of their own:
-- **Draw**: an endless page on blueprint, dark or white paper. Right-drag or hold Space to move around, and use the wheel to zoom. **Save picture** puts it in `Downloads/cc-notch`.
-- **Mood board**: copy a picture in your browser (Pinterest too) and press **Paste**, or drop pictures on it. Drag them around and size them by the corner.
-- **Week**: a column for each day. A time at the start puts a plan in order, you can drag plans to another day, and dropping a picture on a plan gives it one.
-- **Find a file**: type part of a name to search your home folder.
+Two buttons there open windows of their own:
+- **Draw**: an endless page on blueprint, dark or white paper. Right-drag or hold Space to move around, and use the wheel to zoom. **Save picture** puts it in `~/cc-notch/Drawings`.
+- **Mood board**: copy a picture in your browser and press **Paste**, or drop pictures on it. A link to a page, a Pinterest pin or a whole Pinterest board brings in its pictures. Drag them around and size them by the corner. There's a widget for it too.
+
+The folder, `~/cc-notch`, can be moved under **Settings > Advanced… > Folder**. Your settings don't go there.
 
 ## To-do list
 
@@ -172,22 +176,25 @@ A new screenshot goes on the shelf by itself, and the notch drops down for a mom
 - **Windows:** Win+Print Screen, and the Snipping Tool while it saves automatically.
 - **KDE:** Spectacle only saves when you press Save, unless you turn on saving automatically in its settings. Screenshots that are only copied don't show up.
 
-If you said no, allow it under System Settings > Privacy & Security > Files and Folders. Turn it off under Content, or only the drop-down under Alerts.
+If you said no, allow it under System Settings > Privacy & Security > Files and Folders. Turn it off under Tabs, or only the drop-down under Alerts.
 
 ## Settings
 
 Hover the notch and press the gear. Changes apply at once:
 
 - **Place:** which screen, top or bottom edge, anywhere along it, whether it covers Plasma's panel or the taskbar or sits beside it (Linux and Windows), and whether it stays above fullscreen apps
-- **Look:** colour, what the closed notch shows (clock, song, the line being sung), how quickly it opens and closes
-- **Content:** which tabs to show, which apps' messages to show (Linux and Windows), lyrics
+- **Look:** colour, what the closed notch shows (clock, song, the line being sung)
+- **Tabs:** which tabs to show, which apps' messages to show (Linux and Windows), lyrics
 - **Alerts:** whether messages and mail drop down, and for how long
 - **Mail:** the accounts' state and how often to check
-- **Advanced:** everything else, in groups: sizes and corners, colours and light, animations, how it opens and the order of the tabs, what the closed notch shows, lyrics timing, alerts, and how much is kept. The round arrow beside a setting puts it back; **Reset These** does a group and **All settings** everything, and both can be undone
+- **Calendars:** each calendar, to show or not
+- **Widgets:** which are on the desktop
+- **Update:** updates and which branch
+- **Advanced…:** opens a window with everything else, in groups: sizes and corners, colours and light, animations, how it opens and the order of the tabs, what the closed notch shows, lyrics timing, alerts, and how much is kept; the habits, countdowns and weather place for the widgets; and the notch's folder. The round arrow beside a setting puts it back; **Reset These** does a group and **All settings** everything, and both can be undone
 
 They're kept in `~/.config/caml/cc-notch/config.json`. You can edit that too, and what you save applies at once. `DEFAULTS` in `src/core.py` and `src/options.py` list every setting. `message_apps` there takes any app's name, not only the ones in the menu.
 
-Lyrics send the song title, artist and length to lrclib.net; turn them off to stop that. The clock widget asks open-meteo.com for the weather at the place you gave it, and the reading widget asks openlibrary.org for a book's cover by its title; neither asks anything until you've given it a place or a book.
+Lyrics send the song title, artist and length to lrclib.net; turn them off to stop that. The clock widget asks open-meteo.com for the weather at the place you gave it, and nothing until you've given one.
 
 The bars listen to everything the computer plays, but only while they're on screen and music is playing. The sound is measured and forgotten, never saved or sent. Turn it off under Look > Bars follow the sound.
 

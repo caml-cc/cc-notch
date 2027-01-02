@@ -15,7 +15,7 @@ class RoomsTest(Base):
     def test_the_drawing_is_kept(self):
         self.assertEqual(json.loads(self.r.drawing()), {}); d = {"paper": "dark", "strokes": [{"c": "white", "w": 3, "p": [1, 2, 3, 4]}]}
         self.r.keepDrawing(json.dumps(d)); self.r.keepDrawing("not json"); self.r.keepDrawing("[1]")
-        self.assertEqual(json.loads(rooms.Rooms(core.Worker(), self.conf).drawing()), d); self.assertEqual(stat.S_IMODE(os.stat(core.STATE / "drawing.json").st_mode), 0o600)
+        until(lambda: (core.STATE / "drawing.json").exists() and not self.r.unsaved); self.assertEqual(json.loads(rooms.Rooms(core.Worker(), self.conf).drawing()), d); self.assertEqual(stat.S_IMODE(os.stat(core.STATE / "drawing.json").st_mode), 0o600)
     def test_the_board_takes_pictures_only_into_the_notch_s_folder(self):
         self.r.dropOnBoard([self.file("a.png"), self.file("b.txt", b"hello"), self.file("c.png", b"not really a png"), "just words"])
         self.assertEqual(len(self.r.board), 1); self.assertIn("Copy a picture", self.r.note); p = self.r.board[0]; kept = self.r.folder() / p["file"]

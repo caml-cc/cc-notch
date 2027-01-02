@@ -60,11 +60,14 @@ def read_json(path, default):
     except (OSError, ValueError): return default
 
 PARTS = ("Downloads", "Photos", "Mood board", "Drawings")
+def top(conf):
+    """Where the notch's own folder is: the "folder" setting, ~/cc-notch at first."""
+    t = Path(os.path.expanduser(os.path.expandvars(conf["folder"] or "~/cc-notch")))
+    return t if t.is_absolute() else Path.home() / t
+
 def own(conf, part=""):
-    """The notch's own folder (the "folder" setting, ~/cc-notch at first), or one of PARTS in it, made if it isn't there."""
-    top = Path(os.path.expanduser(os.path.expandvars(conf["folder"] or "~/cc-notch")))
-    if not top.is_absolute(): top = Path.home() / top
-    where = top / part if part in PARTS else top; where.mkdir(parents=True, exist_ok=True); return where
+    """The notch's own folder, or one of PARTS in it, made if it isn't there."""
+    where = top(conf) / part if part in PARTS else top(conf); where.mkdir(parents=True, exist_ok=True); return where
 
 def write_private(path, data):
     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -183,6 +186,9 @@ class Config(QObject):
     def openFile(self):
         if not self.file.exists(): self.write()
         launch(str(self.file), text=True)
+    @Slot()
+    def openFolder(self): launch(str(own(self)))
+    where = Property(str, lambda s: str(top(s)).replace(str(Path.home()), "~", 1), notify=changed)  # the notch's folder, as it is now
     def watch(self):
         """Notices when the file is edited by hand. A half-typed one is left alone until it reads as JSON again."""
         self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700); self.eye = QFileSystemWatcher([str(self.file.parent)], self)
@@ -510,6 +516,10 @@ class MessagesBase(QObject):
     def clear(self): self._items = []; self.changed.emit()
     @Slot(str)
     def open(self, entry): self.launch(entry)
+    @Slot("QVariantMap")
+    def go(self, message):
+        """A message or its drop-down was clicked: brings up the app it came from."""
+        self.launch(str(message.get("entry") or ""))
     def launch(self, entry): pass
     def listenFor(self, apps): pass
 
@@ -518,7 +528,7 @@ class ToolsBase(QObject):
     clipsChanged = Signal(); shelfChanged = Signal(); changed = Signal(); soundsChanged = Signal()
     BRIGHTNESS_NOTE, clip_keep = "", 24
     def __init__(self, work):
-        super().__init__(); self.work, self._clips = work, []
+        super().__init__(); self.work, self._clips, self.gone, self.top, self.emptied = work, [], set(), None, False
         self._shelf = [u for u in read_json(STATE / "shelf.json", []) if isinstance(u, str)]
         self._vol, self._volMuted, self._wifi, self._ssid, self._bright = -1.0, False, "", "", -1.0
         self._outputs, self._inputs, self._players, self._hears, self.touched = [], [], [], False, 0.0
@@ -581,6 +591,20 @@ class ToolsBase(QObject):
     def loadClips(self): self.readClips()
     @Slot(str)
     def copy(self, text): self.writeClip(text)
+    canForget = Property(bool, lambda s: s.FORGETS, constant=True); FORGETS = False
+    def fresh(self, history):
+        """What the clipboard history says, less what was taken off it here. Copied again, it comes back."""
+        history = [str(x) for x in history]
+        if history and history[0] != self.top and not self.emptied: self.gone.discard(history[0])  # after emptying, the next one only moved up
+        self.emptied = False
+        self.top = history[0] if history else None; self._clips = [c for c in history if c not in self.gone][:self.clip_keep]; self.clipsChanged.emit()
+    @Slot(str)
+    def forget(self, text):
+        """Takes one off the list, in memory only. Klipper can't remove one, so it's hidden; the one that would paste is emptied."""
+        if text not in self._clips: return
+        first = self._clips[0] == text and self.top == text; self.gone.add(text); self._clips = [c for c in self._clips if c != text]; self.clipsChanged.emit()
+        if first: self.emptied = True; self.emptyClip()
+    def emptyClip(self): pass
     @Slot()
     def toggleVolume(self): self.flipMute()
     @Slot()

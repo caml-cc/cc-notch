@@ -293,7 +293,7 @@ Item {
         Layout.fillWidth: true; implicitHeight: 38
         Rectangle { visible: line.y > 0; width: parent.width; height: 1; color: "#14ffffff" }
         T { id: name; anchors.verticalCenter: parent.verticalCenter; text: line.label }
-        T { anchors.left: name.right; anchors.leftMargin: 8; anchors.right: held.left; anchors.baseline: name.baseline; text: line.note; color: win.faint; font.pixelSize: 11 }
+        T { anchors.left: name.right; anchors.leftMargin: 8; anchors.right: held.left; anchors.baseline: name.baseline; text: line.note; color: win.faint; font.pixelSize: 11; elide: Text.ElideMiddle }
         RowLayout { id: held; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 6 }
     }
     component Pick: Line {
@@ -353,6 +353,111 @@ Item {
                 Btn { enabled: !!one.moving; size: 20; label: "‹"; implicitWidth: 20; Accessible.name: "Move left"; onHit: one.shift(-1) }
                 Btn { enabled: !!one.moving; size: 20; label: "›"; implicitWidth: 20; Accessible.name: "Move right"; onHit: one.shift(1) } }
             Btn { opacity: one.changed ? 1 : 0; enabled: one.changed; plain: true; size: 20; glyph: .7; icon: "view-refresh"; Accessible.name: "Put back " + one.modelData.label; onHit: Config.reset([one.modelData.key]) } }
+    }
+    // ---- Advanced: every setting, in a window of its own, made only while it's open. An ordinary window, so it may have the keyboard
+    Loader {
+        id: advanced
+        active: false
+        property string group: ""
+        function show(name) { group = name; if (item) { item.pick(name); item.raise(); item.requestActivate() } else active = true }
+        sourceComponent: Window {
+            id: deep
+            width: 860; height: 620; minimumWidth: 720; minimumHeight: 440; visible: true; title: "cc-notch settings"; color: "#0c0c0f"; transientParent: null
+            readonly property var groups: [...Config.advanced.map(g => g.name), "Folder", "All settings"]
+            property int group: 0
+            property bool sure: false
+            function pick(name) { const i = groups.indexOf(name); group = i < 0 ? 0 : i; sure = false; rows.contentY = 0 }
+            Component.onCompleted: { pick(advanced.group); requestActivate() }
+            onClosing: Qt.callLater(() => advanced.active = false)
+            RowLayout { anchors.fill: parent; anchors.margins: 18; spacing: 16
+                ColumnLayout { Layout.preferredWidth: 150; Layout.maximumWidth: 150; Layout.fillHeight: true; spacing: 2
+                    T { text: "Settings"; font.pixelSize: 20; font.weight: Font.DemiBold; Layout.bottomMargin: 10; Layout.leftMargin: 10 }
+                    Repeater { model: deep.groups
+                        Rectangle { id: part; required property string modelData; required property int index; readonly property bool on: deep.group === index
+                            Layout.fillWidth: true; Layout.topMargin: index === Config.advanced.length ? 10 : 0; implicitHeight: 32; radius: 16; color: on ? "white" : ph.hovered ? win.card : "transparent"
+                            T { x: 14; width: parent.width - 18; height: parent.height; verticalAlignment: Text.AlignVCenter; text: part.modelData; font.pixelSize: 13; font.weight: Font.Medium; color: part.on ? "#1c1c1e" : win.ink }
+                            HoverHandler { id: ph; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: deep.pick(part.modelData) }
+                            Accessible.role: Accessible.PageTab; Accessible.name: modelData } }
+                    Item { Layout.fillHeight: true } }
+                Rectangle { Layout.fillWidth: true; Layout.fillHeight: true; radius: 18; color: win.card
+                    Flickable { id: rows; anchors.fill: parent; anchors.margins: 6; anchors.leftMargin: 18; anchors.rightMargin: 14; contentHeight: list.implicitHeight + 12; clip: true; boundsBehavior: Flickable.StopAtBounds
+                        ColumnLayout { id: list; y: 6; width: parent.width; spacing: 0
+                            readonly property var here: Config.advanced[deep.group]
+                            Repeater { model: list.here ? list.here.rows : []; Option {} }
+                            WidgetSetup { visible: !!list.here && list.here.name === "Widgets" }
+                            Item { visible: !!list.here; Layout.fillWidth: true; implicitHeight: 44
+                                Rectangle { width: parent.width; height: 1; color: "#14ffffff" }
+                                Btn { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; size: 26; label: Config.canUndo ? "Undo" : "Reset These"; onHit: Config.canUndo ? Config.undo() : Config.reset(list.here.rows.map(r => r.key)) } }
+                            // the notch's own folder
+                            ColumnLayout { visible: deep.groups[deep.group] === "Folder"; Layout.fillWidth: true; spacing: 0
+                                Line { label: "The notch's folder"; note: Config.where; Btn { size: 24; label: "Open"; onHit: Config.openFolder() } }
+                                Item { Layout.fillWidth: true; implicitHeight: 48
+                                    Rectangle { width: parent.width; height: 1; color: "#14ffffff" }
+                                    RowLayout { anchors.fill: parent; spacing: 8
+                                        Box { id: folderBox; Layout.fillWidth: true; text: Config.values.folder; hint: "~/cc-notch"; onEntered: t => Config.set("folder", t.trim() || "~/cc-notch") }
+                                        Btn { size: 28; label: "Use"; enabled: folderBox.text.trim() !== Config.values.folder; opacity: enabled ? 1 : .45; onHit: Config.set("folder", folderBox.text.trim() || "~/cc-notch") }
+                                        Btn { size: 28; label: "Default"; visible: Config.values.folder !== "~/cc-notch"; onHit: { Config.set("folder", "~/cc-notch"); folderBox.text = "~/cc-notch" } } } }
+                                T { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 10; wrapMode: Text.Wrap; font.pixelSize: 12; color: win.faint; text: "Downloads, the photos for the Photos widget, the mood board's pictures and saved drawings go in folders in here. The settings stay where they are. Files already in the old folder aren't moved." } }
+                            // everything at once
+                            ColumnLayout { visible: deep.groups[deep.group] === "All settings"; Layout.fillWidth: true; spacing: 0
+                                Line { label: "Settings file"; note: "Changes you save there apply at once"; Btn { size: 24; label: "Open"; onHit: Config.openFile() } }
+                                Line { label: "Changed from default"; note: String(Object.keys(Config.defaults).filter(k => JSON.stringify(Config.values[k]) !== JSON.stringify(Config.defaults[k])).length) + " of " + Object.keys(Config.defaults).length }
+                                Line { label: "Reset everything"; note: deep.sure ? "Sign-ins, to-dos and the shelf stay" : ""
+                                    Btn { visible: Config.canUndo; size: 24; label: "Undo"; onHit: { Config.undo(); deep.sure = false } }
+                                    Btn { visible: !Config.canUndo; size: 24; label: deep.sure ? "Yes, Reset" : "Reset…"; on: deep.sure; tint: win.stop; onHit: if (deep.sure) { Config.reset([]); deep.sure = false } else deep.sure = true } } } } }
+                    Rectangle { visible: rows.contentHeight > rows.height; x: parent.width - 7; y: 10 + (parent.height - 20 - height) * rows.contentY / Math.max(1, rows.contentHeight - rows.height); width: 3; height: (parent.height - 20) * rows.height / rows.contentHeight; radius: 1.5; color: win.hover } } }
+        }
+    }
+    // A box to type into, in the Advanced window
+    component Box: Rectangle {
+        id: box
+        property alias text: input.text
+        property string hint
+        property int most: 120
+        signal entered(string text)
+        implicitHeight: 32; radius: 16; color: win.raised; border.width: input.activeFocus ? 1.5 : 0; border.color: win.accent
+        TextInput { id: input; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; verticalAlignment: TextInput.AlignVCenter; clip: true; color: win.ink; selectionColor: win.accent; selectByMouse: true; font.family: win.font; font.pixelSize: 13; maximumLength: box.most
+            onAccepted: box.entered(text)
+            T { visible: !input.text; anchors.verticalCenter: parent.verticalCenter; text: box.hint; color: win.faint; font.pixelSize: 13 } }
+        HoverHandler { cursorShape: Qt.IBeamCursor }
+        Accessible.role: Accessible.EditableText; Accessible.name: hint
+    }
+    component Heading: T { Layout.topMargin: 18; Layout.bottomMargin: 4; font.pixelSize: 14; font.weight: Font.DemiBold }
+    // What the widgets keep, set up here rather than typed into on the desktop
+    component WidgetSetup: ColumnLayout {
+        id: kit
+        property var habits: Things.shown("habits").items
+        property var countdowns: Things.shown("countdown").items
+        Connections { target: Things; function onChanged(kind) { if (kind === "habits") kit.habits = Things.shown("habits").items; if (kind === "countdown") kit.countdowns = Things.shown("countdown").items } }
+        Layout.fillWidth: true; spacing: 0
+        Heading { text: "Weather" }
+        Line { label: "Place"; note: Things.placeNote || Things.place || "None yet, so nothing is asked"
+            Btn { visible: !!Things.place; size: 24; label: "Forget"; onHit: Things.forgetPlace() } }
+        RowLayout { Layout.fillWidth: true; Layout.bottomMargin: 6; spacing: 8
+            Box { id: town; Layout.fillWidth: true; hint: "A town, in English"; onEntered: t => { Things.findPlace(t); text = "" } }
+            Btn { size: 28; label: "Find"; enabled: !!town.text.trim(); opacity: enabled ? 1 : .45; onHit: { Things.findPlace(town.text); town.text = "" } } }
+        Heading { text: "Habits" }
+        Repeater { model: kit.habits
+            Line { required property var modelData; label: modelData.name; note: modelData.streak > 1 ? modelData.streak + " days in a row" : ""
+                Btn { size: 22; plain: true; icon: "window-close-symbolic"; Accessible.name: "Remove " + parent.parent.modelData.name; onHit: Things.do("habits", "remove", parent.parent.modelData.id) } } }
+        RowLayout { Layout.fillWidth: true; Layout.topMargin: 4; Layout.bottomMargin: 6; spacing: 8
+            Box { id: habit; Layout.fillWidth: true; hint: kit.habits.length >= 12 ? "That's the most there's room for" : "Something to do every day"; most: 60; onEntered: t => { if (t.trim()) Things.do("habits", "add", t); text = "" } }
+            Btn { size: 28; label: "Add"; enabled: !!habit.text.trim() && kit.habits.length < 12; opacity: enabled ? 1 : .45; onHit: { Things.do("habits", "add", habit.text); habit.text = "" } } }
+        Heading { text: "Countdowns" }
+        Repeater { model: kit.countdowns
+            Line { required property var modelData; label: modelData.name; note: modelData.days === 0 ? "Today" : modelData.days === 1 ? "Tomorrow" : "In " + modelData.days + " days"
+                Btn { size: 22; plain: true; icon: "window-close-symbolic"; Accessible.name: "Remove " + parent.parent.modelData.name; onHit: Things.do("countdown", "remove", parent.parent.modelData.id) } } }
+        RowLayout { Layout.fillWidth: true; Layout.topMargin: 4; spacing: 8
+            Box { id: what; Layout.fillWidth: true; Layout.preferredWidth: 3; hint: "What, like: Trip to the coast"; most: 80 }
+            Box { id: when; Layout.fillWidth: true; Layout.preferredWidth: 2; hint: "When, like: 1 March"; most: 30; onEntered: add() }
+            Btn { size: 28; label: "Add"; enabled: !!what.text.trim() && !!when.text.trim(); opacity: enabled ? 1 : .45; onHit: parent.add() }
+            property bool wrong: false
+            function add() { if (Things.addCountdown(what.text, when.text)) { what.text = ""; when.text = ""; wrong = false } else wrong = true } }
+        T { Layout.fillWidth: true; Layout.topMargin: 4; font.pixelSize: 11; color: parent.children[parent.children.length - 2].wrong ? win.stop : win.faint; text: "The date can be 2027-03-01, 1/3, 1 March, March 1 or in 30 days" }
+        Heading { text: "Photos" }
+        Line { label: "Pictures from"; note: Config.where + "/Photos"; Btn { size: 24; label: "Open"; onHit: Things.do("photos", "open", "") } }
+        Item { implicitHeight: 8 }
     }
     component Empty: T { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap; color: win.faint; lineHeight: 1.15 }
 
@@ -505,6 +610,7 @@ Item {
         // ---- a message or mail lands
         RowLayout {
             x: 20; y: win.cutHeight; width: win.opt.peek_width - 42; height: 82; spacing: 16; visible: win.peek && !win.open
+            TapHandler { enabled: win.noteTab === 1; onTapped: { Messages.go(win.note); win.peek = false } } // a message: to its app
             Thumb { id: noteThumb; visible: status === Image.Ready; source: win.note.picture || ""; Layout.preferredWidth: 88; Layout.preferredHeight: 56 }
             Rectangle { implicitWidth: 54; implicitHeight: 54; radius: 27; color: win.raised; visible: (win.noteTab === 8 || win.noteTab === 3) && noteThumb.status !== Image.Ready; Glyph { anchors.centerIn: parent; width: 28; height: 28; source: win.note.picture ? "image-x-generic" : win.noteTab === 3 ? "insert-link" : "chronometer"; tint: win.ink } }
             Face { visible: win.noteTab !== 8 && win.noteTab !== 3; who: ({ name: win.note.title || "?", avatar: "" }); size: 54; ring: Qt.lighter(win.noteShade, 1.15)
@@ -575,7 +681,7 @@ Item {
                         ListView { id: messageList; anchors.fill: parent; clip: true; spacing: 6; model: Messages.items; visible: count > 0
                             delegate: Rectangle { required property var modelData; width: ListView.view.width; height: mc.implicitHeight + 18; radius: 12; color: mh.hovered ? win.raised : win.card
                                 HoverHandler { id: mh; cursorShape: Qt.PointingHandCursor }
-                                TapHandler { onTapped: Messages.open(modelData.entry) }
+                                TapHandler { onTapped: Messages.go(modelData) }
                                 ColumnLayout { id: mc; x: 14; y: 9; width: parent.width - 28; spacing: 2
                                     RowLayout { T { Layout.fillWidth: true; text: modelData.title; font.weight: Font.DemiBold } T { text: modelData.app + "  " + modelData.time; color: win.faint; font.pixelSize: 11 } }
                                     T { Layout.fillWidth: true; text: modelData.text; wrapMode: Text.Wrap; maximumLineCount: win.opt.message_lines } } } }
@@ -587,7 +693,8 @@ Item {
                             delegate: Rectangle { required property string modelData; required property int index; width: ListView.view.width; height: 36; radius: 10; color: ch.hovered ? win.raised : win.card
                                 HoverHandler { id: ch; cursorShape: Qt.PointingHandCursor }
                                 TapHandler { onTapped: Tools.copy(modelData) }
-                                T { anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; verticalAlignment: Text.AlignVCenter; text: modelData.slice(0, 300).replace(/\s+/g, " "); color: index === 0 ? win.ink : "#c0ffffff"; font.weight: index === 0 ? Font.Medium : Font.Normal } } }
+                                T { anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: Tools.canForget ? 40 : 14; verticalAlignment: Text.AlignVCenter; text: modelData.slice(0, 300).replace(/\s+/g, " "); color: index === 0 ? win.ink : "#c0ffffff"; font.weight: index === 0 ? Font.Medium : Font.Normal; elide: Text.ElideRight }
+                                Btn { visible: Tools.canForget && (ch.hovered || activeFocus); anchors.right: parent.right; anchors.rightMargin: 7; anchors.verticalCenter: parent.verticalCenter; size: 22; plain: true; icon: "window-close-symbolic"; Accessible.name: "Remove from the list"; onHit: Tools.forget(parent.modelData) } } }
                     }
 
                     Item {
@@ -675,7 +782,9 @@ Item {
                             refused: "The server refused the sign-in. Run cc-notch calendar-setup again.", offline: "Couldn't reach the calendar server. Trying again later." })
                         readonly property var mailWords: ({ setup: "Not set up. In a terminal, run: cc-notch mail-setup", checking: "Signing in…", ready: "To add or remove one, in a terminal run: cc-notch mail-setup or mail-remove",
                             refused: "The server refused the sign-in. Run cc-notch mail-setup again.", offline: "Couldn't reach the mail server. Trying again soon." })
-                        Segments { Layout.alignment: Qt.AlignHCenter; pad: 14; options: ["Place", "Look", "Content", "Alerts", "Mail", "Calendar", "Widgets", "Advanced", "Update"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
+                        RowLayout { Layout.alignment: Qt.AlignHCenter; spacing: 8
+                            Segments { pad: 13; options: ["Place", "Look", "Tabs", "Alerts", "Mail", "Calendars", "Widgets", "Update"].map((n, i) => [n, i]); chosen: setup.page; onPick: v => setup.page = v }
+                            Btn { size: 26; label: "Advanced…"; Accessible.description: "Every setting, in a window of its own"; onHit: { win.open = false; advanced.show("") } } }
                         StackLayout { id: pagesOf; Layout.fillWidth: true; Layout.fillHeight: true; currentIndex: setup.page
                             ColumnLayout {
                                 Card {
@@ -692,6 +801,8 @@ Item {
                                     Flip { label: "Stay above fullscreen apps"; key: "over_fullscreen" }
                                     Flip { visible: !Config.values.over_fullscreen; label: "In a call, stay above them"; key: "call_over_fullscreen" }
                                     Flip { label: "No drop-downs over them"; key: "quiet_fullscreen" }
+                                    Pick { label: "Opens after hovering"; key: "open_delay"; options: [["At once", 0], ["Briefly", 110], ["A moment", 350], ["Longer", 700]] }
+                                    Pick { label: "Closes after leaving"; key: "close_delay"; options: [["At once", 100], ["Briefly", 380], ["A moment", 900], ["Longer", 2000]] }
                                 }
                                 Item { Layout.fillHeight: true }
                             }
@@ -708,8 +819,6 @@ Item {
                                     Flip { label: "Music when closed"; key: "show_song" }
                                     Flip { visible: Sound.available; label: "Bars follow the sound"; key: "bars_follow_sound" }
                                     Flip { label: "Sing along when closed"; note: Look.titled ? "The lyric in place of the title" : "The lyric beside the cover"; key: "show_lyric" }
-                                    Pick { label: "Opens after hovering"; key: "open_delay"; options: [["At once", 0], ["Briefly", 110], ["A moment", 350], ["Longer", 700]] }
-                                    Pick { label: "Closes after leaving"; key: "close_delay"; options: [["At once", 100], ["Briefly", 380], ["A moment", 900], ["Longer", 2000]] }
                                 }
                                 Item { Layout.fillHeight: true }
                             }
@@ -750,7 +859,7 @@ Item {
                                         Btn { enabled: !Mail.busy && win.has("mail"); size: 24; label: Mail.busy ? "Checking…" : "Check Now"; onHit: Mail.checkNow() } }
                                     Pick { label: "Look for new mail every"; key: "mail_minutes"; options: [["1 min", 1], ["2 min", 2], ["5 min", 5], ["15 min", 15]] }
                                 }
-                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: Mail.status === "refused" ? win.stop : win.faint; text: win.has("mail") ? setup.mailWords[Mail.status] : "Mail is off. Turn its tab on under Content." }
+                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: Mail.status === "refused" ? win.stop : win.faint; text: win.has("mail") ? setup.mailWords[Mail.status] : "Mail is off. Turn its tab on under Tabs." }
                                 Item { Layout.fillHeight: true }
                             }
                             ColumnLayout { spacing: 8
@@ -759,52 +868,26 @@ Item {
                                     Repeater { model: Calendar.accounts.slice(0, 3)
                                         Line { id: source; required property var modelData; label: modelData.name; note: ({ checking: "Signing in…", ready: modelData.count + (modelData.count === 1 ? " calendar" : " calendars"), refused: "Sign-in refused", offline: "Can't be reached" })[modelData.status]
                                             Btn { visible: source.modelData.status === "refused"; enabled: !source.modelData.busy; size: 24; label: "Try Again"; onHit: Calendar.retry(source.modelData.name) } } }
-                                    Flickable { visible: Calendar.calendars.length > 0; Layout.fillWidth: true; implicitHeight: Math.min(4, Calendar.calendars.length) * 38; contentHeight: which.implicitHeight; clip: true
-                                        ColumnLayout { id: which; width: parent.width; spacing: 0
+                                    Flickable { id: calList; visible: Calendar.calendars.length > 0; Layout.fillWidth: true; implicitHeight: Math.min(5, Calendar.calendars.length) * 38; contentHeight: which.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
+                                        ColumnLayout { id: which; width: parent.width - (calList.contentHeight > calList.height ? 8 : 0); spacing: 0
                                             Repeater { model: Calendar.calendars
-                                                Line { id: one; required property var modelData; label: modelData.name
-                                                    Rectangle { implicitWidth: 10; implicitHeight: 10; radius: 5; color: one.modelData.colour }
-                                                    Toggle { label: one.label; on: one.modelData.on; onHit: Config.toggleIn("hidden_calendars", one.modelData.id) } } } } }
+                                                Line { id: one; required property var modelData; label: modelData.name; note: (Calendar.accounts.length > 1 ? modelData.account + (modelData.on ? "" : "  ·  ") : "") + (modelData.on ? "" : "Hidden, still there")
+                                                    Rectangle { implicitWidth: 10; implicitHeight: 10; radius: 5; color: one.modelData.colour; opacity: one.modelData.on ? 1 : .35 }
+                                                    Toggle { label: "Show " + one.label; on: one.modelData.on; onHit: Config.toggleIn("hidden_calendars", one.modelData.id) } } } } }
+                                    Rectangle { visible: calList.visible && calList.contentHeight > calList.height; parent: calList; x: calList.width - 4; y: (calList.height - height) * calList.contentY / Math.max(1, calList.contentHeight - calList.height); width: 3; height: calList.height * calList.height / calList.contentHeight; radius: 1.5; color: win.hover }
                                 }
-                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: Calendar.status === "refused" ? win.stop : win.faint; text: win.has("calendar") ? setup.calendarWords[Calendar.status] : "The calendar is off. Turn its tab on under Content." }
+                                T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: Calendar.status === "refused" ? win.stop : win.faint; text: win.has("calendar") ? (Calendar.calendars.length ? "Switch one off to stop showing it. It stays in your account. " : "") + setup.calendarWords[Calendar.status] : "The calendar is off. Turn its tab on under Tabs." }
                                 Item { Layout.fillHeight: true }
                             }
                             ColumnLayout { spacing: 8
                                 Card {
                                     Line { visible: !Desk.drawn; label: "On the desktop"; note: Desk.gallery ? "In macOS's own widget list" : ""; Btn { visible: !Desk.gallery; size: 24; label: "Add Widgets…"; onHit: { win.open = false; Desk.add() } } }
+                                    Line { label: "Habits, countdowns, the weather"; Btn { size: 24; label: "Set Up…"; onHit: { win.open = false; advanced.show("Widgets") } } }
                                     GridLayout { visible: Desk.drawn; Layout.fillWidth: true; columns: 2; columnSpacing: 28; rowSpacing: 0 // two columns, or they wouldn't fit
                                         Repeater { model: Desk.drawn ? Desk.kinds : []; Line { id: widget; required property var modelData; Layout.preferredWidth: 1; label: modelData.name; Toggle { label: widget.label; on: Desk.shown.includes(widget.modelData.key); onHit: Desk.toggle(widget.modelData.key) } } } }
                                 }
                                 T { Layout.fillWidth: true; Layout.leftMargin: 14; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Desk.drawn ? "They sit on the desktop, behind your windows. Drag one to move it." : Desk.gallery ? "Right-click the desktop, choose Edit Widgets, and search for cc-notch. macOS decides how often they're drawn again, so a song or a call can take a while to change." : "Opens Plasma's list of widgets. Search for cc-notch, then drag one to the desktop or a panel." }
                                 Item { Layout.fillHeight: true }
-                            }
-                            RowLayout { id: deep; spacing: 10
-                                property int group: 0
-                                readonly property var groups: Config.advanced
-                                property bool sure: false
-                                ColumnLayout { Layout.preferredWidth: 96; Layout.maximumWidth: 96; Layout.alignment: Qt.AlignTop; spacing: 2
-                                    Repeater { model: [...deep.groups.map(g => g.name), "All settings"]
-                                        Rectangle { id: part; required property string modelData; required property int index; readonly property bool on: deep.group === index; property string label: modelData; signal hit; onHit: { deep.group = index; deep.sure = false; rows.contentY = 0 }
-                                            Layout.fillWidth: true; implicitHeight: 28; radius: 14; color: on ? "white" : ph.hovered ? win.card : "transparent"
-                                            T { x: 12; width: parent.width - 16; height: parent.height; verticalAlignment: Text.AlignVCenter; text: part.label; font.pixelSize: 12; font.weight: Font.Medium; color: part.on ? "#1c1c1e" : win.ink }
-                                            HoverHandler { id: ph; cursorShape: Qt.PointingHandCursor }
-                                            TapHandler { onTapped: part.hit() }
-                                            Accessible.role: Accessible.PageTab; Accessible.name: label } } }
-                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 268; Layout.alignment: Qt.AlignTop; radius: 16; color: win.card
-                                    Flickable { id: rows; visible: deep.group < deep.groups.length; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 10; contentHeight: list.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
-                                        ColumnLayout { id: list; width: parent.width; spacing: 0
-                                            Repeater { model: (deep.groups[deep.group] || { rows: [] }).rows; Option {} }
-                                            Item { Layout.fillWidth: true; implicitHeight: 38
-                                                Rectangle { width: parent.width; height: 1; color: "#14ffffff" }
-                                                Btn { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; size: 24; label: Config.canUndo ? "Undo" : "Reset These"; onHit: Config.canUndo ? Config.undo() : Config.reset(deep.groups[deep.group].rows.map(r => r.key)) } } } }
-                                    Rectangle { visible: rows.visible && rows.contentHeight > rows.height; x: parent.width - 6; y: 8 + (parent.height - 16 - height) * rows.contentY / Math.max(1, rows.contentHeight - rows.height); width: 3; height: (parent.height - 16) * rows.height / rows.contentHeight; radius: 1.5; color: win.hover }
-                                    ColumnLayout { visible: !rows.visible; x: 14; width: parent.width - 28; spacing: 0
-                                        Line { label: "Settings file"; note: "Changes you save there apply at once"
-                                            Btn { size: 24; label: "Open"; onHit: Config.openFile() } }
-                                        Line { label: "Changed from default"; note: String(Object.keys(Config.defaults).filter(k => JSON.stringify(Config.values[k]) !== JSON.stringify(Config.defaults[k])).length) + " of " + Object.keys(Config.defaults).length }
-                                        Line { label: "Reset everything"; note: deep.sure ? "Sign-ins, to-dos and the shelf stay" : ""
-                                            Btn { visible: Config.canUndo; size: 24; label: "Undo"; onHit: { Config.undo(); deep.sure = false } }
-                                            Btn { visible: !Config.canUndo; size: 24; label: deep.sure ? "Yes, Reset" : "Reset…"; on: deep.sure; tint: win.stop; onHit: if (deep.sure) { Config.reset([]); deep.sure = false } else deep.sure = true } } } }
                             }
                             ColumnLayout { spacing: 8
                                 id: fresh; readonly property bool busy: Updates.status === "checking" || Updates.status === "updating"

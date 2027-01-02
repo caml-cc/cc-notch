@@ -1,6 +1,6 @@
 """Windows of their own, opened from the Tools tab: an endless page to draw on, and a mood board of pictures, which also has a widget.
 The board's pictures and saved drawings go in the notch's folder (core.own); where each picture sits on the board is in board.json, and the drawing in drawing.json, both mode 600."""
-import html, json, random, re, time, urllib.parse, uuid
+import html, json, random, re, threading, time, urllib.parse, uuid
 from pathlib import Path
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
@@ -25,7 +25,7 @@ class Rooms(QObject):
     changed = Signal(); told = Signal()  # told: the board's widget has something new
     def __init__(self, work, conf):
         super().__init__(); self.work, self.conf, self.show = work, conf, lambda name: None  # show: cc_notch.py opens the window
-        self._board, self._note, self.turn = self.read("board", []), "", 0
+        self._board, self._note, self.turn, self.unsaved, self.writing = self.read("board", []), "", 0, None, threading.Lock()
     def read(self, name, empty):
         v = core.read_json(core.STATE / f"{name}.json", empty); return v if isinstance(v, type(empty)) else empty
     def write(self, name, value):
@@ -45,7 +45,14 @@ class Rooms(QObject):
     def keepDrawing(self, text):
         try: d = json.loads(text)
         except ValueError: return
-        if isinstance(d, dict) and len(text) < 20_000_000: core.write_private(core.STATE / "drawing.json", d)
+        if not isinstance(d, dict) or len(text) > 20_000_000: return
+        first = self.unsaved is None; self.unsaved = d
+        if first: self.work.run(self.write_drawing, lambda r: None)  # off the interface thread: a big drawing takes a while to write
+    def write_drawing(self):
+        """Writes the newest drawing it was given; ones given while it writes wait for the next round."""
+        with self.writing:
+            while self.unsaved is not None:
+                d, self.unsaved = self.unsaved, None; core.write_private(core.STATE / "drawing.json", d)
     @Slot(QObject)
     def saveImage(self, grabbed):
         """The drawing as a picture, in Drawings in the notch's folder, which is then opened."""

@@ -117,6 +117,21 @@ class Messages(MessagesBase):
         self.seen_where(lambda m: any(k in app.lower() for k in m["kind"]))
     def launch(self, entry):
         if re.fullmatch(r"[\w.\-]+", entry) and shutil.which("kstart"): spawn("kstart", "--application", entry)
+    @Slot("QVariantMap")
+    def go(self, message):
+        """Discord's notifications say nothing of where they came from, so its app is looked for by name. Only the app: the chat itself can be
+        opened only by whoever shows the notification, which is Plasma."""
+        kinds = [str(k) for k in message.get("kind") or []]; entry = str(message.get("entry") or "")
+        entry = entry if entry and desktop_file(entry) else next((e for k in kinds for e in APPS.get(k, ()) if desktop_file(e)), "")
+        self.launch(entry)
+
+APPS = {"discord": ("discord", "com.discordapp.Discord", "vesktop", "dev.vencord.Vesktop", "discord-canary", "com.discordapp.DiscordCanary", "discord-ptb", "webcord", "io.github.spacingbat3.webcord")}
+def desktop_file(entry):
+    """Whether an app of that name is installed, as a .desktop file where Plasma looks: the system's, the user's and Flatpak's."""
+    if not re.fullmatch(r"[\w.\-]+", entry): return False
+    data = [os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")] + (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    data += [str(Path.home() / ".local/share/flatpak/exports/share"), "/var/lib/flatpak/exports/share"]
+    return any((Path(d) / "applications" / f"{entry}.desktop").is_file() for d in data if d)
 
 class Mail(MailBase):
     def announce(self): politely(self.conf, self.arrived.emit)
@@ -152,10 +167,14 @@ class Tools(ToolsBase):
     def __init__(self, work): super().__init__(work); self.bus, self.maxb = dbus.SessionBus(), 0
     def klip(self): return dbus.Interface(self.bus.get_object("org.kde.klipper", "/klipper", introspect=False), "org.kde.klipper.klipper")
     def readClips(self):
-        def ok(v): self._clips = [str(x) for x in v][:self.clip_keep]; self.clipsChanged.emit()
+        def ok(v): self.fresh(v)
         try: self.klip().getClipboardHistoryMenu(reply_handler=ok, error_handler=lambda e: ok([]))
         except dbus.DBusException: ok([])
-    def writeClip(self, text): self.klip().setClipboardContents(text, reply_handler=lambda *a: self.readClips(), error_handler=lambda e: None)
+    def writeClip(self, text): self.gone.discard(text); self.klip().setClipboardContents(text, reply_handler=lambda *a: self.readClips(), error_handler=lambda e: None)
+    FORGETS = True
+    def emptyClip(self):
+        try: self.klip().clearClipboardContents(reply_handler=lambda *a: None, error_handler=lambda e: None)
+        except dbus.DBusException: pass
     def look(self):
         r = {}
         try: v = out("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"); r["vol"], r["mut"] = float(v.split()[1]), "MUTED" in v

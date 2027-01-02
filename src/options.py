@@ -94,7 +94,7 @@ GROUPS = [
         flip("shelf_pictures", True, "Show pictures on the shelf", "Off shows an icon instead"),
     ]),
     ("Widgets", [
-        flip("weather", True, "Weather on the clock", "For the place set with: cc-notch weather <town>. From open-meteo.com"),
+        flip("weather", True, "Weather on the clock", "For the place set below. From open-meteo.com"),
         pick("weather_units", "auto", "Temperature", [["Auto", "auto"], ["°C", "c"], ["°F", "f"]]),
         slide("water_goal", 8, "Glasses of water a day", 2, 16, 1),
     ]),
