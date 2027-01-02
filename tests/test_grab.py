@@ -27,7 +27,7 @@ class GrabTest(Base):
     def test_a_download_shows_how_far_it_is(self):
         out = core.own(self.conf, "Downloads") / "Made_up.mp4"; out.write_bytes(b"v"); moved = []; self.g.moved.connect(moved.append)
         FakePopen.said, FakePopen.code = ["[youtube] abc: Downloading", "[download]  10.0% of 5MiB", "[download]  80.0% of 5MiB", "[download] 100% of 5MiB", "[download]   5.0% of 1MiB", "[download] 100% of 1MiB", f"@@file {out}"], 0
-        real = grab.shutil.which; self.addCleanup(setattr, grab.shutil, "which", real); grab.shutil.which = lambda n: "/usr/bin/" + n
+        real = grab.shutil.which; self.addCleanup(setattr, grab.shutil, "which", real); grab.shutil.which = lambda n, path=None: "/usr/bin/" + n
         self.g.save("https://video.example.com/v", "video"); self.assertEqual(self.g.state, "working"); until(lambda: self.g.state == "done")
         self.assertEqual(FakePopen.last[-2:], ["--", "https://video.example.com/v"])  # the link can't pass for an option
         self.assertEqual([round(m, 3) for m in moved], [.05, .4, .5, .525, .99]); self.assertEqual(self.tools.shelf[0]["name"], "Made_up.mp4"); self.assertEqual(self.g.file, "Made_up.mp4")
@@ -37,6 +37,11 @@ class GrabTest(Base):
         self.g.save("https://video.example.com/v", "sound"); until(lambda: self.g.state == "failed")
         self.assertEqual(self.g.error, "That video is private"); self.assertIn("Downloading webpage", self.g.details); self.g.dismiss(); self.assertEqual(self.g.state, "")
         self.assertEqual(grab.plainly(["ERROR: [generic] Some odd thing happened"]), "Some odd thing happened")
+    def test_programs_are_found_where_login_apps_don_t_look(self):
+        asked = []; real = grab.shutil.which; self.addCleanup(setattr, grab.shutil, "which", real)
+        grab.shutil.which = lambda n, path=None: asked.append(path) or ("/opt/homebrew/bin/" + n if path and "/opt/homebrew/bin" in path.split(grab.os.pathsep) else None)
+        self.assertEqual(grab.find("ffmpeg"), "/opt/homebrew/bin/ffmpeg" if grab.sys.platform != "win32" else None); self.assertIsNone(asked[0])  # the usual PATH first
+        self.assertEqual(grab.asks(["yt-dlp"], "video", Path("/x"), "/opt/homebrew/bin/ffmpeg")[1:3], ["--ffmpeg-location", "/opt/homebrew/bin/ffmpeg"])
     def test_needs_yt_dlp(self): grab.ytdlp = lambda: None; self.g.save("https://video.example.com/v", "video"); self.assertIn("yt-dlp", self.g.error)
     def test_cleaning_up(self):
         cache = core.STATE / "cache"; (cache / "cc-notch").mkdir(parents=True); (cache / "app/x").mkdir(parents=True); (cache / "app/x/f").write_bytes(b"x" * 100); (cache / "loose").write_bytes(b"x" * 50)
@@ -45,7 +50,7 @@ class GrabTest(Base):
         self.g.measureJunk(); until(lambda: self.g.junkSize.get("caches") == 70); self.g.clean(); self.assertTrue(self.g.confirming); self.assertTrue((cache / "more").exists())  # asks first
         self.g.clean(); until(lambda: not (cache / "more").exists()); until(lambda: "freed" in self.g.note)
     def test_for_editing_needs_ffmpeg_and_a_video(self):
-        real = grab.shutil.which; self.addCleanup(setattr, grab.shutil, "which", real); grab.shutil.which = lambda n: None; core.STATE.mkdir(parents=True, exist_ok=True); v = core.STATE / "clip.mov"; v.write_bytes(b"v")
+        real = grab.shutil.which; self.addCleanup(setattr, grab.shutil, "which", real); grab.shutil.which = lambda n, path=None: None; core.STATE.mkdir(parents=True, exist_ok=True); v = core.STATE / "clip.mov"; v.write_bytes(b"v")
         self.g.forEditing(QUrl.fromLocalFile(str(core.STATE / "notes.txt")).toString()); self.assertEqual(self.g.note, ""); self.g.forEditing(QUrl.fromLocalFile(str(v)).toString()); self.assertIn("ffmpeg", self.g.note)
 
 if __name__ == "__main__": unittest.main()

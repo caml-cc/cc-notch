@@ -180,9 +180,20 @@ class MacTest(Base):
             with socket.socket(socket.AF_UNIX) as c: c.connect(path); c.sendall(array.array("h", [9000, -9000] * 128).tobytes()); ended.append(c.recv(1))
         plat_mac.spawn = lambda *a: threading.Thread(target=helper, args=(a[-1],), daemon=True).start()
         s.listen(True); until(lambda: s.src); until(lambda: s.turn and s.src); s.stop(); until(lambda: ended); self.assertEqual(ended, [b""])  # hanging up ends it
+    def test_brightness_only_where_there_is_some(self):
+        t = plat_mac.Tools(core.Worker()); real = plat_mac.screens; self.addCleanup(setattr, plat_mac, "screens", real); plat_mac.screens = False
+        t.readBrightness(); self.assertEqual(t.brightness, -1.0); self.assertIn("own screen", t.brightnessNote)  # no such framework here, as on an external screen
+        now = [.4]; set_to = []
+        class DS:
+            def DisplayServicesGetBrightness(s, d, v): v._obj.value = now[0]; return 0
+            def DisplayServicesSetBrightness(s, d, v): set_to.append(round(v.value, 2)); return 0
+        plat_mac.screens = (DS(), plat_mac.SimpleNamespace(CGMainDisplayID=lambda: 1)); t.readBrightness(); self.assertAlmostEqual(t.brightness, .4, places=5)
+        t.sendBrightness(.7); t.sendBrightness(3); self.assertEqual(set_to, [.7, 1.0])
     def test_clipboard_skips_passwords(self):
         t = plat_mac.Tools(core.Worker()); b = AppKit.NSPasteboard.board
         b.put("one"); t.watch(); b.put("hunter2", "org.nspasteboard.ConcealedType"); t.watch(); b.put("two"); t.watch(); b.put("one"); t.watch(); self.assertEqual(t.clips, ["one", "two"])
+        self.assertTrue(t.canForget); t.forget("two"); self.assertEqual((t.clips, b.text), (["one"], "one")); t.forget("one"); t.watch(); self.assertEqual((t.clips, b.text), ([], None))  # the one that would paste is emptied
+        b.put("one"); t.watch(); self.assertEqual(t.clips, ["one"])  # copied again, it's back
     def test_controls(self):
         t = plat_mac.Tools(core.Worker()); self.say = {"get volume": "output volume:44, input volume:50, alert volume:100, output muted:false", "listallhardwareports": "Hardware Port: Wi-Fi\nDevice: en0\nEthernet Address: x", "getairportpower": "Wi-Fi Power (en0): On"}
         t.loadControls(); until(lambda: t.wifi); self.assertEqual((t.volume, t.wifi), (.44, "enabled")); t.setVolume(.1); t.setVolume(.7); until(lambda: "set volume output volume 70" in self.ran)

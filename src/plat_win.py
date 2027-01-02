@@ -138,14 +138,14 @@ class Messages(MessagesBase):
         self.failed = 0; self.eye.setInterval(1500); first, self.known = self.known is None, {i for i, _ in r}
         if not self.AVAILABLE: self.AVAILABLE = True; self.changed.emit()
         if not first and sum([self.take(i, *about) for i, about in r if about]): self.arrived.emit()
-        self.seen_where(lambda m: m["nid"] not in self.known)  # the app takes it back once it's read
+        self.gone_where(lambda m: m["nid"] not in self.known)  # the app takes it back once it's read, or it was dismissed: it leaves the notch too
     def take(self, nid, name, aumid, texts):
         site = next((n for h, n in (("web.whatsapp.com", "whatsapp"), ("web.telegram.org", "telegram")) if any(h in t for t in texts)), "")
         who = f"{name} {aumid} {site}".lower(); kind = next((a for a in self.apps if a in who), None)
         if not kind: return False
         texts = [t for t in texts if not re.fullmatch(r"\s*web\.(whatsapp\.com|telegram\.org)\s*", t)]
         self.add({"app": {"zapzap": "WhatsApp", "whatsapp": "WhatsApp"}.get(kind, kind.capitalize()), "title": texts[0] if texts else name, "text": "\n".join(texts[1:]).strip()[:600], "time": time.strftime("%H:%M"), "entry": aumid, "nid": nid, "kind": (kind,)}); return True
-    def front(self, app): self.seen_where(lambda m: any(k in app.lower() for k in m["kind"]))  # as on Linux, opening the app counts as having read them
+    def front(self, app): self.gone_where(lambda m: any(k in app.lower() for k in m["kind"]))  # as on Linux, opening the app counts as having read them, and they leave the notch
     def launch(self, entry):
         if re.fullmatch(r"[\w.\-!{}\\ ]+", entry): launch("shell:AppsFolder\\" + entry)
 
@@ -240,6 +240,13 @@ class Tools(ToolsBase):
         text = d.text() if d.hasText() and not d.hasUrls() else ""
         if text.strip(): text = text[:100000]; self._clips = ([text] + [c for c in self._clips if c != text])[:self.clip_keep]; self.clipsChanged.emit()
     def writeClip(self, text): self.board.setText(text)
+    FORGETS = True
+    @Slot(str)
+    def forget(self, text):
+        """Takes one off the list, which is the notch's own, in memory. If it's what would paste, the clipboard is emptied too. Windows' own history (Win+V) keeps its copy."""
+        if text not in self._clips: return
+        first = self._clips[0] == text; self._clips = [c for c in self._clips if c != text]; self.clipsChanged.emit()
+        if first and self.board.text() == text: self.board.clear()
     def look(self):
         r = {}
         try:

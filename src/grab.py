@@ -10,14 +10,21 @@ def link(text):
     """What was pasted, if it's one web address and nothing else."""
     text = (text or "").strip()
     return text if re.fullmatch(r"https?://[^\s\"'<>]{3,2000}", text) else ""
+def find(name):
+    """A program, also where an app started at login doesn't look: Homebrew's, pip's own for this user, and winget's."""
+    h = Path.home(); more = [h / ".local/bin", Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+    if sys.platform == "darwin": more += sorted((h / "Library/Python").glob("*/bin"))
+    if sys.platform == "win32": more = [Path(os.environ.get("LOCALAPPDATA") or h / "AppData/Local") / "Microsoft/WinGet/Links", *Path(os.environ.get("APPDATA") or h / "AppData/Roaming").glob("Python/Python*/Scripts")]
+    return shutil.which(name) or shutil.which(name, path=os.pathsep.join(map(str, more)))
 def ytdlp():
-    found = shutil.which("yt-dlp")
+    found = find("yt-dlp")
     if found: return [found]
     try: subprocess.run([sys.executable, "-m", "yt_dlp", "--version"], capture_output=True, timeout=10, check=True, **core.QUIET); return [sys.executable, "-m", "yt_dlp"]
     except (OSError, subprocess.SubprocessError): return None
 def asks(tool, what, into, ffmpeg):
-    """What yt-dlp is told: the best video and sound there are, put together (which needs ffmpeg), or the best sound as it is, without making it worse."""
-    args = tool + ["--no-playlist", "--newline", "--progress", "--restrict-filenames", "-o", str(into / "%(title).80s.%(ext)s"), "--print", "after_move:@@file %(filepath)s"]
+    """What yt-dlp is told: the best video and sound there are, put together (which needs ffmpeg), or the best sound as it is, without making it worse.
+    ffmpeg is where it is, if it isn't where yt-dlp would look."""
+    args = tool + (["--ffmpeg-location", ffmpeg] if isinstance(ffmpeg, str) else []) + ["--no-playlist", "--newline", "--progress", "--restrict-filenames", "-o", str(into / "%(title).80s.%(ext)s"), "--print", "after_move:@@file %(filepath)s"]
     if what == "sound": args += ["-f", "ba/b", "-x", "--audio-format", "best", "--audio-quality", "0"] if ffmpeg else ["-f", "ba"]
     else: args += ["-f", "bv*+ba/b", "--merge-output-format", "mp4/mkv"] if ffmpeg else ["-f", "b"]
     return args
@@ -86,8 +93,8 @@ class Grab(QObject):
         if not url: self._state, self._error, self._details = "failed", "That isn't a link. Paste one that starts with https://", ""; self.changed.emit(); return
         tool = ytdlp()
         if not tool: self._state, self._error, self._details = "failed", "Saving videos needs yt-dlp. Press Get yt-dlp", ""; self.changed.emit(); return
-        into = core.own(self.conf, "Downloads"); args = asks(tool, what, into, bool(shutil.which("ffmpeg"))) + ["--", url]  # after --, a link can't pass for an option
-        parts = 2 if what == "video" and shutil.which("ffmpeg") else 1  # the picture and the sound come one after the other
+        into = core.own(self.conf, "Downloads"); ff = find("ffmpeg"); args = asks(tool, what, into, ff) + ["--", url]  # after --, a link can't pass for an option
+        parts = 2 if what == "video" and ff else 1  # the picture and the sound come one after the other
         self._state, self._progress, self._what, self._error, self._details, self._file, self.stopped = "working", 0.0, what, "", "", "", False; self.changed.emit()
         def go():
             said, found, part, last = collections.deque(maxlen=60), "", 0, 0.0
@@ -125,7 +132,7 @@ class Grab(QObject):
     @Slot()
     def getTool(self):
         """Installs yt-dlp for this user, once asked."""
-        self.job("Getting yt-dlp…", lambda: subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--upgrade", "yt-dlp"], capture_output=True, timeout=600, check=True, **core.QUIET),
+        self.job("Getting yt-dlp…", lambda: subprocess.run([sys.executable, "-m", "pip", "install", *(["--user"] if sys.prefix == sys.base_prefix else []), "--upgrade", "yt-dlp"], capture_output=True, timeout=600, check=True, **core.QUIET),
                  lambda r: (self.say(note="yt-dlp is ready"), self.dismiss()))
 
     # ---- videos ready for editing: the same frame rate all through, and a kind every editor takes
@@ -133,9 +140,10 @@ class Grab(QObject):
     def forEditing(self, url):
         src = Path(QUrl(url).toLocalFile())
         if not src.is_file() or src.suffix.lower() not in VIDEO: return
-        if not shutil.which("ffmpeg"): return self.say(note="Making videos ready for editing needs ffmpeg")
+        ff = find("ffmpeg")
+        if not ff: return self.say(note="Making videos ready for editing needs ffmpeg")
         out = src.with_name(src.stem + " (for editing).mp4")
-        args = ["ffmpeg", "-y", "-i", str(src), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-fps_mode", "cfr", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(out)]
+        args = [ff, "-y", "-i", str(src), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-fps_mode", "cfr", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(out)]
         self.job("Making it ready for editing…", lambda: subprocess.run(args, capture_output=True, timeout=7200, check=True, **core.QUIET) and str(out),
                  lambda r: (self.tools.addFiles([QUrl.fromLocalFile(r).toString()]), self.say(note="Ready, and on the shelf")))
 

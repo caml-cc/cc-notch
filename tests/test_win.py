@@ -20,6 +20,16 @@ class Win(QObject):
     def setFlag(self, f, on): self.flags.append(on)
     def requestActivate(self): pass
 
+class ClipboardTest(Base):
+    def test_one_can_be_taken_off(self):
+        t = plat_win.Tools.__new__(plat_win.Tools); core.ToolsBase.__init__(t, core.Worker()); board = []
+        class Board:
+            def text(s): return board[-1] if board else ""
+            def clear(s): board.clear()
+        t.board = Board(); t._clips = ["b", "a"]; board.append("b"); self.assertTrue(t.canForget)
+        t.forget("a"); self.assertEqual((t.clips, board), (["b"], ["b"])); t.forget("b"); self.assertEqual((t.clips, board), ([], []))  # the one that would paste is emptied
+        t._clips = ["c"]; board.append("other"); t.forget("c"); self.assertEqual(board, ["other"])  # something else was copied since
+
 class WidgetsTest(Base):
     def test_bottom_and_show_desktop(self):
         front, above, top, put = [50], {}, set(), []; names = {1: "Progman", 50: "App", 7: "Qt"}
@@ -71,7 +81,9 @@ class WinTest(Base):
         fake.Listener.toasts = [fake.toast(1, "WhatsApp", "Old", "from before")]; m = self.messages(); self.assertFalse(m.available); until(lambda: m.available); self.assertEqual(m.items, [])
         fake.Listener.toasts += [fake.toast(2, "WhatsApp", "Noor", "made-up text"), fake.toast(3, "Shop", "Sale", "x"), fake.toast(4, "Browser", "Sami", "hello", "web.telegram.org")]; m.look(); until(lambda: len(m.items) == 2)
         self.assertEqual({(i["app"], i["title"], i["text"]) for i in m.items}, {("WhatsApp", "Noor", "made-up text"), ("Telegram", "Sami", "hello")}); self.assertEqual(m.unread, 2)
-        fake.Listener.toasts.pop(); m.look(); until(lambda: m.unread == 1); m.front("WhatsApp.exe"); self.assertEqual(m.unread, 0)
+        fake.Listener.toasts.pop(); m.look(); until(lambda: len(m.items) == 1); self.assertEqual(m.items[0]["title"], "Noor")  # taken back: it leaves the notch
+        launched = []; m.launch = launched.append; m.go({"id": m.items[0]["id"], "entry": "other"}); self.assertEqual((launched, m.items), (["WhatsApp.App"], []))  # its own app, as it's kept
+        fake.Listener.toasts += [fake.toast(5, "WhatsApp", "Kim", "hey")]; m.look(); until(lambda: m.items); m.front("WhatsApp.exe"); self.assertEqual(m.items, [])  # read in the app
     def test_messages_not_allowed(self):
         fake.Listener.allowed = 2; m = self.messages()
         for i in range(1, 4): until(lambda: m.failed == i); m.look()

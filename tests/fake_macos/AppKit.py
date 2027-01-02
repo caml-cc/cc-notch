@@ -26,7 +26,7 @@ class Board:
     def changeCount(s): return s.n
     def types(s): return s.kinds
     def stringForType_(s, t): return s.text
-    def clearContents(s): s.n += 1
+    def clearContents(s): s.n += 1; s.text, s.kinds = None, []
     def setString_forType_(s, text, t): s.put(text)
 class NSPasteboard: board = Board(); generalPasteboard = classmethod(lambda c: c.board)
 class App: active = False; setActivationPolicy_ = lambda s, p: None; isActive = lambda s: s.active
