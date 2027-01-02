@@ -376,7 +376,7 @@ def native(): return Widgets.APP.exists()
 class Widgets(QObject):
     """macOS's own widgets (packaging/widgets, built by install.sh) ask here what to show, over this Mac's loopback. The port and a password, new each time, are in a file only this user can read."""
     APP = Path.home() / "Applications/cc-notch Widgets.app"; FILE = property(lambda s: core.STATE / "widgets.json")
-    GAPS = {"mail": 300, "calendar": 300}  # macOS only draws them again so many times a day, so these don't use that up
+    GAPS = {"calendar": 300}  # macOS only draws them again so many times a day, so these don't use that up
     def __init__(self, desk):
         super().__init__(); self.desk, self.key, self.asked, self.sent, self.has, self.soon = desk, secrets.token_hex(24), {}, {}, {}, set()
         self.timer = QTimer(self, singleShot=True); self.timer.timeout.connect(self.send)

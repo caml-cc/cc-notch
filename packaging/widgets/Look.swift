@@ -33,7 +33,7 @@ struct Light {
     }
     func dim(_ k: Double) -> Color { Color(red: min(1, r * k), green: min(1, g * k), blue: min(1, b * k)) }
 }
-let lights: [String: UInt32] = ["music": 0x5b5b66, "call": 0x5754d4, "focus": 0xb3472b, "todo": 0x2c8a57, "mail": 0x2563cc, "calendar": 0xa83a5b, "clock": 0x2f6690, "habits": 0xb8325a, "countdown": 0x6b45b0, "water": 0x1b7fb5, "moon": 0x3b3f73, "notes": 0x9a7b18, "reading": 0x8f4430]  // `shade` in Notch.qml, for while the notch isn't running
+let lights: [String: UInt32] = ["music": 0x5b5b66, "cover": 0x5b5b66, "call": 0x5754d4, "focus": 0xb3472b, "todo": 0x2c8a57, "calendar": 0xa83a5b, "clock": 0x2f6690, "time": 0x2f6690, "forecast": 0x2f6690, "countdown": 0x6b45b0, "moon": 0x3b3f73]  // `shade` in Notch.qml, for while the notch isn't running
 
 // Draws the SVG paths the icons are written in: M L H V Q A Z, and the same in small letters
 struct Drawing: Shape {
@@ -100,14 +100,16 @@ struct Dots: Shape {
     let text: String, dot: CGFloat
     var all = false  // every dot, lit or not
     static let shapes: [Character: [Int]] = ["0": [14, 17, 17, 17, 17, 17, 14], "1": [4, 12, 4, 4, 4, 4, 14], "2": [14, 17, 1, 2, 4, 8, 31], "3": [14, 17, 1, 6, 1, 17, 14], "4": [2, 6, 10, 18, 31, 2, 2],
-        "5": [31, 16, 30, 1, 1, 17, 14], "6": [14, 16, 16, 30, 17, 17, 14], "7": [31, 1, 2, 4, 4, 4, 4], "8": [14, 17, 17, 14, 17, 17, 14], "9": [14, 17, 17, 15, 1, 1, 14], ":": [0, 0, 1, 0, 1, 0, 0]]
-    static func units(_ text: String) -> CGFloat { text.reduce(-1.6) { $0 + ($1 == ":" ? 2.6 : 7.8) } }  // how many dots wide
+        "5": [31, 16, 30, 1, 1, 17, 14], "6": [14, 16, 16, 30, 17, 17, 14], "7": [31, 1, 2, 4, 4, 4, 4], "8": [14, 17, 17, 14, 17, 17, 14], "9": [14, 17, 17, 15, 1, 1, 14], ":": [0, 0, 1, 0, 1, 0, 0],
+        "A": [14, 17, 17, 31, 17, 17, 17], "P": [30, 17, 17, 30, 16, 16, 16], "M": [17, 27, 21, 21, 17, 17, 17], "-": [0, 0, 0, 7, 0, 0, 0], "°": [7, 5, 7, 0, 0, 0, 0]]  // as DotClock.qml
+    static func across(_ c: Character) -> Int { c == ":" ? 1 : c == "-" || c == "°" ? 3 : 5 }
+    static func units(_ text: String) -> CGFloat { text.reduce(-1.6) { $0 + CGFloat(across($1)) * 1.3 + 1.3 } }  // how many dots wide
     func path(in rect: CGRect) -> Path {
         var p = Path(), x = rect.minX
         for c in text {
-            let across = c == ":" ? 1 : 5
-            for (row, bits) in (Self.shapes[c] ?? []).enumerated() { for n in 0..<across where (all && c != ":") || bits >> (across - 1 - n) & 1 == 1 { p.addEllipse(in: CGRect(x: x + CGFloat(n) * dot * 1.3, y: rect.minY + CGFloat(row) * dot * 1.3, width: dot, height: dot)) } }
-            x += dot * (c == ":" ? 2.6 : 7.8)
+            let across = Self.across(c)
+            for (row, bits) in (Self.shapes[c] ?? []).enumerated() { for n in 0..<across where (all && c != ":" && c != "°") || bits >> (across - 1 - n) & 1 == 1 { p.addEllipse(in: CGRect(x: x + CGFloat(n) * dot * 1.3, y: rect.minY + CGFloat(row) * dot * 1.3, width: dot, height: dot)) } }
+            x += dot * (CGFloat(across) * 1.3 + 1.3)
         }
         return p
     }
@@ -133,6 +135,18 @@ struct DotClock: View {
                 else { Dots(text: text, dot: dot).fill(Color.white) }
             }
         }.frame(width: wide, height: high, alignment: .topLeading)
+    }
+}
+
+// Dots that don't count by themselves: the time of day (drawn again each minute), the temperature, the days of a countdown
+struct Still: View {
+    let text: String, dot: CGFloat
+    var unlit = true
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if unlit { Dots(text: text, dot: dot, all: true).fill(Color.white.opacity(0.12)) }
+            Dots(text: text, dot: dot).fill(Color.white)
+        }.frame(width: Dots.units(text) * dot, height: dot * 8.8, alignment: .topLeading)
     }
 }
 

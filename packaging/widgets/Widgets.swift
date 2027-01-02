@@ -38,14 +38,14 @@ struct Teller: TimelineProvider {
             var turns: [Date] = [], next = first.date.addingTimeInterval(first.said == nil ? 300 : 1800)
             if let items = first.said?.items, kind == "calendar" {
                 turns = items.flatMap { [$0.start, $0.end] }.compactMap { $0.map(Date.init(timeIntervalSince1970:)) } + [Calendar.current.startOfDay(for: first.date).addingTimeInterval(86400)]
-            } else if kind == "clock" {  // a moment for each minute of the next hour, so the time moves on
+            } else if kind == "clock" || kind == "time" {  // a moment for each minute of the next hour, so the time moves on
                 let minute = Calendar.current.dateInterval(of: .minute, for: first.date)?.start ?? first.date
                 turns = (1...60).map { minute.addingTimeInterval(Double($0) * 60) }; next = minute.addingTimeInterval(3600)
             } else if let until = first.said?.until, first.said?.running == true {
                 let end = Date(timeIntervalSince1970: until / 1000)
                 turns = [end, end - 599, end - 3599]; next = max(end, first.date).addingTimeInterval(5)  // the clock has a digit fewer from there
             }
-            let later = Set(turns).filter { $0 > first.date && $0 < next }.sorted().prefix(kind == "clock" ? 60 : 20).map { Moment(date: $0, said: first.said, pictures: first.pictures) }
+            let later = Set(turns).filter { $0 > first.date && $0 < next }.sorted().prefix(kind == "clock" || kind == "time" ? 60 : 20).map { Moment(date: $0, said: first.said, pictures: first.pictures) }
             completion(Timeline(entries: [first] + later, policy: .after(next)))
         }
     }
@@ -100,6 +100,10 @@ struct Board: View {
                 RadialGradient(stops: [.init(color: c.dim(glow), location: 0), .init(color: c.dim(glow * 0.5), location: 0.45), .init(color: c.dim(glow * 0.1), location: 1)], center: UnitPoint(x: 0.06, y: 1), startRadius: 0, endRadius: reach)
                 if kind == "call", said.inCall == true { RadialGradient(colors: [Color(0x34ad6b).opacity(0.8 * min(1, glow)), Color(0x1a6640).opacity(0)], center: .bottomTrailing, startRadius: 0, endRadius: w * 0.7) }
                 LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0), location: 0.8)], startPoint: .top, endPoint: .bottom)
+                if kind == "cover", let data = now.pictures[said.art ?? ""], let picture = NSImage(data: data) {
+                    Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill).frame(width: w, height: h).clipped()
+                    LinearGradient(stops: [.init(color: .black.opacity(0), location: 0.3), .init(color: .black.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
+                }
             }.frame(width: w, height: h)
         }
     }
@@ -109,16 +113,15 @@ struct Board: View {
         else {
             switch kind {
             case "music": if small { smallMusic(room) } else { music(room) }
+            case "cover": square(room)
             case "call": if small { smallCall(room) } else { call(room) }
             case "focus": focus(room)
             case "calendar": agenda(room)
             case "clock": clock(room)
-            case "habits": habits(room)
+            case "time": time(room)
+            case "forecast": sky(room)
             case "countdown": countdown(room)
-            case "water": water(room)
             case "moon": moon(room)
-            case "notes": notes(room)
-            case "reading": reading(room)
             default: list(room)
             }
         }
@@ -130,18 +133,21 @@ struct Board: View {
         let setup = said.status == "setup"
         let trouble = ["refused": ("Sign-in refused", "Try again in the notch"), "offline": ("No connection", "The server didn't answer"), "checking": ("Checking…", "")][said.status ?? ""]
         switch kind {
-        case "music": return (said.title ?? "").isEmpty ? ("Nothing playing", "Play something and it shows up here") : nil
+        case "music", "cover": return (said.title ?? "").isEmpty ? ("Nothing playing", "Play something and it shows up here") : nil
         case "call": return said.inCall == true ? nil : ["setup": ("Discord isn't set up", "See Settings in the notch"), "offline": ("Discord isn't running", "Calls show up here once it is"), "connect": ("Discord is running", "Connect it in the notch")][said.status ?? ""] ?? ("No call right now", "Join one and it shows up here")
         case "todo": return items.isEmpty ? ("Nothing to do", "Add something in the notch") : nil
-        case "mail": return said.off == true ? ("Mail is off", "It's turned off in the notch") : !items.isEmpty ? nil : setup ? ("No mail yet", "Run cc-notch mail-setup") : trouble ?? ("All read", "New mail shows up here")
-        case "habits": return items.isEmpty ? ("No habits yet", "In a terminal: cc-notch habit Stretch") : nil
-        case "countdown": return items.isEmpty ? ("Nothing to count down to", "In a terminal: cc-notch countdown Trip 1 March") : nil
-        case "reading": return items.isEmpty ? ("What are you reading?", "In a terminal: cc-notch book <title>") : nil
-        case "calendar": return said.off == true ? ("The calendar is off", "It's turned off in the notch") : !items.isEmpty ? nil : setup ? ("No calendar yet", "Run cc-notch calendar-setup") : trouble ?? ("Nothing coming up", "")
+        case "countdown": return items.isEmpty ? ("Nothing to count down to", "Add one in the notch") : nil
+        case "forecast": return said.weather == nil ? ("No weather yet", "Set a place in the notch") : nil
+        case "calendar":
+            if said.off == true { return ("The calendar is off", "It's turned off in the notch") }
+            if !items.isEmpty { return nil }
+            if setup { return ("No calendar yet", "Run cc-notch calendar-setup") }
+            if let trouble { return trouble }
+            return family == .systemMedium ? nil : ("Nothing coming up", "")  // the wide one still has its month
         default: return nil
         }
     }
-    var icon: String { ["music": "view-media-track", "call": "call-start", "focus": "chronometer", "todo": "view-task", "mail": "mail-message", "calendar": "view-calendar", "clock": "weather-few-clouds", "habits": "emblem-favorite", "countdown": "hourglass", "water": "drop", "moon": "moon", "notes": "note", "reading": "book"][kind] ?? "" }
+    var icon: String { ["music": "view-media-track", "cover": "view-media-track", "call": "call-start", "focus": "chronometer", "todo": "view-task", "calendar": "view-calendar", "clock": "weather-few-clouds", "time": "chronometer", "forecast": "weather-few-clouds", "countdown": "hourglass", "moon": "moon"][kind] ?? "" }
     @ViewBuilder func empty(_ top: String, _ below: String) -> some View {
         let sign = Glyph(source: icon, size: small ? 20 : 24).frame(width: small ? 42 : 54, height: small ? 42 : 54).background(Circle().fill(raised))
         let words = VStack(alignment: .leading, spacing: 3) {
@@ -194,14 +200,28 @@ struct Board: View {
         VStack(alignment: .leading, spacing: 0) { cover(room.height - 78); Spacer(minLength: 0); names; Spacer(minLength: 0); keys(32) }
     }
     func music(_ room: CGSize) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 14) {
-                cover(room.height - 32)
-                VStack(alignment: .leading, spacing: 0) { names; Spacer(minLength: 0); keys(34).padding(.leading, -7) }.padding(.vertical, 2)
-                Spacer(minLength: 0)
-            }.frame(height: room.height - 32)
+        HStack(spacing: 14) {
+            cover(room.height)
+            VStack(alignment: .leading, spacing: 0) {
+                names; Spacer(minLength: 0)
+                keys(32).frame(maxWidth: .infinity)  // in the middle of the line under them
+                if let length = said.length, length > 0 { progress(length).padding(.top, 2) }
+            }
+        }
+    }
+    // The same, square: the cover is the background (see `light`), the song and the buttons over it
+    func square(_ room: CGSize) -> some View {
+        let playing = said.playing == true
+        return VStack(alignment: .leading, spacing: 0) {
+            if now.pictures[said.art ?? ""] == nil { Spacer(minLength: 0); Glyph(source: "view-media-track", size: 36, tint: faint).frame(maxWidth: .infinity) }
             Spacer(minLength: 0)
-            if let length = said.length, length > 0 { progress(length) }
+            Text(said.title ?? "").font(font(13, .semibold)).lineLimit(1)
+            Text(said.artist ?? "").font(font(12)).foregroundStyle(faint).lineLimit(1)
+            HStack(spacing: 6) {
+                round("media-skip-backward-symbolic", "Previous", Press("music", "previous"), 30, glyph: 18, plain: true)
+                round(playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic", playing ? "Pause" : "Play", Press("music", "toggle"), 30, glyph: 19, plain: true)
+                round("media-skip-forward-symbolic", "Next", Press("music", "next"), 30, glyph: 18, plain: true)
+            }.frame(maxWidth: .infinity).padding(.top, 2)
         }
     }
     @ViewBuilder func progress(_ length: Double) -> some View {
@@ -261,7 +281,7 @@ struct Board: View {
     @ViewBuilder func focus(_ room: CGSize) -> some View {
         let length = said.length ?? 1500, end = Date(timeIntervalSince1970: (said.until ?? 0) / 1000), going = said.running == true && end > now.date
         let left = going ? end.timeIntervalSince(now.date) : said.running == true ? 0 : said.left ?? length, started = said.started == true
-        let dot = min(small ? 5 : 5.4, (small ? room.width : room.width - 116) / Dots.units(DotClock.text(left)))
+        let dot = min(small ? 5 : 6.2, (small ? room.width : room.width - 112) / Dots.units(DotClock.text(left)))
         let clock = VStack(alignment: .leading, spacing: 8) {
             DotClock(seconds: left, dot: dot, counts: going ? now.date...end : nil)
             Text(going ? "Until " + end.formatted(date: .omitted, time: .shortened) : said.running == true ? "Done" : started ? "Paused" : small ? "Ready" : "Minutes to focus for").font(font(12)).foregroundStyle(faint).lineLimit(1)
@@ -270,14 +290,14 @@ struct Board: View {
         if small {
             VStack(alignment: .leading, spacing: 0) {
                 clock.padding(.top, 4); Spacer(minLength: 0)
-                HStack(spacing: 8) { pill(sign, name, Press("focus", "toggle"), on: true, height: 38, words: !started); if started { round("view-refresh", "Start over", Press("focus", "reset"), 38, glyph: 18) } }
+                HStack(spacing: 8) { pill(sign, name, Press("focus", "toggle"), height: 38, words: !started); if started { round("view-refresh", "Start over", Press("focus", "reset"), 38, glyph: 18) } }
             }
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 8) {
                     clock; Spacer(minLength: 0)
                     if started { round("view-refresh", "Start over", Press("focus", "reset"), 38, glyph: 18) }
-                    round(sign, name, Press("focus", "toggle"), 56, glyph: 24, on: true)
+                    round(sign, name, Press("focus", "toggle"), 48, glyph: 20)  // soft, as in the notch's own widget
                 }
                 Spacer(minLength: 0)
                 if started {
@@ -288,7 +308,7 @@ struct Board: View {
         }
     }
 
-    // ---- to-do and mail
+    // ---- to-do
     func head(_ title: String, _ count: Int, dot: Bool = false) -> some View {
         HStack(spacing: 8) {
             Glyph(source: icon, size: 16).frame(width: 34, height: 26).background(Capsule().fill(raised)).overlay(alignment: .topTrailing) { if dot { Circle().fill(stop).frame(width: 7, height: 7).padding(.top, 3).padding(.trailing, 6) } }
@@ -299,11 +319,11 @@ struct Board: View {
         }.frame(height: 26)
     }
     func list(_ room: CGSize) -> some View {
-        let least: CGFloat = kind == "mail" ? 43 : small ? 38 : 40, space = room.height - 32 + 5, fit = max(1, Int((space + 0.5) / (least + 5)))
+        let least: CGFloat = small ? 38 : 40, space = room.height - 32 + 5, fit = max(1, Int((space + 0.5) / (least + 5)))
         let high = min(least + 8, space / CGFloat(fit) - 5)  // they share what's left over
         return VStack(alignment: .leading, spacing: 6) {
-            head(kind == "mail" ? "Mail" : "To-do", kind == "mail" ? said.unread ?? 0 : items.count - (said.done ?? 0), dot: kind == "mail" && (said.unread ?? 0) > 0)
-            VStack(spacing: 5) { ForEach(Array(items.prefix(fit).enumerated()), id: \.offset) { _, item in if kind == "mail" { letter(item, high) } else { task(item, high) } } }
+            head("To-do", items.count - (said.done ?? 0))
+            VStack(spacing: 5) { ForEach(Array(items.prefix(fit).enumerated()), id: \.offset) { _, item in task(item, high) } }
         }
     }
     func task(_ item: Said.Item, _ high: CGFloat) -> some View {
@@ -316,22 +336,6 @@ struct Board: View {
             }.padding(.horizontal, small ? 9 : 12).frame(height: high).background(Capsule().fill(card))
         }.buttonStyle(.plain)
     }
-    func letter(_ item: Said.Item, _ high: CGFloat) -> some View {
-        Link(destination: link(item.id ?? "")) {
-            HStack(alignment: .top, spacing: 8) {
-                Circle().fill(accent).frame(width: 7, height: 7).padding(.top, 5)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 8) { Text(item.title ?? "").font(font(13, .semibold)).lineLimit(1); Spacer(minLength: 0); Text(item.time ?? "").font(font(11)).foregroundStyle(faint).lineLimit(1).fixedSize() }
-                    Text(item.text ?? "").font(font(12)).lineLimit(1)
-                }
-            }.padding(.horizontal, 10).frame(height: high).background(RoundedRectangle(cornerRadius: 12).fill(card))
-        }
-    }
-    func link(_ id: String) -> URL {
-        var c = URLComponents(); c.scheme = "ccnotch-widget"; c.host = "mail"; c.queryItems = [URLQueryItem(name: "id", value: id)]
-        return c.url ?? URL(string: "ccnotch-widget://mail")!
-    }
-
     // ---- calendar
     struct Line { let day: String?, item: Said.Item }
     // As many as there's room for, with the day above the first of each
@@ -344,7 +348,41 @@ struct Board: View {
         }
         return found
     }
-    func agenda(_ room: CGSize) -> some View {
+    @ViewBuilder func agenda(_ room: CGSize) -> some View {
+        if family == .systemMedium { beside(room) } else { column(room) }
+    }
+    var bright: Color { said.light == nil || said.light == "#555560" ? accent : shade.dim(1.6) }
+    func beside(_ room: CGSize) -> some View {
+        let half = (room.width - 14) / 2, fit = max(0, Int((room.height - 34 + 3) / 35))
+        return HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text("\(Calendar.current.component(.day, from: now.date))").font(font(26, .semibold)).foregroundStyle(bright)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(now.date.formatted(.dateTime.weekday(.wide))).font(font(12, .semibold)).lineLimit(1)
+                        Text(now.date.formatted(.dateTime.month(.wide))).font(font(10)).foregroundStyle(faint).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }.frame(height: 30)
+                if items.isEmpty { Text("Nothing coming up").font(font(11)).foregroundStyle(faint) }
+                VStack(alignment: .leading, spacing: 3) { ForEach(Array(items.prefix(fit).enumerated()), id: \.offset) { _, item in brief(item) } }
+                Spacer(minLength: 0)
+            }.frame(width: half)
+            Month(today: now.date, dots: Set(said.dots ?? []), tint: bright, face: font).frame(width: half, height: room.height)
+        }
+    }
+    func brief(_ item: Said.Item) -> some View {
+        let on = item.whole != true && (item.start ?? 0) <= now.date.timeIntervalSince1970, name = day(item)
+        return HStack(spacing: 7) {
+            Capsule().fill(Color(hex: item.colour) ?? accent).frame(width: 3, height: 20)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title ?? "").font(font(11, .semibold)).lineLimit(1)
+                Text(name == "Today" ? when(item) : name + " · " + when(item)).font(font(9)).foregroundStyle(on ? Color.white : faint).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }.padding(.horizontal, 7).frame(height: 32).background(RoundedRectangle(cornerRadius: 9).fill(on ? raised : card))
+    }
+    func column(_ room: CGSize) -> some View {
         let titled = family == .systemLarge, high: CGFloat = small ? 42 : 38
         return VStack(alignment: .leading, spacing: 6) {
             if titled { head("Calendar", 0) }
@@ -388,78 +426,42 @@ struct Board: View {
         return clock(start) + (end > start ? " – " + clock(end) : "")
     }
     // ---- the small ones
-    var timeStyle: Date.FormatStyle {
-        let style = Date.FormatStyle().hour(.defaultDigits(amPM: .omitted)).minute()  // no AM or PM, so it's big enough to read
-        switch said.hours { case "24": return style.locale(Locale(identifier: "en_GB")); case "12": return style.locale(Locale(identifier: "en_US")); default: return style }
+    // 12 or 24 hours as set in the notch; "auto" is what this Mac uses
+    var twelve: Bool { said.hours == "12" || (said.hours ?? "auto") == "auto" && (DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "").contains("a") }
+    func hours(_ d: Date) -> String {
+        let c = Calendar.current, h = c.component(.hour, from: d), m = c.component(.minute, from: d), two = { (n: Int) in n < 10 ? "0\(n)" : "\(n)" }
+        return (twelve ? "\(h % 12 == 0 ? 12 : h % 12)" : two(h)) + ":" + two(m)
     }
-    @ViewBuilder func weather(_ big: Bool) -> some View {
-        if let w = said.weather {
-            VStack(alignment: big ? .trailing : .leading, spacing: 2) {
-                HStack(spacing: 5) { Glyph(source: w.icon ?? "", size: big ? 26 : 18); Text("\(w.temp ?? 0)°").font(font(big ? 26 : 16, .semibold)) }
-                Text(w.words ?? "").font(font(12)).lineLimit(1)
-                Text("H \(w.high ?? 0)°  L \(w.low ?? 0)°").font(font(11)).foregroundStyle(faint).lineLimit(1)
-                if big, let place = said.place, !place.isEmpty { Text(place).font(font(11)).foregroundStyle(faint).lineLimit(1) }
-            }
-        }
-    }
+    var half: String { Calendar.current.component(.hour, from: now.date) < 12 ? "AM" : "PM" }
     @ViewBuilder func clock(_ room: CGSize) -> some View {
-        let time = Text(now.date.formatted(timeStyle)).font(font(small ? 38 : 50, .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-        let date = Text(now.date.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(font(13)).foregroundStyle(faint).lineLimit(1)
-        if small { VStack(alignment: .leading, spacing: 2) { time; date; Spacer(minLength: 0); weather(false) } }
-        else { HStack(spacing: 10) { VStack(alignment: .leading, spacing: 2) { time; date }; Spacer(minLength: 0); weather(true) }.frame(maxHeight: .infinity) }
-    }
-    func heart(_ on: Bool, _ size: CGFloat, today: Bool) -> some View {
-        Glyph(source: on ? "emblem-favorite-filled" : "emblem-favorite", size: size, tint: on ? Color(0xff5a7a) : faint).opacity(on || today ? 1 : 0.45)
-    }
-    func habits(_ room: CGSize) -> some View {
-        let high: CGFloat = small ? 34 : 38, fit = max(1, Int((room.height - 32 + 5) / (high + 5)))
-        return VStack(alignment: .leading, spacing: 6) {
-            head("Habits", items.filter { $0.hearts?.last == true }.count)
-            VStack(spacing: 5) {
-                ForEach(Array(items.prefix(fit).enumerated()), id: \.offset) { _, h in
-                    HStack(spacing: 4) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(h.name ?? "").font(font(13, .semibold)).lineLimit(1)
-                            if (h.streak ?? 0) > 1, !small { Text("\(h.streak ?? 0) days in a row").font(font(10)).foregroundStyle(faint).lineLimit(1) }
-                        }
-                        Spacer(minLength: 4)
-                        if !small { ForEach(Array((h.hearts ?? []).dropLast().enumerated()), id: \.offset) { _, on in heart(on, 14, today: false).frame(width: 17) } }
-                        Button(intent: Press("habits", "toggle", h.id ?? "")) { heart(h.hearts?.last == true, 18, today: true).frame(width: 24, height: 24) }.buttonStyle(.plain).accessibilityLabel("Done today")
-                    }.padding(.leading, 12).padding(.trailing, 6).frame(height: high).background(RoundedRectangle(cornerRadius: 12).fill(card))
-                }
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .bottom, spacing: 6) { Still(text: hours(now.date), dot: 4.4); if twelve { Still(text: half, dot: 2) } }
+                Text(now.date.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(font(13)).foregroundStyle(faint).lineLimit(1)
             }
-        }
+            Spacer(minLength: 0)
+            if let w = said.weather { HStack(spacing: 8) { Glyph(source: w.icon ?? "", size: 30); Still(text: "\(w.temp ?? 0)°", dot: 3.4) } }  // only its icon and the temperature
+            else if (said.place ?? "").isEmpty { Text("For the weather, set a place in the notch").font(font(11)).foregroundStyle(faint).multilineTextAlignment(.trailing).frame(width: 100) }
+        }.frame(maxHeight: .infinity)
+    }
+    func time(_ room: CGSize) -> some View {
+        let text = hours(now.date), dot = min(text.count > 4 ? 3.6 : 4.4, room.width / Dots.units(text))
+        return VStack(spacing: 12) {
+            Still(text: text, dot: dot)
+            HStack(spacing: 8) { if twelve { Still(text: half, dot: 2) }; Text(now.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(font(13)).foregroundStyle(faint).lineLimit(1) }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    func sky(_ room: CGSize) -> some View {
+        let w = said.weather, text = "\(w?.temp ?? 0)°"
+        return VStack(spacing: 14) { Glyph(source: w?.icon ?? "", size: 46); Still(text: text, dot: min(text.count > 3 ? 4 : 5, room.width / Dots.units(text)), unlit: false) }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     func countdown(_ room: CGSize) -> some View {
-        let first = items.first, days = first?.days ?? 0
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .bottom, spacing: 10) {
-                Text("\(days)").font(font(small ? 40 : 46, .semibold)).monospacedDigit().fixedSize()
-                if !small { Text(days == 0 ? "Today" : days == 1 ? "day until" : "days until").font(font(12)).foregroundStyle(faint) }
-            }
-            Text(first?.name ?? "").font(font(small ? 14 : 17, .semibold)).lineLimit(2)
-            if small { Text(days == 0 ? "Today" : days == 1 ? "day to go" : "days to go").font(font(11)).foregroundStyle(faint) }
-            Spacer(minLength: 0)
-            if !small, items.count > 1 { Text(items.dropFirst().prefix(2).map { "\($0.name ?? "") in \($0.days ?? 0) \($0.days == 1 ? "day" : "days")" }.joined(separator: "  ·  ")).font(font(12)).foregroundStyle(faint).lineLimit(1) }
-        }
-    }
-    func water(_ room: CGSize) -> some View {
-        let had = said.glasses ?? 0, goal = max(1, said.goal ?? 8), size: CGFloat = small ? 16 : goal > 10 ? 20 : 24, across = max(1, Int((room.width + 2) / (size + 2)))
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack { Text("Water").font(font(14, .semibold)); Spacer(minLength: 0); Text("\(had) of \(goal)").font(font(13)).foregroundStyle(faint) }
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(stride(from: 0, to: max(goal, had), by: across)), id: \.self) { row in
-                    HStack(spacing: 2) { ForEach(row..<min(row + across, max(goal, had)), id: \.self) { i in Glyph(source: i < had ? "drop-filled" : "drop", size: size, tint: i < had ? Color(0x5ac8fa) : faint).opacity(i < had ? 1 : 0.5) } }
-                }
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                if !small { Text(had >= goal ? "That's all of them today" : "\(goal - had) more to go").font(font(12)).foregroundStyle(faint).lineLimit(1) }
-                Spacer(minLength: 0)
-                round("list-remove", "One less", Press("water", "less"), 32, glyph: 16)
-                round("list-add", "A glass", Press("water", "add"), 32, glyph: 16, on: true)
-            }
-        }
+        let first = items.first, days = first?.days ?? 0, text = "\(days)"
+        return VStack(spacing: 4) {
+            Still(text: text, dot: min(text.count > 2 ? 5 : 6.4, room.width / Dots.units(text)), unlit: false)
+            Text(days == 0 ? "today" : days == 1 ? "day" : "days").font(font(13)).foregroundStyle(faint).padding(.top, 6)
+            Text(first?.name ?? "").font(font(15, .semibold)).multilineTextAlignment(.center).lineLimit(2).padding(.top, 6)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     @ViewBuilder func moon(_ room: CGSize) -> some View {
         let size = min(small ? room.height - 50 : room.height, small ? room.width : 110)
@@ -471,27 +473,33 @@ struct Board: View {
         if small { VStack(alignment: .leading, spacing: 6) { Disc(part: said.part ?? 0).frame(width: size, height: size); words } }
         else { HStack(spacing: 18) { Disc(part: said.part ?? 0).frame(width: size, height: size); words; Spacer(minLength: 0) }.frame(maxHeight: .infinity) }
     }
-    func notes(_ room: CGSize) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            head("Notes", 0)
-            Text((said.text ?? "").isEmpty ? "In a terminal: cc-notch note <text>" : said.text ?? "").font(font(small ? 12 : 14)).foregroundStyle((said.text ?? "").isEmpty ? faint : Color.white).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+}
+
+// This month, Monday first, today ringed and a dot under each day that has something
+struct Month: View {
+    let today: Date, dots: Set<String>, tint: Color, face: (CGFloat, Font.Weight) -> Font
+    var body: some View {
+        let c = Calendar(identifier: .gregorian), parts = c.dateComponents([.year, .month, .day], from: today)
+        let start = c.date(from: DateComponents(year: parts.year, month: parts.month, day: 1)) ?? today
+        let days = c.range(of: .day, in: .month, for: today)?.count ?? 30, first = (c.component(.weekday, from: start) + 5) % 7, weeks = (first + days + 6) / 7
+        GeometryReader { g in
+            let cell = g.size.width / 7, row = min(22, (g.size.height - 12) / CGFloat(weeks))
+            VStack(spacing: 0) {
+                HStack(spacing: 0) { ForEach(0..<7, id: \.self) { i in Text(["M", "T", "W", "T", "F", "S", "S"][i]).font(face(9, .semibold)).foregroundStyle(faint).frame(width: cell, height: 12) } }
+                ForEach(0..<weeks, id: \.self) { w in
+                    HStack(spacing: 0) { ForEach(0..<7, id: \.self) { d in day(w * 7 + d - first + 1, days, parts, cell, row) } }
+                }
+            }
         }
     }
-    @ViewBuilder func reading(_ room: CGSize) -> some View {
-        let book = items.first, high = room.height, wide = high * 2 / 3
-        let picture = ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(raised)
-            if let data = now.pictures[book?.cover ?? ""], let p = NSImage(data: data) { Image(nsImage: p).resizable().aspectRatio(contentMode: .fill).frame(width: wide, height: high).clipShape(RoundedRectangle(cornerRadius: 6)) }
-            else { Glyph(source: "book", size: 26, tint: faint) }
-        }.frame(width: wide, height: high)
-        let words = VStack(alignment: .leading, spacing: 3) {
-            Text(book?.title ?? "").font(font(small ? 13 : 15, .semibold)).lineLimit(small ? 3 : 2)
-            if let author = book?.author, !author.isEmpty { Text(author).font(font(12)).foregroundStyle(faint).lineLimit(1) }
-            if !small, items.count > 1 { Text("Next: " + items.dropFirst().map { $0.title ?? "" }.joined(separator: ", ")).font(font(11)).foregroundStyle(faint).lineLimit(1) }
-            Spacer(minLength: 0)
-            pill("", "Done", Press("reading", "remove", book?.id ?? ""), height: 30).frame(width: 80)
-        }
-        if small { words } else { HStack(spacing: 14) { picture; words; Spacer(minLength: 0) } }
+    func day(_ n: Int, _ days: Int, _ parts: DateComponents, _ cell: CGFloat, _ row: CGFloat) -> some View {
+        let real = n >= 1 && n <= days, now = real && n == parts.day, ring = min(18, row - 1)
+        let iso = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, n)
+        return ZStack(alignment: .top) {
+            if now { Circle().fill(tint).frame(width: ring, height: ring) }
+            if real { Text("\(n)").font(face(row < 20 ? 9 : 10, now ? .bold : .regular)).foregroundStyle(now || n >= (parts.day ?? 0) ? Color.white : faint).frame(height: ring) }
+            if real, dots.contains(iso) { Circle().fill(now ? Color.white : faint).frame(width: 3, height: 3).offset(y: min(17, row - 3)) }
+        }.frame(width: cell, height: row, alignment: .top)
     }
 }
 
@@ -517,24 +525,23 @@ func board(_ kind: String, _ name: String, _ about: String, _ sizes: [WidgetFami
     StaticConfiguration(kind: kind, provider: Teller(kind: kind)) { Board(kind: kind, now: $0) }
         .configurationDisplayName(name).description(about).supportedFamilies(sizes).contentMarginsDisabled()
 }
-struct MusicWidget: Widget { var body: some WidgetConfiguration { board("music", "Music", "What's playing, with the buttons", [.systemSmall, .systemMedium]) } }
-struct CallWidget: Widget { var body: some WidgetConfiguration { board("call", "Call", "Who is in your Discord call, mute and deafen", [.systemSmall, .systemMedium]) } }
-struct FocusWidget: Widget { var body: some WidgetConfiguration { board("focus", "Focus", "The focus timer", [.systemSmall, .systemMedium]) } }
-struct TodoWidget: Widget { var body: some WidgetConfiguration { board("todo", "To-do", "Your to-do list", [.systemSmall, .systemMedium, .systemLarge]) } }
-struct MailWidget: Widget { var body: some WidgetConfiguration { board("mail", "Mail", "Your unread mail", [.systemMedium, .systemLarge]) } }
-struct ClockWidget: Widget { var body: some WidgetConfiguration { board("clock", "Clock", "The time, the date and the weather", [.systemSmall, .systemMedium]) } }
-struct HabitsWidget: Widget { var body: some WidgetConfiguration { board("habits", "Habits", "A heart for every day you did it", [.systemSmall, .systemMedium, .systemLarge]) } }
-struct CountdownWidget: Widget { var body: some WidgetConfiguration { board("countdown", "Countdown", "Days until the trip, the exam or the birthday", [.systemSmall, .systemMedium]) } }
-struct WaterWidget: Widget { var body: some WidgetConfiguration { board("water", "Water", "Glasses of water today", [.systemSmall, .systemMedium]) } }
-struct MoonWidget: Widget { var body: some WidgetConfiguration { board("moon", "Moon", "Tonight's moon", [.systemSmall, .systemMedium]) } }
-struct NotesWidget: Widget { var body: some WidgetConfiguration { board("notes", "Notes", "A note on the desktop", [.systemSmall, .systemMedium, .systemLarge]) } }
-struct ReadingWidget: Widget { var body: some WidgetConfiguration { board("reading", "Reading", "What you're reading, with its cover", [.systemSmall, .systemMedium]) } }
-struct CalendarWidget: Widget { var body: some WidgetConfiguration { board("calendar", "Calendar", "What's coming up in your calendars", [.systemSmall, .systemMedium, .systemLarge]) } }
+// One size each, the same as the notch's own widgets on Plasma and Windows: FAMILY in widgets.py
+struct MusicWidget: Widget { var body: some WidgetConfiguration { board("music", "Music", "What's playing, with the buttons", [.systemMedium]) } }
+struct CoverWidget: Widget { var body: some WidgetConfiguration { board("cover", "Music Square", "What's playing, on its cover, with the buttons", [.systemSmall]) } }
+struct CallWidget: Widget { var body: some WidgetConfiguration { board("call", "Call", "Who is in your Discord call, mute and deafen", [.systemMedium]) } }
+struct FocusWidget: Widget { var body: some WidgetConfiguration { board("focus", "Focus", "The focus timer", [.systemMedium]) } }
+struct TodoWidget: Widget { var body: some WidgetConfiguration { board("todo", "To-do", "Your to-do list", [.systemLarge]) } }
+struct CalendarWidget: Widget { var body: some WidgetConfiguration { board("calendar", "Calendar", "What's coming up, beside the month", [.systemMedium]) } }
+struct ClockWidget: Widget { var body: some WidgetConfiguration { board("clock", "Clock", "The time, the date and the weather", [.systemMedium]) } }
+struct TimeWidget: Widget { var body: some WidgetConfiguration { board("time", "Time", "Only the time, small", [.systemSmall]) } }
+struct ForecastWidget: Widget { var body: some WidgetConfiguration { board("forecast", "Weather", "Only the weather, small", [.systemSmall]) } }
+struct CountdownWidget: Widget { var body: some WidgetConfiguration { board("countdown", "Countdown", "Days until the trip, the exam or the birthday", [.systemSmall]) } }
+struct MoonWidget: Widget { var body: some WidgetConfiguration { board("moon", "Moon", "Tonight's moon", [.systemMedium]) } }
 
 @main
 struct All: WidgetBundle {
-    var body: some Widget { MusicWidget(); CallWidget(); FocusWidget(); TodoWidget(); MailWidget(); CalendarWidget(); More().body }
+    var body: some Widget { MusicWidget(); CoverWidget(); CallWidget(); FocusWidget(); TodoWidget(); CalendarWidget(); More().body }
 }
 struct More: WidgetBundle {  // a bundle's body takes at most ten
-    var body: some Widget { ClockWidget(); HabitsWidget(); CountdownWidget(); WaterWidget(); MoonWidget(); NotesWidget(); ReadingWidget() }
+    var body: some Widget { ClockWidget(); TimeWidget(); ForecastWidget(); CountdownWidget(); MoonWidget() }
 }

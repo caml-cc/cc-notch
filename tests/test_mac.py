@@ -19,6 +19,11 @@ class Later:
     def __init__(self): self.waiting = []
     def run(self, fn, cb): self.waiting.append(cb)
 
+def plasmoids_digits():
+    """DotClock.qml's letters, as the Mac's widgets must draw them too."""
+    found = re.search(r"shapes: \(\{(.*?)\}\)", (Path(__file__).parents[1] / "src/ui/DotClock.qml").read_text(), re.S).group(1)
+    return {k: json.loads(v) for k, v in re.findall(r'"(.)": (\[[^]]*\])', found)}
+
 class MacTest(Base):
     def setUp(self):
         super().setUp(); self.ran = []; self.say = {}; real = plat_mac.out; self.addCleanup(setattr, plat_mac, "out", real)
@@ -67,8 +72,8 @@ class MacTest(Base):
         self.assertEqual(len(desk.did), 1)
     def test_native_widgets_hear_only_what_is_news(self):
         w, desk, sent = self.native(); sent.clear(); w.answer("todo"); w.tell("todo"); w.timer.stop(); w.send(); self.assertEqual(sent, [])  # it already has that
-        desk.now = "two"; w.tell("todo"); w.tell("mail"); w.timer.stop(); w.send(); self.assertEqual(sent, [("mail", "todo")]); desk.now = "three"; w.tell("mail"); w.timer.stop(); w.send(); self.assertEqual(len(sent), 1); self.assertGreater(w.timer.interval(), 200000)  # mail waits
-        desk.themed.emit(); w.send(); self.assertEqual(sent[1:], [("mail",)])  # but not for a new look
+        desk.now = "two"; w.tell("todo"); w.tell("calendar"); w.timer.stop(); w.send(); self.assertEqual(sent, [("calendar", "todo")]); desk.now = "three"; w.tell("calendar"); w.timer.stop(); w.send(); self.assertEqual(len(sent), 1); self.assertGreater(w.timer.interval(), 200000)  # the calendar waits
+        desk.themed.emit(); w.send(); self.assertEqual(sent[1:], [("calendar",)])  # but not for a new look
     def test_lyrics_and_speaking_cost_no_redraw(self):
         w, desk, sent = self.native(); sent.clear(); now = {"title": "Song", "line": "one", "v": "1", "people": [{"name": "Noor", "speaking": False}]}; desk.text = lambda kind: json.dumps(now)
         self.assertEqual(json.loads(w.answer("music")), {"title": "Song", "people": [{"name": "Noor"}]}); now |= {"line": "two", "v": "2", "people": [{"name": "Noor", "speaking": True}]}; w.tell("music"); w.timer.stop(); w.send(); self.assertEqual(sent, [])
@@ -79,6 +84,14 @@ class MacTest(Base):
         self.assertEqual((here / "Art.swift").read_text(), art.icons(), "run packaging/widgets/art.py"); look = (here / "Look.swift").read_text(); digits = {c: r for c, r in art.digits().items() if c in "0123456789:"}; self.assertEqual(len(digits), 11)  # AM and PM are only for the notch's own widgets
         for c, rows in digits.items(): self.assertIn(f'"{c}": {rows}', look)
         for name in re.findall(r'"((?:media|audio|microphone|call|view|mail|dialog)-[a-z-]+|chronometer)"', look + (here / "Widgets.swift").read_text()): self.assertIn(f'"{name}": [', art.icons()) if name != "mail-setup" else None
+    def test_native_widgets_are_the_others_in_the_same_sizes(self):
+        import plasmoids, widgets
+        swift = (Path(__file__).parents[1] / "packaging/widgets/Widgets.swift").read_text(); made = re.findall(r'struct (\w+): Widget \{ var body: some WidgetConfiguration \{ board\("(\w+)", "[^"]*", "[^"]*", \[\.system(\w+)\]\)', swift)
+        self.assertEqual({k: f.lower() for _, k, f in made}, {k: widgets.FAMILY.get(k, "medium") for k in plasmoids.KINDS if k != "photos"})  # photos can't be: the sandbox can't read the folder
+        bundles = " ".join(re.findall(r"struct \w+: WidgetBundle \{[^\n]*\n    var body: some Widget \{ (.*) \}", swift)); self.assertEqual(sorted(re.findall(r"(\w+Widget)\(\)", bundles)), sorted(n for n, _, _ in made))
+        for half in re.findall(r"struct \w+: WidgetBundle \{[^\n]*\n    var body: some Widget \{ (.*) \}", swift): self.assertLessEqual(half.count("()"), 10)  # a bundle takes ten at most
+        look = (Path(__file__).parents[1] / "packaging/widgets/Look.swift").read_text()
+        for c in "APM-°": self.assertIn(f'"{c}": {json.dumps(plasmoids_digits()[c])}', look)
     def test_widgets_sit_on_the_desktop(self):
         did = {}
         class Ns:
