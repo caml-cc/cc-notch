@@ -16,7 +16,7 @@ Item {
     signal grabbed
     signal dragged
     signal dropped
-    readonly property bool list: ["todo", "messages", "mail", "calendar", "habits"].includes(kind)
+    readonly property bool list: ["todo", "calendar"].includes(kind)
     readonly property color faint: "#a8ffffff"
     // The notch's own look and its settings (theme() in widgets.py), the last there were while it's away
     readonly property real contrast: (held.contrast ?? 100) / 100
@@ -30,16 +30,16 @@ Item {
     readonly property color dark: "#1c1c1e" // on white
     function dim(c, k) { return Qt.rgba(Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k), 1) }
     function hueOf(name) { let n = 0; for (const c of String(name)) n = (n * 31 + c.charCodeAt(0)) % 360; return n / 360 }
-    readonly property string words: !now ? missing : ["music", "cover", "song"].includes(kind) && !now.title ? "Nothing is playing" : kind === "call" && !now.inCall ? ({ setup: "Discord isn't set up. In a terminal, run: cc-notch discord-setup", offline: "Discord isn't running", connect: "Connect Discord in the notch" })[now.status] || "Not in a call"
-        : kind === "todo" && !now.items.length ? "Nothing to do" : kind === "messages" && !now.items.length ? "No new messages" : kind === "mail" && now.off ? "Mail is turned off in the notch" : kind === "mail" && !now.items.length ? ({ setup: "Mail isn't set up. In a terminal, run: cc-notch mail-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the mail server", checking: "Checking…" })[now.status] || "No unread mail"
+    readonly property string words: !now ? missing : ["music", "cover"].includes(kind) && !now.title ? "Nothing is playing" : kind === "call" && !now.inCall ? ({ setup: "Discord isn't set up. In a terminal, run: cc-notch discord-setup", offline: "Discord isn't running", connect: "Connect Discord in the notch" })[now.status] || "Not in a call"
+        : kind === "todo" && !now.items.length ? "Nothing to do"
         : kind === "calendar" && now.off ? "The calendar is turned off in the notch" : kind === "calendar" && !now.items.length ? ({ setup: "No calendar yet. In a terminal, run: cc-notch calendar-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the calendar server", checking: "Checking…" })[now.status] || "Nothing coming up"
-        : kind === "habits" && !now.items.length ? "Add habits in the notch, under Settings > More Settings > Widgets" : kind === "countdown" && !now.items.length ? "Add a countdown in the notch, under Settings > More Settings > Widgets" : kind === "photos" && !now.items.length ? "Put pictures in " + now.folder : ""
+        : kind === "forecast" && !now.weather ? "For the weather, set a place under Settings > More Settings > Widgets" : kind === "countdown" && !now.items.length ? "Add a countdown in the notch, under Settings > More Settings > Widgets" : kind === "photos" && !now.items.length ? "Put pictures in " + now.folder : ""
     // macOS's own sizes, on every system: small, medium and large. `FAMILY` in widgets.py says the same
-    readonly property string family: ["cover", "countdown"].includes(kind) ? "small" : ["song", "photos", "todo", "messages", "mail", "habits"].includes(kind) ? "large" : "medium"
+    readonly property string family: ["cover", "countdown", "time", "forecast"].includes(kind) ? "small" : ["photos", "todo"].includes(kind) ? "large" : "medium"
     implicitWidth: family === "small" ? 170 : 364; implicitHeight: family === "large" ? 382 : 170
 
     property real clock: Date.now()
-    Timer { interval: 1000; repeat: true; triggeredOnStart: true; running: card.visible && !!card.now && (["music", "song"].includes(card.kind) && !!card.now.playing || card.kind === "focus" && !!card.now.running || card.kind === "clock"); onTriggered: card.clock = Date.now() }
+    Timer { interval: 1000; repeat: true; triggeredOnStart: true; running: card.visible && !!card.now && (card.kind === "music" && !!card.now.playing || card.kind === "focus" && !!card.now.running || card.kind === "clock" || card.kind === "time"); onTriggered: card.clock = Date.now() }
     property var held: ({}) // the last there was, so that nothing trips while the notch goes away
     onNowChanged: { clock = Date.now(); if (now) held = now }
     function minutes(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, "0"); return (h ? h + ":" + two(m) : m) + ":" + two(s % 60) }
@@ -93,9 +93,10 @@ Item {
         property real corner: width / 2
         property int sharp: 240
         readonly property bool ready: pic.status === Image.Ready
-        Image { id: pic; anchors.fill: parent; source: round.source; asynchronous: true; visible: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: round.sharp }
-        Rectangle { id: shape; anchors.fill: parent; radius: round.corner; visible: false; layer.enabled: true }
-        MultiEffect { anchors.fill: parent; source: pic; visible: round.ready; maskEnabled: true; maskThresholdMin: .5; maskSpreadAtMin: 1; maskSource: shape }
+        Image { id: pic; anchors.fill: parent; source: round.source; asynchronous: true; visible: false; fillMode: Image.PreserveAspectCrop; sourceSize.width: round.sharp; smooth: true; mipmap: true }
+        // the mask is drawn at twice the size, so the rounded edge is soft rather than stepped
+        Rectangle { id: shape; anchors.fill: parent; radius: round.corner; visible: false; antialiasing: true; layer.enabled: true; layer.smooth: true; layer.textureSize: Qt.size(width * 2, height * 2) }
+        MultiEffect { anchors.fill: parent; source: pic; visible: round.ready; maskEnabled: true; maskThresholdMin: .5; maskSpreadAtMin: 1; maskSource: shape; layer.enabled: true; layer.smooth: true }
     }
 
     // Black at the top with a light in the far corner, as on the open notch
@@ -115,9 +116,9 @@ Item {
     MouseArea { anchors.fill: parent; enabled: card.movable; onPressed: card.grabbed(); onPositionChanged: card.dragged(); onReleased: card.dropped(); onCanceled: card.dropped() }
     property bool movable: false
 
-    Loader { anchors.fill: parent; anchors.margins: 16; active: !!card.now && !!card.held.v && (!card.words || ["todo", "photos"].includes(card.kind)); sourceComponent: ({ music: music, cover: square, song: big, call: call, focus: focus, todo: todo, messages: inbox, mail: inbox, calendar: agenda, clock: clockFace, habits: habits, photos: photos, countdown: countdown, water: water, moon: moon })[card.kind] || null }
+    Loader { anchors.fill: parent; anchors.margins: 16; active: !!card.now && !!card.held.v && (!card.words || ["todo", "photos"].includes(card.kind)); sourceComponent: ({ music: music, cover: square, call: call, focus: focus, todo: todo, calendar: agenda, clock: clockFace, time: timeFace, forecast: skyFace, photos: photos, countdown: countdown, moon: moon })[card.kind] || null }
     Column { visible: !!card.words; anchors.centerIn: parent; anchors.verticalCenterOffset: card.kind === "photos" && !!card.now ? -18 : 0; width: parent.width - 48; spacing: 10
-        Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 26; height: 26; tint: card.faint; source: ({ music: "view-media-track", cover: "view-media-track", song: "view-media-track", call: "call-start", focus: "chronometer", todo: "view-task", messages: "dialog-messages", mail: "mail-message", calendar: "view-calendar", habits: "emblem-favorite", photos: "image-x-generic", countdown: "hourglass" })[card.kind] || "" }
+        Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 26; height: 26; tint: card.faint; source: ({ music: "view-media-track", cover: "view-media-track", call: "call-start", focus: "chronometer", todo: "view-task", calendar: "view-calendar", forecast: "weather-few-clouds", photos: "image-x-generic", countdown: "hourglass" })[card.kind] || "" }
         T { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: card.faint; text: card.words } }
 
     Component { id: music
@@ -130,7 +131,7 @@ Item {
                 T { Layout.fillWidth: true; text: card.held.title; font.pixelSize: 15; font.weight: Font.DemiBold }
                 Fade { Layout.fillWidth: true; text: card.held.line || card.held.artist }
                 Item { Layout.fillHeight: true }
-                RowLayout { Layout.leftMargin: -7; spacing: 4
+                RowLayout { Layout.alignment: Qt.AlignHCenter; spacing: 10 // in the middle of the line under them
                     Btn { size: 32; bare: true; icon: "media-skip-backward-symbolic"; onHit: card.act("previous", "") }
                     Btn { size: 32; bare: true; glyph: .62; icon: card.held.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: card.act("toggle", "") }
                     Btn { size: 32; bare: true; icon: "media-skip-forward-symbolic"; onHit: card.act("next", "") } }
@@ -158,28 +159,6 @@ Item {
                     Btn { size: 30; bare: true; icon: "media-skip-backward-symbolic"; onHit: card.act("previous", "") }
                     Btn { size: 30; bare: true; glyph: .62; icon: card.held.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: card.act("toggle", "") }
                     Btn { size: 30; bare: true; icon: "media-skip-forward-symbolic"; onHit: card.act("next", "") } } } } }
-
-    // The same as music, big: the cover and the song at the top, the lyric large under them
-    Component { id: big
-        ColumnLayout { id: tall; spacing: 0
-            readonly property real at: Math.min(card.held.length || 1e9, Math.max(0, card.held.playing ? (card.clock - card.held.zero) / 1000 : card.held.at || 0))
-            RowLayout { spacing: 12
-                Rectangle { implicitWidth: 84; implicitHeight: 84; radius: 14; color: card.raised
-                    Glyph { visible: !face.ready; anchors.centerIn: parent; width: 30; height: 30; source: "view-media-track"; tint: card.faint }
-                    Round { id: face; anchors.fill: parent; corner: 14; source: card.held.art } }
-                ColumnLayout { Layout.fillWidth: true; spacing: 2
-                    T { Layout.fillWidth: true; text: card.held.title; font.pixelSize: 17; font.weight: Font.DemiBold }
-                    T { Layout.fillWidth: true; text: card.held.artist; font.pixelSize: 13; color: card.faint } } }
-            Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.topMargin: 20; clip: true
-                Fade { width: parent.width; size: 26; weight: Font.DemiBold; lines: 5; tint: card.held.line ? "white" : card.faint; text: card.held.line || (card.held.sung ? "…" : "") } }
-            Item { visible: card.held.length > 0; Layout.fillWidth: true; implicitHeight: 14
-                Line { anchors.verticalCenter: parent.verticalCenter; width: parent.width; part: tall.at / (card.held.length || 1) }
-                TapHandler { onTapped: p => card.act("seek", String(Math.round(p.position.x / parent.width * card.held.length))) }
-                HoverHandler { cursorShape: Qt.PointingHandCursor } }
-            RowLayout { Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 4; spacing: 16
-                Btn { size: 34; bare: true; icon: "media-skip-backward-symbolic"; onHit: card.act("previous", "") }
-                Btn { size: 34; bare: true; glyph: .62; icon: card.held.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: card.act("toggle", "") }
-                Btn { size: 34; bare: true; icon: "media-skip-forward-symbolic"; onHit: card.act("next", "") } } } }
 
     Component { id: call
         ColumnLayout { spacing: 8
@@ -209,11 +188,11 @@ Item {
             readonly property string shown: card.counted(timer.remaining)
             // the buttons stay where they are; only a third digit of minutes makes the dots a little smaller
             Column { x: timer.shown.length > 5 ? -4 : 0; y: 4; spacing: 8
-                DotClock { time: timer.shown; dot: timer.shown.length > 5 ? 3.9 : 4.6 }
+                DotClock { time: timer.shown; dot: timer.shown.length > 5 ? 5 : 6 }
                 T { font.pixelSize: 12; color: card.faint; text: card.held.running ? "Until " + Qt.formatTime(new Date(card.held.until), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : card.held.started ? "Paused" : "Minutes to focus for" } }
             Row { anchors.right: parent.right; y: 4; spacing: 8
                 Btn { visible: card.held.started; anchors.verticalCenter: parent.verticalCenter; size: 34; icon: "view-refresh"; Accessible.name: "Start over"; onHit: card.act("reset", "") }
-                Btn { size: 48; glyph: .42; on: true; icon: card.held.running ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: card.act("toggle", "") } }
+                Btn { size: 46; glyph: .4; icon: card.held.running ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: card.act("toggle", "") } }
             Line { visible: card.held.started; anchors.bottom: parent.bottom; anchors.bottomMargin: 6; width: parent.width; part: 1 - timer.remaining / card.held.length }
             RowLayout { visible: !card.held.started; anchors.bottom: parent.bottom; width: parent.width; spacing: 6; uniformCellSizes: true
                 Repeater { model: card.held.choices || [15, 25, 50]; Btn { required property int modelData; Layout.fillWidth: true; size: 30; label: modelData + (card.held.choices && card.held.choices.length > 4 ? "" : " min"); on: card.held.length === modelData * 60; onHit: card.act("pick", String(modelData)) } } } } }
@@ -293,22 +272,6 @@ Item {
                 Item { Layout.fillWidth: true; Layout.fillHeight: cal.side; implicitHeight: month.implicitHeight
                     Month { id: month; width: parent.width; room: cal.side ? parent.height : 0 } } } } }
 
-    Component { id: inbox
-        ColumnLayout { spacing: 8
-            readonly property bool mail: card.kind === "mail"
-            Head { title: parent.mail ? "Mail" : "Messages"; count: parent.mail ? card.held.unread : card.held.items.filter(i => i.new).length
-                Btn { visible: card.kind === "messages"; size: 24; label: "Clear"; onHit: card.act("clear", "") }
-                Btn { visible: card.kind === "mail"; size: 24; plain: true; icon: "view-refresh"; onHit: card.act("check", "") } }
-            ListView { Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 5; boundsBehavior: Flickable.StopAtBounds; model: card.held.items
-                delegate: Rectangle { id: note; required property var modelData; width: ListView.view.width; height: 50; radius: 12; color: up.hovered ? card.raised : card.row
-                    Rectangle { visible: card.kind === "mail" || !!note.modelData.new; x: 9; y: 13; width: 7; height: 7; radius: 3.5; color: card.accent }
-                    T { id: from; x: 24; y: 7; width: parent.width - 24 - when.implicitWidth - x; text: note.modelData.title; font.weight: Font.DemiBold }
-                    T { id: when; anchors.right: parent.right; anchors.rightMargin: 12; y: 9; text: note.modelData.time; font.pixelSize: 11; color: card.faint }
-                    T { x: 24; y: 26; width: parent.width - 36; text: note.modelData.text.replace(/\s+/g, " "); font.pixelSize: 12; color: card.faint }
-                    HoverHandler { id: up; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: card.act("open", note.modelData.id) }
-                    Accessible.role: Accessible.Button; Accessible.name: modelData.title } } } }
-
     readonly property bool twelve: (held.hours || "auto") === "12" || (held.hours || "auto") === "auto" && /a/i.test(Qt.locale().timeFormat(Locale.ShortFormat))
     function timeOf(ms) { return Qt.formatTime(new Date(ms), twelve ? "h:mm" : "HH:mm") }
     function halfOf(ms) { return twelve ? (new Date(ms).getHours() < 12 ? "AM" : "PM") : "" }
@@ -321,35 +284,26 @@ Item {
                     DotClock { visible: card.twelve; anchors.bottom: parent.bottom; time: card.halfOf(card.clock); dot: 2 } }
                 T { text: Qt.formatDate(new Date(card.clock), "dddd, d MMMM"); color: card.faint; font.pixelSize: 13 } }
             Item { Layout.fillWidth: true }
-            ColumnLayout { visible: !!card.held.weather; spacing: 2; Layout.alignment: Qt.AlignVCenter
-                RowLayout { spacing: 6; Layout.alignment: Qt.AlignRight
-                    Glyph { implicitWidth: 28; implicitHeight: 28; source: card.held.weather ? card.held.weather.icon : "" }
-                    T { text: card.held.weather ? card.held.weather.temp + "°" : ""; font.pixelSize: 26; font.weight: Font.DemiBold } }
-                T { Layout.alignment: Qt.AlignRight; text: card.held.weather ? card.held.weather.words : ""; font.pixelSize: 12 }
-                T { Layout.alignment: Qt.AlignRight; text: card.held.weather ? "H " + card.held.weather.high + "°  L " + card.held.weather.low + "°" : ""; font.pixelSize: 12; color: card.faint }
-                T { Layout.alignment: Qt.AlignRight; Layout.maximumWidth: 110; text: card.held.place || ""; font.pixelSize: 11; color: card.faint } }
+            RowLayout { visible: !!card.held.weather; spacing: 8; Layout.alignment: Qt.AlignVCenter
+                Glyph { implicitWidth: 30; implicitHeight: 30; source: card.held.weather ? card.held.weather.icon : "" }
+                DotClock { time: card.held.weather ? card.held.weather.temp + "°" : ""; dot: 3.4 } }
             T { visible: !card.held.weather && !card.held.place; Layout.maximumWidth: 100; Layout.alignment: Qt.AlignVCenter; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignRight; font.pixelSize: 11; color: card.faint; text: "For the weather, set a place under Settings > More Settings > Widgets" } } }
 
-    Component { id: habits
-        ColumnLayout { spacing: 8
-            Head { title: "Habits"; count: card.held.items.filter(h => h.hearts[6]).length }
-            Row { visible: card.held.items.length > 0; Layout.alignment: Qt.AlignRight; Layout.rightMargin: 6; spacing: 2
-                Repeater { model: card.held.days; T { required property string modelData; width: 18; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 10; color: card.faint; text: Qt.formatDate(new Date(modelData + "T12:00"), "ddd").slice(0, 2) } } }
-            ListView { Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 5; boundsBehavior: Flickable.StopAtBounds; model: card.held.items
-                delegate: Rectangle { id: habit; required property var modelData; width: ListView.view.width; height: 40; radius: 12; color: hh.hovered ? card.raised : card.row
-                    HoverHandler { id: hh }
-                    Column { x: 12; anchors.verticalCenter: parent.verticalCenter; width: parent.width - hearts.width - 24
-                        T { width: parent.width; text: habit.modelData.name; font.weight: Font.DemiBold }
-                        T { width: parent.width; visible: habit.modelData.streak > 1; text: habit.modelData.streak + " days in a row"; font.pixelSize: 10; color: card.faint } }
-                    Btn { visible: hh.hovered; x: hearts.x - 26; anchors.verticalCenter: parent.verticalCenter; size: 22; plain: true; icon: "window-close-symbolic"; Accessible.name: "Remove"; onHit: card.act("remove", habit.modelData.id) }
-                    Row { id: hearts; anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                        Repeater { model: habit.modelData.hearts
-                            Item { required property bool modelData; required property int index; width: 18; height: 22
-                                Glyph { anchors.centerIn: parent; width: parent.index === 6 ? 18 : 14; height: width; source: parent.modelData ? "emblem-favorite-filled" : "emblem-favorite"; tint: parent.modelData ? "#ff5a7a" : card.faint; opacity: parent.modelData || parent.index === 6 ? 1 : .45 }
-                                HoverHandler { enabled: parent.index === 6; cursorShape: Qt.PointingHandCursor }
-                                TapHandler { enabled: parent.index === 6; onTapped: card.act("toggle", habit.modelData.id) }
-                                Accessible.role: Accessible.CheckBox; Accessible.checked: modelData; Accessible.name: index === 6 ? "Done today" : "" } } } } }
- } }
+    // Only the time, small
+    Component { id: timeFace
+        Item {
+            Column { anchors.centerIn: parent; spacing: 12
+                DotClock { anchors.horizontalCenter: parent.horizontalCenter; time: card.timeOf(card.clock); dot: card.timeOf(card.clock).length > 4 ? 3.6 : 4.4 }
+                Row { anchors.horizontalCenter: parent.horizontalCenter; spacing: 8
+                    DotClock { visible: card.twelve; anchors.verticalCenter: parent.verticalCenter; time: card.halfOf(card.clock); dot: 2 }
+                    T { text: Qt.formatDate(new Date(card.clock), "ddd d MMM"); color: card.faint; font.pixelSize: 13 } } } } }
+
+    // Only the weather, small: its icon and the temperature, as the time is drawn
+    Component { id: skyFace
+        Item {
+            Column { anchors.centerIn: parent; spacing: 14
+                Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 46; height: 46; source: card.held.weather ? card.held.weather.icon : "" }
+                DotClock { anchors.horizontalCenter: parent.horizontalCenter; unlit: 0; time: card.held.weather ? card.held.weather.temp + "°" : ""; dot: time.length > 3 ? 4 : 5 } } } }
 
     // Pictures lying on the desktop, with nothing around them
     component Prints: Item {
@@ -362,6 +316,7 @@ Item {
             Item { id: photo; required property string modelData; required property int index
                 readonly property int n: prints.items.length
                 width: prints.size; height: prints.framed ? prints.size + prints.edge * 2.6 : prints.size * 1.1; rotation: [-6, 3, 7, -3, 5][index % 5]; z: index
+                antialiasing: true; layer.enabled: true; layer.smooth: true; layer.samples: 4 // turned, the edges would otherwise be stepped
                 x: (prints.width - width) / 2 + (n > 1 ? (index - (n - 1) / 2) * Math.min(prints.size * .72, Math.max(0, prints.width - width - 36) / Math.max(1, n - 1)) : 0); y: (prints.height - height) / 2 + [4, -6, 2, -3, 6][index % 5]
                 Rectangle { anchors.fill: parent; anchors.margins: -1; radius: prints.framed ? 4 : 9; color: "#50000000"; anchors.topMargin: 3; anchors.leftMargin: 2 } // a soft shadow
                 Rectangle { visible: prints.framed; anchors.fill: parent; radius: 3; color: "#f4f2ee" }
@@ -387,17 +342,6 @@ Item {
             TapHandler { enabled: card.held.items.length > 1; onTapped: cd.at = (cd.at + 1) % card.held.items.length }
             Btn { visible: ch.hovered && !!cd.first; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: -6; size: 22; plain: true; icon: "window-close-symbolic"; Accessible.name: "Remove"; onHit: card.act("remove", cd.first.id) }
             HoverHandler { id: ch } } }
-
-    Component { id: water
-        ColumnLayout { spacing: 8
-            Head { title: "Water"; T { text: card.held.glasses + " of " + card.held.goal; color: card.faint } }
-            Flow { Layout.fillWidth: true; Layout.fillHeight: true; spacing: 2
-                Repeater { model: Math.max(card.held.goal, card.held.glasses)
-                    Glyph { required property int index; width: Math.max(card.held.goal, card.held.glasses) > 12 ? 18 : Math.max(card.held.goal, card.held.glasses) > 8 ? 22 : 26; height: width; source: index < card.held.glasses ? "drop-filled" : "drop"; tint: index < card.held.glasses ? "#5ac8fa" : card.faint; opacity: index < card.held.glasses ? 1 : .5 } } }
-            RowLayout { spacing: 8
-                T { Layout.fillWidth: true; font.pixelSize: 12; color: card.faint; text: card.held.glasses >= card.held.goal ? "That's all of them today" : (card.held.goal - card.held.glasses) + " more to go" }
-                Btn { size: 30; icon: "list-remove"; enabled: card.held.glasses > 0; opacity: enabled ? 1 : .4; Accessible.name: "One less"; onHit: card.act("less", "") }
-                Btn { size: 30; on: true; icon: "list-add"; Accessible.name: "A glass"; onHit: card.act("add", "") } } } }
 
     // One moon drawn: the lit part in the notch's light, the rest in its rows' grey
     component Disc: Canvas {

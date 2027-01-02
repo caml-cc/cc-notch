@@ -15,8 +15,8 @@ def main():
     if sys.argv[1:2] == ["calendar-remove"] and len(sys.argv) < 4: return caldav.remove(*sys.argv[2:])
     if sys.argv[1:2] == ["todo"] and sys.argv[2:]: return core.Tasks().add(" ".join(sys.argv[2:]))
     if sys.argv[1:2] == ["weather"] and sys.argv[2:]: return extras.set_place(sys.argv[2:])
-    if sys.argv[1:2] in (["habit"], ["countdown"]) and sys.argv[2:]: return extras.add(sys.argv[1], sys.argv[2:])
-    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | calendar-setup | calendar-remove [name] | todo <something to do> | weather <town> | weather off | habit <name> | countdown <name> <date>]")
+    if sys.argv[1:2] == ["countdown"] and sys.argv[2:]: return extras.add(sys.argv[1], sys.argv[2:])
+    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | calendar-setup | calendar-remove [name] | todo <something to do> | weather <town> | weather off | countdown <name> <date>]")
     if sys.platform == "darwin": import plat_mac as system
     elif sys.platform == "win32": import plat_win as system
     else: import plat_linux as system

@@ -10,7 +10,7 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland), macOS 12 or late
 - A **focus timer** and a **to-do list**
 - **Sound:** the volume, which speakers and microphone to use, and which apps are playing, each with its own volume (not on macOS)
 - **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, sound, brightness (Linux, and laptops on Windows) and night light
-- **Widgets** for the desktop: music (wide, square or big), call, focus timer, to-do, messages, mail and calendar
+- **Widgets** for the desktop: music (wide or square), call, focus timer, to-do, calendar, clock, time, weather, photos, countdown and moon, in macOS's three sizes
 
 ## Install
 
@@ -64,19 +64,16 @@ The second one also deletes the settings, the Discord, mail and calendar sign-in
 
 ## Widgets on the desktop
 
-They show the same things as the notch and have working buttons, so the notch has to be running. Besides one for each tab there are:
+They show the same things as the notch and have working buttons, so the notch has to be running. Each is one of macOS's sizes, on every system: small (170×170), medium (364×170) or large (364×382). Besides music, call, focus timer and to-do there are:
 
-- **Clock:** the time, the date and the weather, in the notch's dotted numbers; AM or PM only on the 12-hour clock. For the weather, give your town under **Settings > More Settings… > Widgets** (or `cc-notch weather London`). It comes from open-meteo.com.
-- **Habits:** a heart for each of the last seven days; press today's when you've done it. Add and remove them under **Settings > More Settings… > Widgets**.
+- **Clock:** the time and the date, and the weather's icon and temperature, all in the notch's dotted numbers; AM or PM only on the 12-hour clock. **Time** and **Weather** are small squares with only one of them. For the weather, give your town under **Settings > More Settings… > Widgets** (or `cc-notch weather London`). It comes from open-meteo.com.
 - **Photos:** three of the pictures in `~/cc-notch/Photos`, as polaroids, others each hour. Press them for others now.
-- **Countdown:** the days in big dots, with what it's for under them; tap it for the next one. Days until something, added under **Settings > More Settings… > Widgets**: what, and when (`1 March`, `2027-06-10`, `in 12 days`).
-- **Water:** glasses today, up to 20, against the goal under Settings > More Settings… > Widgets.
+- **Countdown:** a small square with the days in big dots, with what it's for under them; tap it for the next one. Days until something, added under **Settings > More Settings… > Widgets**: what, and when (`1 March`, `2027-06-10`, `in 12 days`).
 - **Moon:** tonight's moon and the week ahead, worked out on your computer.
 - **Calendar:** wide, with what's coming up on the left and the month on the right, a dot on each day that has something.
-- **Music Square:** the cover from edge to edge, with the song and the buttons over it.
-- **Music Big:** the cover and the song at the top, the lyric large under them, then the progress and the buttons. On all the music widgets the lyric fades in as in the notch.
+- **Music Square:** the cover from edge to edge, with the song and the buttons over it. On both music widgets the lyric fades in as in the notch.
 
-What they keep is in `~/.local/state/cc-notch/desk.json`, readable only by you. macOS's own widgets can't be typed into, so habits and countdowns are added in the notch's settings, or from a terminal: `cc-notch habit Stretch`, `cc-notch countdown Trip 1 March`. Photos isn't among macOS's own, because they may only read what the notch sends them.
+What they keep is in `~/.local/state/cc-notch/desk.json`, readable only by you. macOS's own widgets can't be typed into, so countdowns are added in the notch's settings, or from a terminal: `cc-notch countdown Trip 1 March`. Photos isn't among macOS's own, because they may only read what the notch sends them.
 
 - **KDE:** the installer adds them to Plasma like any others. Right-click the desktop, **Add or Manage Widgets**, and search for cc-notch; or press the button under **Settings > More Settings… > Widgets**. They can be resized, and they also go in a panel. They need Plasma 6.3 or later. After an update they change at once, except the first time after this version, which needs one more login.
 - **macOS 14 or later:** they're macOS's own. Right-click the desktop, **Edit Widgets**, and search for cc-notch. The installer builds them on your Mac, which needs Xcode from the App Store: install it, open it once, and run `./install.sh` again. Buttons work, but macOS decides how often a widget is drawn again, so a song or a call can take a while to change, and to-dos can't be typed in one. macOS keeps pictures of its widgets on disk, including the mail and events they show.
@@ -186,7 +183,7 @@ Hover the notch and press the gear. Changes apply at once:
 - **Look:** colour, what the closed notch shows (clock, song, the line being sung)
 - **Tabs:** which tabs to show, which apps' messages to show (Linux and Windows), screenshots, lyrics
 - **Update:** updates and which branch
-- **More Settings…:** opens a window with the rest. **Place** has the fine position, Plasma's panel or the taskbar, and fullscreen apps; **Alerts** what drops down; **Mail** and **Calendars** the accounts, and a switch to show each calendar or not; **Widgets** which are on the desktop; and then, in groups: sizes and corners, colours and light, animations, how it opens and the order of the tabs, what the closed notch shows, lyrics timing, alerts, and how much is kept; the habits, countdowns and weather place for the widgets; and the notch's folder. The round arrow beside a setting puts it back; **Reset These** does a group and **All settings** everything, and both can be undone
+- **More Settings…:** opens a window with the rest. **Place** has the fine position, Plasma's panel or the taskbar, and fullscreen apps; **Alerts** what drops down; **Mail** and **Calendars** the accounts, and a switch to show each calendar or not; **Widgets** which are on the desktop; and then, in groups: sizes and corners, colours and light, animations, how it opens and the order of the tabs, what the closed notch shows, lyrics timing, alerts, and how much is kept; the countdowns and weather place for the widgets; and the notch's folder. The round arrow beside a setting puts it back; **Reset These** does a group and **All settings** everything, and both can be undone
 
 They're kept in `~/.config/caml/cc-notch/config.json`. You can edit that too, and what you save applies at once. `DEFAULTS` in `src/core.py` and `src/options.py` list every setting. `message_apps` there takes any app's name, not only the ones in the menu.
 

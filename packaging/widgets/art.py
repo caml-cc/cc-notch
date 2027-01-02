@@ -8,7 +8,7 @@ def icons():
     return "// Made by art.py from Glyph.qml: the lines and the filled parts of each icon, on 24 by 24\nlet art: [String: [String]] = [\n" + "".join(f'    "{n}": ["{a}", "{b}"],\n' for n, a, b in rows) + "]\n"
 def digits():
     found = re.search(r"shapes: \(\{(.*?)\}\)", (UI / "DotClock.qml").read_text(), re.S).group(1)
-    return {k: json.loads(v) for k, v in re.findall(r'"(.)": (\[[^]]*\])', found)}
+    return {k: json.loads(v) for k, v in re.findall(r'"(.)": (\[[^]]*\])', found) if k.isalnum() or k == ":"}  # not the minus and degree sign, which are only for the notch's own
 def font(to):
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen

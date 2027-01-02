@@ -7,10 +7,10 @@ import extras
 
 GAP = 20
 SIZES = {"small": (170, 170), "medium": (364, 170), "large": (364, 382)}  # macOS's own, used everywhere
-FAMILY = {"cover": "small", "countdown": "small", "song": "large", "photos": "large", "todo": "large", "messages": "large", "mail": "large", "habits": "large"}  # the rest are medium; `family` in Card.qml says the same
-SAME = {"cover": "music", "song": "music"}  # widgets that show the same as another, drawn differently
-LIGHTS = {"music": "#5b5b66", "call": "#5754d4", "focus": "#b3472b", "todo": "#2c8a57", "messages": "#1f8f5a", "mail": "#2563cc", "calendar": "#a83a5b",  # `shade` in Notch.qml, and `lights` in Look.swift
-          "clock": "#2f6690", "habits": "#b8325a", "photos": "#8a5a2b", "countdown": "#6b45b0", "water": "#1b7fb5", "moon": "#3b3f73"}  # and these only there
+FAMILY = {"cover": "small", "countdown": "small", "time": "small", "forecast": "small", "photos": "large", "todo": "large"}  # the rest are medium; `family` in Card.qml says the same
+SAME = {"cover": "music", "time": "clock", "forecast": "clock"}  # widgets that show the same as another, drawn differently
+LIGHTS = {"music": "#5b5b66", "call": "#5754d4", "focus": "#b3472b", "todo": "#2c8a57", "calendar": "#a83a5b",  # `shade` in Notch.qml, and `lights` in Look.swift
+          "clock": "#2f6690", "photos": "#8a5a2b", "countdown": "#6b45b0", "moon": "#3b3f73"}  # and these only there
 THEME = ("accent", "font", "glow_from", "glow_cover", "glow", "contrast", "solid", "corner_open")  # settings of the notch that the widgets follow
 def size(kind): return SIZES[FAMILY.get(kind, "medium")]
 
@@ -20,7 +20,7 @@ class Desk(QObject):
         super().__init__(); self.conf, self.parts = conf, parts; self.native = bool(getattr(system, "native", lambda: False)()); self.settle_, self.more = None if self.native else getattr(system, "settle", None), getattr(system, "explore", None)
         self.said, self.zero, self.dirty, self.waiting = {}, 0.0, set(), lambda kind: False  # waiting: somebody outside is asking about this one
         self.timer = QTimer(self, singleShot=True, interval=40); self.timer.timeout.connect(self.flush)
-        for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("cover", "Music", "changed", "lyricChanged"), ("song", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed"), ("calendar", "Calendar", "changed")):
+        for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("cover", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("calendar", "Calendar", "changed")):
             for s in signals: getattr(parts[part], s).connect(lambda k=kind: self.mark(k))
         if "Things" in parts: parts["Things"].changed.connect(self.mark)
         self.calm = QTimer(self, singleShot=True, interval=1500); self.calm.timeout.connect(self.restyle); conf.edited.connect(self.edited)
@@ -28,7 +28,7 @@ class Desk(QObject):
         for s in (app.screenAdded, app.screenRemoved, app.primaryScreenChanged): s.connect(lambda _: QTimer.singleShot(500, self.changed.emit))
     gallery = Property(bool, lambda s: s.native, constant=True)  # in macOS's own list
     drawn = Property(bool, lambda s: bool(s.settle_), constant=True)  # by the notch itself, not by Plasma
-    kinds = Property("QVariantList", lambda s: [{"key": k, "name": n, "icon": i} for k, (n, _, i) in KINDS.items() if k != "messages" or s.parts["Messages"].available], constant=True)
+    kinds = Property("QVariantList", lambda s: [{"key": k, "name": n, "icon": i} for k, (n, _, i) in KINDS.items()], constant=True)
     shown = Property("QVariantList", lambda s: [k for k in KINDS if k in s.conf["widgets"]] if s.settle_ else [], notify=changed)
 
     def edited(self, key):
@@ -36,7 +36,6 @@ class Desk(QObject):
         if key in THEME and self.native: self.calm.start()  # macOS draws them only so many times a day, so not at every step of a slider
         elif key in (*THEME, "hidden_tabs", "focus_minutes", "focus_choices"): self.restyle()
         elif key in ("weather", "weather_units", "clock_hours"): self.mark("clock"); key == "clock_hours" or "Things" in self.parts and self.parts["Things"].ask()
-        elif key == "water_goal": self.mark("water")
     def restyle(self):
         self.themed.emit()
         for k in KINDS: self.mark(k)
@@ -46,7 +45,8 @@ class Desk(QObject):
         light = tint or (c["accent"] if c["glow_from"] == "accent" else "#555560" if kind == "call" and not self.parts["Discord"].inCall else LIGHTS[kind])
         return {"accent": c["accent"], "font": c["font"], "light": light, "glow": c["glow"], "contrast": c["contrast"], "solid": c["solid"], "corner": c["corner_open"]}
     def mark(self, kind):
-        if kind in self.shown or self.waiting(kind): self.dirty.add(kind); self.timer.isActive() or self.timer.start()
+        for k in (kind, *[k for k, v in SAME.items() if v == kind]):  # and those that show the same
+            if k in self.shown or self.waiting(k): self.dirty.add(k); self.timer.isActive() or self.timer.start()
     def flush(self):
         kinds, self.dirty = self.dirty, set()
         for k in kinds:
@@ -64,9 +64,6 @@ class Desk(QObject):
         elif kind == "focus":
             f = p["Focus"]; d |= {"running": f.running, "started": f.started, "length": f.length, "choices": [int(n) for n in self.conf["focus_choices"].split()], **({"until": round(f.ends * 1000)} if f.running else {"left": f.left})}
         elif kind == "todo": d |= {"items": p["Tasks"].items, "done": p["Tasks"].done}
-        elif kind == "messages": d |= {"items": [{k: m.get(k, "") for k in ("app", "title", "text", "time", "entry", "new", "id")} for m in p["Messages"].items[:20]]}
-        elif kind == "mail":
-            m = p["Mail"]; d |= {"off": "mail" in self.conf["hidden_tabs"], "status": m.status, "unread": m.unread, "items": [{k: i.get(k, "") for k in ("app", "title", "text", "time", "account", "id")} for i in m.items[:20]]}
         elif kind == "calendar": d |= {"off": "calendar" in self.conf["hidden_tabs"], "status": p["Calendar"].status, "items": p["Calendar"].items[:40], "dots": p["Calendar"].days(), "today": time.strftime("%Y-%m-%d")}
         elif kind in extras.KINDS and "Things" in p: d |= p["Things"].look(kind)
         return d
@@ -93,17 +90,9 @@ class Desk(QObject):
         elif kind == "todo":
             if what in ("add", "toggle", "remove"): getattr(p["Tasks"], what)(arg)
             elif what == "clear": p["Tasks"].clearDone()
-        elif kind == "messages":
-            if what == "open" and (m := p["Messages"].mine({"id": arg})): p["Messages"].go(m)
-            elif what == "clear": p["Messages"].clear()
         elif kind == "calendar":
             if what == "check": p["Calendar"].checkNow()
         elif kind in extras.KINDS and "Things" in p: p["Things"].do(kind, what, arg)
-        elif kind == "mail":
-            if what == "check": p["Mail"].checkNow()
-            elif what == "open":
-                for m in p["Mail"].items:
-                    if m["id"] == arg: p["Mail"].open(m["account"], arg); break
 
     # The rest is for where the notch draws them itself
     @Slot(str)

@@ -1,4 +1,4 @@
-"""The small desktop widgets: habits, countdowns, water, photos, the moon and the weather, and setting them up."""
+"""The small desktop widgets: countdowns, photos, the moon and the weather, and setting them up."""
 import datetime, json, os, unittest
 from test_core import Base, core, until
 import extras
@@ -16,20 +16,15 @@ class ExtrasTest(Base):
         self.assertEqual([w(x) for x in ("2027-03-01", "1/3", "1 March", "march 1", "Mar. 1", "in 30 days", "20 may")], [datetime.date(2027, 3, 1), datetime.date(2028, 3, 1), datetime.date(2028, 3, 1), datetime.date(2028, 3, 1), datetime.date(2028, 3, 1), datetime.date(2027, 6, 9), datetime.date(2027, 5, 20)])
         self.assertEqual([w(x) for x in ("31/2", "tomorrowish", "2027-13-01", "")], [None] * 4)
         self.assertEqual(extras.split("Trip to the coast 1 March"), ("Trip to the coast", "1 March")); self.assertEqual(extras.split("Exam in 12 days"), ("Exam", "in 12 days")); self.assertEqual(extras.split("Nothing"), ("Nothing", ""))
-    def test_habits_water_and_countdowns(self):
-        t = self.things(); t.do("habits", "add", "  Stretch \n every   day "); h = t.look("habits"); self.assertEqual((h["items"][0]["name"], h["items"][0]["hearts"], len(h["days"])), ("Stretch every day", [False] * 7, 7))
-        i = h["items"][0]["id"]; t.do("habits", "toggle", i); self.assertEqual(t.look("habits")["items"][0]["hearts"][-1], True)
-        t.d["habits"][0]["days"] += [(t.day - datetime.timedelta(n)).isoformat() for n in (1, 2, 4)]; self.assertEqual(t.streak(t.d["habits"][0]["days"]), 3)
-        t.do("habits", "toggle", i); self.assertEqual(t.look("habits")["items"][0]["streak"], 0)  # the file had been read again, without the days added by hand
-        t.do("water", "add", ""); t.do("water", "add", ""); t.do("water", "less", ""); self.assertEqual(t.look("water"), {"glasses": 1, "goal": 8}); t.day += datetime.timedelta(1); self.assertEqual(t.look("water")["glasses"], 0)  # a new day
-        t.do("water", "less", ""); self.assertEqual(t.look("water")["glasses"], 0); t.day = datetime.date.today()
+    def test_countdowns(self):
+        t = self.things(); t.do("habits", "add", "Stretch"); t.do("water", "add", ""); self.assertEqual(self.told, [])  # taken out
         t.do("countdown", "add", "Trip in 30 days"); t.do("countdown", "add", "Exam in 2 days"); t.do("countdown", "add", "No date here")
         self.assertEqual([(c["name"], c["days"]) for c in t.look("countdown")["items"]], [("Exam", 2), ("Trip", 30)]); t.do("countdown", "remove", t.look("countdown")["items"][0]["id"]); self.assertEqual(len(t.look("countdown")["items"]), 1)
         f = extras.file(); self.assertEqual(f.stat().st_mode & 0o777, 0o600) if os.name != "nt" else None; self.assertEqual(self.http, [])  # nothing went out
-        self.assertIn("water", self.told); t.do("habits", "remove", i); self.assertEqual(t.look("habits")["items"], [])
+        self.assertIn("countdown", self.told)
     def test_from_the_terminal(self):
-        t = self.things(); extras.add("habit", ["Stretch"]); extras.add("countdown", ["Trip", "in", "3", "days"])
-        until(lambda: t.look("countdown")["items"]); self.assertEqual((t.look("habits")["items"][0]["name"], t.look("countdown")["items"][0]["days"]), ("Stretch", 3))
+        t = self.things(); extras.add("countdown", ["Trip", "in", "3", "days"])
+        until(lambda: t.look("countdown")["items"]); self.assertEqual(t.look("countdown")["items"][0]["days"], 3)
         with self.assertRaises(SystemExit): extras.add("countdown", ["no", "date"])
     def test_from_the_settings(self):
         t = self.things(); self.assertTrue(t.addCountdown("  Trip  ", "in 10 days")); self.assertFalse(t.addCountdown("Trip", "someday")); self.assertFalse(t.addCountdown("", "1 March"))
@@ -38,7 +33,7 @@ class ExtrasTest(Base):
         self.reply = {}; t.findPlace("atlantis"); until(lambda: "Couldn't find" in t.placeNote); self.assertEqual(t.place, "Example Town, Nowhere"); t.forgetPlace(); self.assertEqual(t.place, "")
     def test_written_by_someone_else(self):
         t = self.things(); core.write_private(extras.file(), {"habits": [{"id": 1, "name": "x"}, "junk"], "water": {"glasses": "lots"}, "countdown": [{"id": "a", "name": "Trip", "date": "2999-01-01"}]}); until(lambda: t.look("countdown")["items"])
-        self.assertEqual((t.look("habits")["items"], t.look("water")["glasses"]), ([], 0)); self.assertIn("countdown", self.told)
+        self.assertEqual((t.look("habits"), t.look("water")), ({}, {})); self.assertIn("countdown", self.told); t.do("countdown", "remove", "a"); self.assertEqual(set(extras.core.read_json(extras.file(), {})), {"countdown", "place"})  # what's left of them goes
     def test_photos_come_from_their_own_folder(self):
         t = self.things(); here = core.STATE / "prints"; t.folder = lambda: here; self.assertEqual(t.look("photos")["items"], [])
         here.mkdir(parents=True); [(here / n).write_bytes(b"x") for n in ("a.png", "b.JPG", "c.webp", "d.txt", "e.jpg")]; got = t.look("photos")["items"]; self.assertEqual(len(got), 3); self.assertTrue(all(g.startswith("file:") and not g.endswith(".txt") for g in got))

@@ -474,9 +474,8 @@ Item {
     // What the widgets keep, set up here rather than typed into on the desktop
     component WidgetSetup: ColumnLayout {
         id: kit
-        property var habits: Things.shown("habits").items
         property var countdowns: Things.shown("countdown").items
-        Connections { target: Things; function onChanged(kind) { if (kind === "habits") kit.habits = Things.shown("habits").items; if (kind === "countdown") kit.countdowns = Things.shown("countdown").items } }
+        Connections { target: Things; function onChanged(kind) { if (kind === "countdown") kit.countdowns = Things.shown("countdown").items } }
         Layout.fillWidth: true; spacing: 0
         Heading { text: "Weather" }
         Line { label: "Place"; note: Things.placeNote || Things.place || "None yet, so nothing is asked"
@@ -484,13 +483,6 @@ Item {
         RowLayout { Layout.fillWidth: true; Layout.bottomMargin: 6; spacing: 8
             Box { id: town; Layout.fillWidth: true; hint: "A town, in English"; onEntered: t => { Things.findPlace(t); text = "" } }
             Btn { size: 28; label: "Find"; enabled: !!town.text.trim(); opacity: enabled ? 1 : .45; onHit: { Things.findPlace(town.text); town.text = "" } } }
-        Heading { text: "Habits" }
-        Repeater { model: kit.habits
-            Line { required property var modelData; label: modelData.name; note: modelData.streak > 1 ? modelData.streak + " days in a row" : ""
-                Btn { size: 22; plain: true; icon: "window-close-symbolic"; Accessible.name: "Remove " + parent.parent.modelData.name; onHit: Things.do("habits", "remove", parent.parent.modelData.id) } } }
-        RowLayout { Layout.fillWidth: true; Layout.topMargin: 4; Layout.bottomMargin: 6; spacing: 8
-            Box { id: habit; Layout.fillWidth: true; hint: kit.habits.length >= 12 ? "That's the most there's room for" : "Something to do every day"; most: 60; onEntered: t => { if (t.trim()) Things.do("habits", "add", t); text = "" } }
-            Btn { size: 28; label: "Add"; enabled: !!habit.text.trim() && kit.habits.length < 12; opacity: enabled ? 1 : .45; onHit: { Things.do("habits", "add", habit.text); habit.text = "" } } }
         Heading { text: "Countdowns" }
         Repeater { model: kit.countdowns
             Line { required property var modelData; label: modelData.name; note: modelData.days === 0 ? "Today" : modelData.days === 1 ? "Tomorrow" : "In " + modelData.days + " days"

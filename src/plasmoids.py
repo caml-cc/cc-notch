@@ -6,21 +6,18 @@ HERE = Path(__file__).resolve().parent
 KINDS = {  # name, what it does, icon
     "music": ("Music", "What's playing, with the lyric and the buttons", "view-media-track"),
     "cover": ("Music Square", "What's playing, on its cover, with the buttons", "view-media-track"),
-    "song": ("Music Big", "What's playing, with the lyric large", "view-media-track"),
     "call": ("Call", "Who is in your Discord call, mute and deafen", "call-start"),
     "focus": ("Focus", "The focus timer", "chronometer"),
     "todo": ("To-do", "Your to-do list", "view-task"),
-    "messages": ("Messages", "Recent chat messages", "dialog-messages"),
     "calendar": ("Calendar", "What's coming up in your calendars", "view-calendar"),
-    "mail": ("Mail", "Your unread mail", "mail-message"),
     "clock": ("Clock", "The time, the date and the weather", "weather-few-clouds"),
-    "habits": ("Habits", "A heart for every day you did it", "emblem-favorite"),
+    "time": ("Time", "Only the time, small", "chronometer"),
+    "forecast": ("Weather", "Only the weather, small", "weather-few-clouds"),
     "photos": ("Photos", "Your own pictures, as little prints", "image-x-generic"),
     "countdown": ("Countdown", "Days until the trip, the exam or the birthday", "hourglass"),
-    "water": ("Water", "Glasses of water today", "drop"),
     "moon": ("Moon", "Tonight's moon", "moon"),
 }
-RETIRED = ("notes", "reading", "board")  # widgets there used to be, taken out when installing
+RETIRED = ("notes", "reading", "board", "song", "messages", "mail", "habits", "water")  # widgets there used to be, taken out when installing
 ID = "com.circuitcamel.ccnotch."
 DRAWN = ("Card.qml", "DotClock.qml", "Glyph.qml")
 
@@ -40,7 +37,7 @@ def write(folder):
         for f in DRAWN: shutil.copy(HERE / "ui" / f, ui / f); shutil.copy(HERE / "ui" / f, ui / ("v" + build()) / f)
         (ui / "main.qml").write_text((HERE / "ui" / "plasma" / "main.qml").read_text("utf-8").replace("@KIND@", kind), "utf-8")
         (to / "metadata.json").write_text(json.dumps({"KPackageStructure": "Plasma/Applet", "X-Plasma-API-Minimum-Version": "6.0", "KPlugin": {
-            "Id": ID + kind, "Name": f"cc-notch {name}", "Description": about, "Icon": icon, "Category": "Multimedia" if kind in ("music", "cover", "song") else "Online Services" if kind in ("call", "messages", "mail") else "Date and Time", "License": "GPL-3.0-or-later", "Version": "1.0." + str(int(build()[:7], 16))}}, indent=2), "utf-8")
+            "Id": ID + kind, "Name": f"cc-notch {name}", "Description": about, "Icon": icon, "Category": "Multimedia" if kind in ("music", "cover") else "Online Services" if kind == "call" else "Date and Time", "License": "GPL-3.0-or-later", "Version": "1.0." + str(int(build()[:7], 16))}}, indent=2), "utf-8")
         made.append(to)
     return made
 

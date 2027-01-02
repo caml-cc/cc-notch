@@ -1,12 +1,11 @@
-"""What the small desktop widgets keep: habits, countdowns, water, and the place for the weather. Saved in desk.json, mode 600. They're set up under Settings > More Settings > Widgets.
+"""What the small desktop widgets keep: countdowns and the place for the weather. Saved in desk.json, mode 600. They're set up under Settings > More Settings > Widgets.
 The weather (open-meteo.com) is the only request, and only once a place has been given."""
 import datetime, json, math, random, re, sys, time, urllib.parse, uuid
 from pathlib import Path
 from PySide6.QtCore import Property, QFileSystemWatcher, QObject, QTimer, QUrl, Signal, Slot
 import core
 
-KINDS = ("clock", "habits", "photos", "countdown", "water", "moon")
-MOST_WATER = 20  # glasses; more wouldn't fit in the widget
+KINDS = ("clock", "photos", "countdown", "moon")
 NEW_MOON, MONTH = 947182440.0, 29.530588853  # a new moon (2000-01-06 18:14 UTC), and the days from one to the next
 PHASES = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"]
 PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
@@ -61,10 +60,8 @@ class Things(QObject):
     def load(self):
         raw = core.read_json(file(), {}); raw = raw if isinstance(raw, dict) else {}
         lists = lambda k, need: [i for i in raw.get(k) or [] if isinstance(i, dict) and all(isinstance(i.get(n), str) for n in need)] if isinstance(raw.get(k), list) else []
-        water = raw.get("water") if isinstance(raw.get("water"), dict) else {}
         place = raw.get("place") if isinstance(raw.get("place"), dict) and all(isinstance(raw["place"].get(k), (int, float)) for k in ("lat", "lon")) else None
-        self.d = {"habits": [{**h, "days": [x for x in h.get("days", []) if isinstance(x, str)][-400:]} for h in lists("habits", ("id", "name"))], "countdown": lists("countdown", ("id", "name", "date")),
-                  "water": {"day": str(water.get("day", "")), "glasses": int(water.get("glasses", 0)) if str(water.get("glasses", "0")).isdigit() else 0}, "place": place}
+        self.d = {"countdown": lists("countdown", ("id", "name", "date")), "place": place}  # habits and water were taken out: what's left of them is dropped at the next save
     def reread(self, _=None):
         old = json.dumps(self.d, sort_keys=True); place = self.d.get("place"); self.load(); self.watch()
         if json.dumps(self.d, sort_keys=True) != old:
@@ -78,7 +75,7 @@ class Things(QObject):
         day, hour = datetime.date.today(), time.localtime().tm_hour
         if day != self.day:
             self.day = day
-            for k in ("clock", "habits", "countdown", "water", "moon"): self.changed.emit(k)
+            for k in ("clock", "countdown", "moon"): self.changed.emit(k)
         if hour != self.hour: self.hour = hour; self.changed.emit("photos")
 
     # ---- weather
@@ -102,9 +99,6 @@ class Things(QObject):
         today, d = self.day, self.d
         if kind == "clock":
             p = d.get("place"); return {"place": p.get("name", "") if p else "", "weather": self.weather if p and self.conf["weather"] else None, "hours": self.conf["clock_hours"]}
-        if kind == "habits":
-            days = [(today - datetime.timedelta(n)).isoformat() for n in range(6, -1, -1)]
-            return {"days": days, "items": [{"id": h["id"], "name": h["name"], "hearts": [x in h["days"] for x in days], "streak": self.streak(h["days"])} for h in d["habits"]]}
         if kind == "photos":
             folder = self.folder(); found = sorted(f for f in folder.iterdir() if f.suffix.lower() in PICTURES)[:500] if folder.is_dir() else []
             pick = random.Random(f"{today}-{self.hour}").sample(found, min(3, len(found)))  # others each hour
@@ -112,14 +106,8 @@ class Things(QObject):
         if kind == "countdown":
             left = [{**c, "days": (datetime.date.fromisoformat(c["date"]) - today).days} for c in d["countdown"] if re.fullmatch(r"\d{4}-\d\d-\d\d", c["date"])]
             return {"items": sorted([c for c in left if c["days"] >= 0], key=lambda c: c["days"])}
-        if kind == "water": return {"glasses": min(MOST_WATER, d["water"]["glasses"] if d["water"]["day"] == today.isoformat() else 0), "goal": min(MOST_WATER, self.conf["water_goal"])}
         if kind == "moon": return moon(today) | {"week": [{"part": moon(today + datetime.timedelta(n))["part"], "day": (today + datetime.timedelta(n)).strftime("%a")[:2]} for n in range(7)]}
         return {}
-    def streak(self, days):
-        have, n, day = set(days), 0, self.day
-        if day.isoformat() not in have: day -= datetime.timedelta(1)  # today can still be done
-        while day.isoformat() in have: n += 1; day -= datetime.timedelta(1)
-        return n
     def folder(self): return core.own(self.conf, "Photos")
 
     # ---- the buttons. These can come from outside the notch (see Desk.do), so each takes only its own kind of text, never a path or an address
@@ -160,27 +148,19 @@ class Things(QObject):
 
 def change(d, kind, what, arg, day):
     """One change to what's kept, the same from a widget, the settings and the terminal. None if nothing changed."""
-    today, text = day.isoformat(), re.sub(r"\s+", " ", arg).strip()[:120]
-    if kind == "habits":
-        if what == "add" and text and len(d["habits"]) < 12: d["habits"].append({"id": uuid.uuid4().hex, "name": text, "days": []}); return {}
-        if what == "toggle":
-            for h in d["habits"]:
-                if h["id"] == arg: h["days"] = [x for x in h["days"] if x != today] if today in h["days"] else h["days"] + [today]; return {}
-        if what == "remove" and any(h["id"] == arg for h in d["habits"]): d["habits"] = [h for h in d["habits"] if h["id"] != arg]; return {}
-    elif kind == "countdown":
+    text = re.sub(r"\s+", " ", arg).strip()[:120]
+    if kind == "countdown":
         if what == "add":
             name, words = split(text); got = when(words, day) if words else None
             if name and got and len(d["countdown"]) < 20: d["countdown"].append({"id": uuid.uuid4().hex, "name": name, "date": got.isoformat()}); return {}
         if what == "remove" and any(c["id"] == arg for c in d["countdown"]): d["countdown"] = [c for c in d["countdown"] if c["id"] != arg]; return {}
-    elif kind == "water" and what in ("add", "less"):
-        n = d["water"]["glasses"] if d["water"]["day"] == today else 0; d["water"] = {"day": today, "glasses": max(0, min(MOST_WATER, n + (1 if what == "add" else -1)))}; return {}
     return None
 
 def add(kind, words):
-    """`cc-notch habit Stretch`, `countdown Trip 1 March`: the same as in Settings > More Settings > Widgets."""
-    kind = {"habit": "habits"}.get(kind, kind); t = Things.__new__(Things); t.load()
+    """`cc-notch countdown Trip 1 March`: the same as in Settings > More Settings > Widgets."""
+    t = Things.__new__(Things); t.load()
     got = change(t.d, kind, "add", " ".join(words), datetime.date.today())
-    if got is None: sys.exit("Use: cc-notch countdown <name> <date>, such as: cc-notch countdown Trip 1 March" if kind == "countdown" else "Nothing to add.")
+    if got is None: sys.exit("Use: cc-notch countdown <name> <date>, such as: cc-notch countdown Trip 1 March")
     core.write_private(file(), t.d); print("Added.")
 
 def imperial():
