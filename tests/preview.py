@@ -84,7 +84,7 @@ cards(widgets.KINDS); D.leave_state(); D._status = "connect"; D.changed.emit(); 
 def find(item, test): return next(filter(None, [item if test(item) else None, *(find(c, test) for c in item.childItems())]), None)
 setup = find(root, lambda i: i.property("mailWords") is not None); root.setProperty("tab", 6)
 for i, name in enumerate(("place", "look", "content", "alerts", "mail", "calendar", "widgets", "advanced", "update")): setup.setProperty("page", i); shot(f"settings-{name}")
-V = parts["Updates"]; V._version = "Version b48e97d, 2027-01-01"; V.set("latest", "This is the newest version."); shot("settings-update-latest"); V.set("new", "", ["A made-up improvement", "A fix with a title so long that it can't fit on one line of this page and is cut off at the end of the row", "Another", "One more", "And this", "The last"]); shot("settings-update-new")
+V = parts["Updates"]; V._version = "Version b48e97d, 2027-01-01"; V._branch, V._branches = "features", ["features", "main", "unstable"]; V.set("latest", "This is the newest version."); shot("settings-update-latest"); V.set("new", "", ["A made-up improvement", "A fix with a title so long that it can't fit on one line of this page and is cut off at the end of the row", "Another", "One more", "And this", "The last"]); shot("settings-update-new")
 V.set("new", "Files in /home/someone/projects/cc-notch were changed, so git left it as it was.", ["A made-up improvement"]); shot("settings-update-trouble")
 deep = find(setup, lambda i: i.property("sure") is not None and i.property("groups") is not None)
 setup.setProperty("page", 7)

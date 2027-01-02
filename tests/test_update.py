@@ -31,6 +31,20 @@ class UpdateTest(Base):
     def test_own_changes_are_left_alone(self):
         (self.copy / "file").write_text("mine"); self.commit("second"); u = self.updates(); self.check(u); u.install(); until(lambda: u.status != "updating"); self.assertIn("were changed", u.note); self.assertEqual((self.copy / "file").read_text(), "mine"); self.assertFalse(self.ran.exists())
         self.git(self.copy, "checkout", "-q", "file"); self.commit("my own", self.copy, "other"); self.check(u); self.assertEqual(u.status, "idle"); self.assertIn("different way", u.note)
+    def test_switching_branch(self):
+        self.git(self.hub, "switch", "-q", "-c", "unstable"); new = self.commit("unstable work"); self.git(self.hub, "switch", "-q", "main")
+        u = self.updates(); self.assertEqual((u.branch, [b[1] for b in u.branches]), ("main", ["main"]))  # before it looked, only what the clone knew
+        self.check(u); self.assertEqual(u.branches, [["Stable", "main"], ["Unstable", "unstable"]])
+        u.pick("nope"); u.pick("main"); self.assertEqual(u.wanted, ""); u.pick("unstable"); self.assertEqual(u.wanted, "unstable")
+        u.install(); self.assertEqual(u.status, "updating"); until(lambda: u.status != "updating")
+        self.assertEqual((self.git(self.copy, "rev-parse", "HEAD"), self.git(self.copy, "branch", "--show-current"), u.branch, u.wanted, u.status), (new, "unstable", "unstable", "", "idle")); self.assertTrue(self.ran.exists())
+        self.note(); self.ran.unlink(); u = self.updates(); self.assertEqual(u.branch, "unstable"); u.pick("main"); u.install(); until(lambda: u.status != "updating")
+        self.assertEqual(self.git(self.copy, "branch", "--show-current"), "main"); self.assertTrue(self.ran.exists())  # and back
+    def test_switching_leaves_own_changes_alone(self):
+        self.git(self.hub, "switch", "-q", "-c", "unstable"); self.commit("unstable work"); self.git(self.hub, "switch", "-q", "main"); (self.copy / "file").write_text("mine")
+        u = self.updates(); self.check(u); u.pick("unstable"); u.install(); until(lambda: u.status != "updating")
+        self.assertIn("were changed", u.note); self.assertEqual((u.status, u.wanted, self.git(self.copy, "branch", "--show-current")), ("idle", "unstable", "main")); self.assertFalse(self.ran.exists())
+    def test_branch_names(self): self.assertEqual([update.okay(n) for n in ("main", "feature/x", "-x", "a..b", "HEAD", "x.lock", "a b")], [True, True, False, False, False, False, False])
     def test_ahead_is_not_an_update(self): self.commit("my own", self.copy, "other"); self.note(); u = self.updates(); self.check(u); self.assertEqual(u.status, "latest")
     def test_when_it_cannot(self):
         u = self.updates(); self.hub.rename(self.hub.with_name("away")); self.check(u); self.assertEqual(u.status, "idle"); self.assertIn("connection", u.note); self.copy.rename(self.copy.with_name("moved")); self.check(u); self.assertIn("is gone", u.note)

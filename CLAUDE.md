@@ -30,7 +30,7 @@ On Fedora use `/usr/bin/python3` (system PySide6). A pip PySide6 can't load Plas
 - `src/mail.py` mail over IMAP: `mail-setup`, `mail-remove`, the checking, and `MailBase`.
 - `src/caldav.py` calendars: `calendar-setup`, `calendar-remove`, `Reader` (the requests) and `Agenda` (the QML object `Calendar`). `src/ical.py` reads the files and works out repeating events.
 - `src/store.py` links to files, by running the user's `cc-store upload` and `cc-store delete`. Which file has which ids is kept in `links.json`, so × on the shelf can delete them.
-- `src/update.py` Settings > Update: fetches the folder in `from`, which the installers write, and runs the installer. On Linux through `systemd-run`, because systemd ends whatever the notch started together with it.
+- `src/update.py` Settings > Update: fetches the folder in `from`, which the installers write, and runs the installer. **Branch** switches that folder to another branch first (only with no changes in it), and installs it. On Linux through `systemd-run`, because systemd ends whatever the notch started together with it.
 - `src/shots.py` puts new screenshots on the shelf: watches the folder the system saves them in, on a worker, because macOS can hold the first look until the user allows it.
 - `src/sound.py` bar heights from what's playing: `Bands` measures, `SoundBase` starts and stops the listening.
 - `src/extras.py` the widgets that aren't tabs: clock and weather, habits, photos, countdown, water, moon, notes, reading. What they keep is in `desk.json`; `change()` is the one place it's changed, from a widget or from `cc-notch habit` and the like.

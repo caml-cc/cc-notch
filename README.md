@@ -46,12 +46,12 @@ If it says the folder has gone a different way than GitHub, run this there, whic
 
 ### Trying the unstable version
 
-New things land on the `unstable` branch first, and come to `main` once they've been tried. To get them early, run this in the folder you installed from, then the installer again:
+New things land on the `unstable` branch first, and come to `main` once they've been tried. To get them early, pick **Unstable** under **Branch** on the Update page and press **Switch Now**. Other branches being worked on show there too once **Check for Updates** has looked. From then on **Check for Updates** follows that branch. To go back, pick **Stable**. Switching leaves the folder alone if you changed files in it.
+
+By hand it's this in the folder you installed from, then the installer again:
 
     git fetch
     git switch unstable
-
-From then on **Check for Updates** follows `unstable`. To go back, do the same with `git switch main`.
 
 ### Removing it
 
