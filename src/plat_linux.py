@@ -120,18 +120,36 @@ class Messages(MessagesBase):
     @Slot("QVariantMap")
     def go(self, message):
         """Opens the chat: Plasma is asked to press the notification's own action, as a click on it would, and the app answers by showing that chat.
-        Then the app is brought up, because on Wayland it may not raise itself. Discord's notifications say nothing of where they came from,
+        Then the app is started, which brings it back from the tray, and KWin puts its window in front, because on Wayland it may not take the focus itself. Discord's notifications say nothing of where they came from,
         so its app is looked for by name. The message is then off the list."""
         m = self.mine(message) or message
         kinds = [str(k) for k in m.get("kind") or []]; entry = str(m.get("entry") or "")
         entry = entry if entry and desktop_file(entry) else next((e for k in kinds for e in APPS.get(k, ()) if desktop_file(e)), "")
-        nid, act = m.get("nid"), str(m.get("act") or "")
-        if nid and act: self.press(int(nid), act, lambda *_: self.launch(entry))
-        else: self.launch(entry)
+        nid, act, names = m.get("nid"), str(m.get("act") or ""), kinds + [entry]
+        up = lambda *_: (self.launch(entry), self.bring(names))
+        if nid and act: self.press(int(nid), act, up)
+        else: up()
         self.gone_where(lambda x: x is m)
     def press(self, nid, act, then):
         try: self.bus.get_object("org.freedesktop.Notifications", "/org/freedesktop/Notifications", introspect=False).get_dbus_method("InvokeAction", "org.kde.NotificationManager")(dbus.UInt32(nid), act, reply_handler=then, error_handler=then)
         except dbus.DBusException: then()
+    def bring(self, names, tries=0):
+        """Has KWin put the app's window in front, through a small script of its own (bring.js) that's there for a few seconds, in case the window is still opening."""
+        names = sorted({n.lower() for n in names if re.fullmatch(r"[\w.\-]+", n)})
+        if not names: return
+        f, self.brought = core.STATE / "bring.js", getattr(self, "brought", 0) + 1; n = self.brought
+        try: f.parent.mkdir(parents=True, exist_ok=True, mode=0o700); f.write_text((Path(__file__).parent / "bring.js").read_text().replace("@NAMES@", json.dumps(names)).replace("@UNTIL@", str(int(time.time() * 1000) + 8000)))
+        except OSError: return
+        def loaded(i):
+            if i is not None and i >= 0: scripting(self.bus, "start"); QTimer.singleShot(8000, lambda: n == self.brought and scripting(self.bus, "unloadScript", BRING))
+            elif tries < 3: QTimer.singleShot(300, lambda: n == self.brought and self.bring(names, tries + 1))  # the last one takes a moment to go
+        scripting(self.bus, "unloadScript", BRING, then=lambda *_: scripting(self.bus, "loadScript", str(f), BRING, then=loaded))
+
+BRING = "cc-notch-bring"
+def scripting(bus, what, *a, then=lambda *a: None):
+    """Asks KWin's scripting; then() gets the answer, or None."""
+    try: bus.get_object("org.kde.KWin", "/Scripting", introspect=False).get_dbus_method(what, "org.kde.kwin.Scripting")(*a, reply_handler=then, error_handler=lambda e: then(None))
+    except dbus.DBusException: then(None)
 
 APPS = {"discord": ("discord", "com.discordapp.Discord", "vesktop", "dev.vencord.Vesktop", "discord-canary", "com.discordapp.DiscordCanary", "discord-ptb", "webcord", "io.github.spacingbat3.webcord")}
 def desktop_file(entry):
@@ -215,7 +233,7 @@ class Fullscreen(dbus.service.Object):
     def __init__(self):
         self.bus, self.shapes, self.tries, self.front = dbus.SessionBus(), [], 0, lambda app: None; super().__init__(self.bus, "/Fullscreen")
         self.bus.watch_name_owner(self.KWIN, lambda owner: self.load() if owner else self.told(None))  # now, and again if KWin restarts
-    def ask(self, what, *a, then=lambda *a: None): self.bus.get_object(self.KWIN, "/Scripting", introspect=False).get_dbus_method(what, "org.kde.kwin.Scripting")(*a, reply_handler=then, error_handler=lambda e: then(None))
+    def ask(self, what, *a, then=lambda *a: None): scripting(self.bus, what, *a, then=then)
     def load(self):
         f = core.STATE / "fullscreen.js"
         try: f.parent.mkdir(parents=True, exist_ok=True, mode=0o700); f.write_text((Path(__file__).parent / "fullscreen.js").read_text().replace("@BUS@", self.bus.get_unique_name()))

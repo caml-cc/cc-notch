@@ -28,13 +28,20 @@ class LinuxTest(Base):
         m.go({"entry": "", "kind": ["discord"]}); m.go({"entry": "org.kde.neochat", "kind": ["neochat"]}); m.go({"entry": "../../etc/x", "kind": ["discord"]}); m.go({"kind": ["signal"]})
         self.assertEqual(opened, ["vesktop", "", "vesktop", ""]); self.assertFalse(self.pl.desktop_file("a b"))
     def messages(self):
-        m = self.pl.Messages.__new__(self.pl.Messages); core.MessagesBase.__init__(m); m.apps, m.polite = ["discord", "telegram"], False; return m
+        m = self.pl.Messages.__new__(self.pl.Messages); core.MessagesBase.__init__(m); m.apps, m.polite, m.bring = ["discord", "telegram"], False, lambda names: None; return m
+    def test_kwin_is_asked_to_bring_the_app_up(self):
+        asked = []; real = self.pl.scripting; self.addCleanup(lambda: setattr(self.pl, "scripting", real))
+        def scripting(bus, what, *a, then=lambda *a: None): asked.append((what,) + a); then(1 if what == "loadScript" else None)
+        self.pl.scripting = scripting; m = self.pl.Messages.__new__(self.pl.Messages); m.bus = None
+        m.bring(["discord", "", "com.discordapp.Discord", "a\"b"]); self.assertEqual(asked, [("unloadScript", "cc-notch-bring"), ("loadScript", str(core.STATE / "bring.js"), "cc-notch-bring"), ("start",)])
+        js = (core.STATE / "bring.js").read_text(); self.assertIn('var names = ["com.discordapp.discord", "discord"], until = ', js); self.assertNotIn("@", js)
+        asked.clear(); m.bring(["", "../x"]); self.assertEqual(asked, [])  # nothing safe to look for
     def test_a_click_opens_the_chat_and_takes_the_message_off(self):
-        m = self.messages(); did = []; m.launch = lambda e: did.append(("launch", e)); m.press = lambda nid, act, then: (did.append(("press", nid, act)), then())
+        m = self.messages(); did = []; m.launch = lambda e: did.append(("launch", e)); m.press = lambda nid, act, then: (did.append(("press", nid, act)), then()); m.bring = lambda names: did.append(("bring", names))
         m.take("discord", 0, "", "Noor", "hi", ["default", "View"], {}); m.take("discord", 0, "", "Sami", "yo", [], {}); m._items[1]["nid"] = 7; m._items[0]["nid"] = 8
         shown = [dict(i) for i in m.items]; m.go({"id": shown[1]["id"], "nid": 99, "act": "other", "kind": ["discord"]})  # what's kept counts, not what's sent
-        self.assertEqual(did, [("press", 7, "default"), ("launch", "")]); self.assertEqual([i["title"] for i in m.items], ["Sami"])
-        did.clear(); m.go(shown[0]); self.assertEqual(did, [("launch", "")]); self.assertEqual(m.items, [])  # no action to press: only the app
+        self.assertEqual(did, [("press", 7, "default"), ("launch", ""), ("bring", ["discord", ""])]); self.assertEqual([i["title"] for i in m.items], ["Sami"])
+        did.clear(); m.go(shown[0]); self.assertEqual(did, [("launch", ""), ("bring", ["discord", ""])]); self.assertEqual(m.items, [])  # no action to press: only the app
     def test_messages_read_in_their_app_leave_the_notch(self):
         m = self.messages(); m.launch = lambda e: None
         for who in ("Noor", "Sami", "Ali"): m.take("discord", 0, "", who, "hi", [], {})

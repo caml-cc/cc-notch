@@ -98,7 +98,7 @@ The envelope and the speech bubble on the closed notch go away when you look at 
 - **Mail** read on your phone or in a browser: at the next check, which is every 30 seconds for the first five minutes after new mail, and as often as you've set after that.
 - **Messages (Linux):** at once, when the app takes its notification back, when you dismiss the notification, or when you open the app's window.
 
-Clicking a message, or its drop-down, opens it in its app, as clicking Plasma's own notification would, and it leaves the notch. Messages also leave the notch once you've read them in the app: when you open the app, or it takes its notification back. Opening the messages tab only takes the dot away.
+Clicking a message, or its drop-down, opens it in its app, as clicking Plasma's own notification would, brings that app to the front, and the message leaves the notch. Messages also leave the notch once you've read them in the app: when you open the app, or it takes its notification back. Opening the messages tab only takes the dot away.
 
 In the clipboard tab, hover an entry and press × to take it off the list. On Linux Klipper can't forget one, so the notch hides it until you copy it again; taking off the newest also empties the clipboard.
 

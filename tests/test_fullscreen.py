@@ -27,5 +27,17 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(said("workspace.currentDesktop = 2; workspace.currentDesktopChanged()"), [":1.5 set HDMI-A-1"])
         self.assertEqual(said("workspace.windowRemoved(other)"), [":1.5 set "])
         self.assertEqual(said("workspace.stackingOrder = [win('DP-1', true, [2]), other]; workspace.windowAdded(workspace.stackingOrder[0])"), [":1.5 set DP-1+HDMI-A-1"])
+    def test_a_clicked_message_s_app_comes_to_the_front(self):
+        app = QCoreApplication.instance() or QCoreApplication([]); e = QJSEngine()
+        def run(code): r = e.evaluate(code); self.assertFalse(r.isError(), r.toString()); return r
+        run(KWIN); run("var chat = win('DP-1', false), old = win('DP-1', false), splash = win('DP-1', false), late = win('DP-1', false); [chat, old, splash, late].forEach(function (w) { w.resourceClass = 'discord'; w.desktopFileName = 'com.discordapp.Discord'; });"
+                       "splash.skipTaskbar = splash.skipPager = splash.skipSwitcher = true; chat.minimized = true; workspace.stackingOrder = [old, chat, editor, splash, film]; workspace.activeWindow = film;")
+        script = (Path(__file__).resolve().parent.parent / "src/bring.js").read_text()
+        run(script.replace("@NAMES@", '["discord"]').replace("@UNTIL@", "Date.now() + 8000"))
+        self.assertTrue(run("workspace.activeWindow === chat && !chat.minimized && !old.minimized").toBool())  # the top one of its windows, not the splash, nor anyone else's
+        run("workspace.windowAdded(editor)"); self.assertTrue(run("workspace.activeWindow === chat").toBool())
+        run("workspace.windowAdded(late)"); self.assertTrue(run("workspace.activeWindow === late").toBool())  # it had no window yet: in the tray
+        e2 = QJSEngine(); r = e2.evaluate(KWIN + script.replace("@NAMES@", '["discord"]').replace("@UNTIL@", "Date.now() - 1") + "; var w = win('DP-1', false); w.resourceClass = 'discord'; workspace.windowAdded(w); workspace.activeWindow === w")
+        self.assertFalse(r.toBool())  # left loaded, it does nothing once its time is up
 
 if __name__ == "__main__": unittest.main()
