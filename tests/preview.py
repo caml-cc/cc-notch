@@ -3,7 +3,7 @@
 import json, os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); SRC = Path(__file__).resolve().parent.parent / "src"; sys.path.insert(0, str(SRC))
-import caldav, core, extras, grab, mail, pc, shots, sound, store, update, widgets
+import caldav, core, extras, grab, mail, pc, rooms, shots, sound, store, update, widgets
 from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtQuick import QQuickView
@@ -26,7 +26,7 @@ parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub
 shots.Shots.folder = staticmethod(lambda: core.STATE / "nowhere"); parts["Shots"] = shots.Shots(work, C, T, parts["Store"])
 parts["Updates"] = update.Updates(work, core.STATE); G = parts["Calendar"] = caldav.Agenda(work, C); G.timer.stop(); G.tick = lambda: None
 class Here: settle = staticmethod(lambda win: None) if system != "linux" else None
-parts["PC"] = pcs = pc.PC(work, type("Sys", (), {"__name__": "plat_linux", "night": staticmethod(lambda on=None, before=None: False), "turbo": staticmethod(lambda on=None, before=None: True), "record": staticmethod(lambda: True)})()); parts["Grab"] = Gr = grab.Grab(work, T); parts["Things"] = Th = extras.Things(work, C); Th.sky.stop(); Th.folder = lambda: core.CONF / "prints"
+parts["PC"] = pcs = pc.PC(work, type("Sys", (), {"__name__": "plat_linux", "night": staticmethod(lambda on=None, before=None: False), "turbo": staticmethod(lambda on=None, before=None: True), "record": staticmethod(lambda: True)})()); parts["Grab"] = Gr = grab.Grab(work, T); parts["Rooms"] = R = rooms.Rooms(work); parts["Things"] = Th = extras.Things(work, C); Th.sky.stop(); Th.folder = lambda: core.CONF / "prints"
 parts["Desk"] = widgets.Desk(C, parts, Here)
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
@@ -92,4 +92,19 @@ for i, g in enumerate([g["name"].lower() for g in C.advanced] + ["all"]): deep.s
 setup.setProperty("page", 0); C.set("accent", "#f0a04b"); C.set("edge", "bottom"); C.set("position", 0); view.setInitialProperties({}); root.setProperty("cutWidth", 0); root.setProperty("cutHeight", 0); shot("bottom-left-open"); root.setProperty("open", False); shot("bottom-left-closed")
 root.setProperty("open", True); root.setProperty("tab", 9); root.setProperty("typing", True); shot("open-todo-typing"); root.setProperty("typing", False); root.setProperty("open", False); M.show(); D.changed.emit(); shot("closed-focus"); F.finished.emit(); shot("focus-peek")
 C.set("edge", "top"); C.set("position", 50); root.setProperty("open", True); root.setProperty("tab", 6); setup.setProperty("page", 4); B.status = "refused"; E.changed.emit(); shot("settings-mail-refused"); E.all = []; E.changed.emit(); shot("settings-mail-empty")
+def room(name, w, h):
+    """The Tools tab's own windows, with made-up contents."""
+    from PySide6.QtQml import QQmlComponent
+    c = QQmlComponent(view.engine(), QUrl.fromLocalFile(str(SRC / "ui" / f"{name}.qml"))); win = c.create()
+    if win is None: sys.exit(c.errorString())
+    win.resize(w, h); loop = QEventLoop(); QTimer.singleShot(700, loop.quit); loop.exec(); win.grabWindow().save(str(folder / f"room-{name.lower()}.png")); print(folder / f"room-{name.lower()}.png"); win.close()
+import math, datetime
+R.keepDrawing(json.dumps({"paper": "blueprint", "strokes": [{"c": "white", "w": 3, "p": [v for t in range(60) for v in (200 + t * 8, 300 + 80 * math.sin(t / 6))]}, {"c": "#ffd166", "w": 9, "p": [v for t in range(40) for v in (500 + 90 * math.cos(t / 6.3), 420 + 90 * math.sin(t / 6.3))]}]}))
+for i, col in enumerate(("#d2455f", "#e8a05c", "#2f7bf6", "#1f9d55", "#8a4fd8")):
+    img = QImage(300, 200 + 60 * (i % 3), QImage.Format.Format_RGB32); img.fill(QColor(col)); img.save(str(core.STATE / f"p{i}.png")); R.dropOnBoard([QUrl.fromLocalFile(str(core.STATE / f"p{i}.png")).toString()])
+monday = datetime.date.today() - datetime.timedelta(datetime.date.today().weekday())
+for d, t in ((0, "09:30 stand-up"), (0, "gym"), (2, "18:00 dinner with Noor"), (4, "ship the update"), (5, "10am market")): R.plan(str(monday + datetime.timedelta(d)), t)
+R.pictureForPlan(R.week[2]["id"], [QUrl.fromLocalFile(str(core.STATE / "p2.png")).toString()])
+R._found = [{"name": "holiday-plan.pdf", "path": "/x", "where": "Documents", "folder": False}, {"name": "holiday photos", "path": "/x", "where": "Pictures", "folder": True}]; R.changed.emit()
+room("Draw", 1100, 720); room("Board", 1100, 720); room("Week", 1180, 640); room("Find", 640, 460)
 sys.stdout.flush(); os._exit(0)

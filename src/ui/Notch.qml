@@ -74,7 +74,7 @@ Item {
     // Just as tall as what's on the tab
     readonly property int bodyHeight: { const list = (l, n) => n ? Math.max(50, Math.min(opt.list_height, l.contentHeight)) : 110
         switch (tab) { case 0: return sung && Config.values.lyrics ? 168 : 108; case 1: return list(messageList, Messages.items.length); case 2: return list(clipList, Tools.clips.length); case 3: return (Tools.shelf.length > 5 ? 206 : 110) + (Store.note ? 26 : 0)
-        case 4: return Math.min(370, controls.implicitHeight); case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 10: return list(agendaList, Calendar.items.length) + (agendaNote.visible ? 24 : 0); case 7: return calling ? people.tall + 56 : 84; case 8: return 76; case 11: return Math.min(opt.list_height + 80, toolsPage.implicitHeight); case 9: return Math.min(opt.list_height, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
+        case 4: return Math.min(370, controls.implicitHeight); case 5: return list(mailList, Mail.items.length) + (mailNote.visible ? 24 : 0); case 10: return list(agendaList, Calendar.items.length) + (agendaNote.visible ? 24 : 0); case 7: return calling ? people.tall + 56 : 84; case 8: return 76; case 11: return Math.min(460, toolsPage.implicitHeight); case 9: return Math.min(opt.list_height, (typing ? 47 : 0) + (Tasks.items.length ? Tasks.items.length * 47 - 5 : typing ? 0 : 110)); default: return 38 + setup.pageHeight } }
     readonly property rect goal: Qt.rect(Math.round((width - goalWidth) * Config.values.position / 100), low ? height - goalHeight : 0, goalWidth, goalHeight)
     onGoalChanged: Qt.callLater(reshape)
     function enter() {
@@ -902,6 +902,9 @@ Item {
                                 Btn { Layout.fillWidth: true; size: 32; label: "Save the video"; enabled: !!Grab.copied && Grab.hasTool && !Grab.busy; opacity: enabled ? 1 : .45; onHit: Grab.save("video") }
                                 Btn { Layout.fillWidth: true; size: 32; label: "Only the sound"; enabled: !!Grab.copied && Grab.hasTool && !Grab.busy; opacity: enabled ? 1 : .45; onHit: Grab.save("sound") }
                                 Btn { Layout.fillWidth: true; size: 32; label: "Its pictures"; enabled: !!Grab.copied && !Grab.busy; opacity: enabled ? 1 : .45; onHit: Grab.save("pictures") } } }
+                        RowLayout { Layout.fillWidth: true; spacing: 8; uniformCellSizes: true
+                            Repeater { model: [["Draw", "Draw"], ["Mood board", "Board"], ["Week", "Week"], ["Find a file", "Find"]]
+                                Btn { required property var modelData; Layout.fillWidth: true; size: 32; label: modelData[0]; onHit: { win.open = false; Rooms.open(modelData[1]) } } } }
                         Card {
                             Line { label: "Free up space"; note: Grab.junkSize.caches === undefined ? "" : "Caches " + toolsPage.size(Grab.junkSize.caches) + (Grab.junkSize.bin ? "  ·  Bin " + toolsPage.size(Grab.junkSize.bin) : "")
                                 Btn { visible: Grab.confirming; size: 24; label: "Keep them"; onHit: Grab.notSure() }

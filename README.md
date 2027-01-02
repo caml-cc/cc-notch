@@ -122,6 +122,12 @@ It can only read: the notch has no way to add, change or delete an event, and re
 
 The wrench tab. Copy a link, then press **Save the video**, **Only the sound** or **Its pictures**; they go to `Downloads/cc-notch`, and videos onto the shelf too. Videos need [yt-dlp](https://github.com/yt-dlp/yt-dlp): **Get yt-dlp** installs it for you with pip. Hover a video on the shelf and press the film button to make a copy that any video editor takes (needs ffmpeg). **Free up space** empties the apps' caches and the bin, after asking once more. **What fills the drive** shows the biggest folders in your home folder; press one to open it. Only save what you're allowed to.
 
+Four buttons there open windows of their own:
+- **Draw**: an endless page on blueprint, dark or white paper. Right-drag or hold Space to move around, and use the wheel to zoom. **Save picture** puts it in `Downloads/cc-notch`.
+- **Mood board**: copy a picture in your browser (Pinterest too) and press **Paste**, or drop pictures on it. Drag them around and size them by the corner.
+- **Week**: a column for each day. A time at the start puts a plan in order, you can drag plans to another day, and dropping a picture on a plan gives it one.
+- **Find a file**: type part of a name to search your home folder.
+
 ## To-do list
 
 Press + and type; Enter adds it and Esc stops. Start with a time and it's a reminder too, which drops down from the notch when it's time: `18:00 call mum`, `at 6pm gym`, `in 20 minutes tea`. That's the only time the notch takes the keyboard. You can also add from a terminal:

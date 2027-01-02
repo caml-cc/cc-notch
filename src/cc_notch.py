@@ -4,7 +4,7 @@ import signal, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import caldav, core, extras, grab, mail, pc, shots, sound, store, update, widgets
+import caldav, core, extras, grab, mail, pc, rooms, shots, sound, store, update, widgets
 
 def main():
     core.move_old_settings()
@@ -36,7 +36,7 @@ def main():
     parts["Store"] = store.Store(work, parts["Tools"].copy, parts["Tools"].dropFile)
     parts["Shots"] = shots.Shots(work, conf, parts["Tools"], parts["Store"])
     parts["Updates"] = update.Updates(work, HERE)
-    parts["Things"] = extras.Things(work, conf); parts["PC"] = pc.PC(work, system); parts["Grab"] = grab.Grab(work, parts["Tools"]); parts["Tasks"].chime = lambda: system.chime(conf["focus_chime"])
+    parts["Things"] = extras.Things(work, conf); parts["PC"] = pc.PC(work, system); parts["Grab"] = grab.Grab(work, parts["Tools"]); parts["Rooms"] = rooms.Rooms(work); parts["Tasks"].chime = lambda: system.chime(conf["focus_chime"])
     parts["Desk"] = widgets.Desk(conf, parts, system)
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)
@@ -60,6 +60,17 @@ def main():
     for sig in (app.screenAdded, app.screenRemoved): sig.connect(lambda _: QTimer.singleShot(800, spread))  # once the screen has settled
     spread()
     if parts["Desk"].drawn: engine.load(QUrl.fromLocalFile(str(HERE / "ui" / "Desktop.qml")))
+    opened = {}
+    def show(name):
+        """The Tools tab's windows (Draw, Board, Week, Find) are made the first time they're asked for; closing only hides one."""
+        from shiboken6 import isValid
+        w = opened.get(name)
+        if w is None or not isValid(w):
+            c = QQmlComponent(engine, QUrl.fromLocalFile(str(HERE / "ui" / f"{name}.qml"))); w = c.create()
+            if w is None: print(f"{name}.qml:", c.errorString(), file=sys.stderr, flush=True); return
+            opened[name] = w
+        w.show(); w.raise_(); w.requestActivate()
+    parts["Rooms"].show = show
     elif hasattr(system, "Widgets"): parts["Widgets"] = system.Widgets(parts["Desk"])
     def apply(key):  # the rest is read from Config as it's needed
         if key == "lyrics": parts["Music"].setLyrics(conf[key])
