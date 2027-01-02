@@ -5,6 +5,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 KINDS = {  # name, what it does, icon
     "music": ("Music", "What's playing, with the lyric and the buttons", "view-media-track"),
+    "cover": ("Music Square", "What's playing, on its cover, with the buttons", "view-media-track"),
     "call": ("Call", "Who is in your Discord call, mute and deafen", "call-start"),
     "focus": ("Focus", "The focus timer", "chronometer"),
     "todo": ("To-do", "Your to-do list", "view-task"),
@@ -39,7 +40,7 @@ def write(folder):
         for f in DRAWN: shutil.copy(HERE / "ui" / f, ui / f); shutil.copy(HERE / "ui" / f, ui / ("v" + build()) / f)
         (ui / "main.qml").write_text((HERE / "ui" / "plasma" / "main.qml").read_text("utf-8").replace("@KIND@", kind), "utf-8")
         (to / "metadata.json").write_text(json.dumps({"KPackageStructure": "Plasma/Applet", "X-Plasma-API-Minimum-Version": "6.0", "KPlugin": {
-            "Id": ID + kind, "Name": f"cc-notch {name}", "Description": about, "Icon": icon, "Category": "Multimedia" if kind == "music" else "Online Services" if kind in ("call", "messages", "mail") else "Date and Time", "License": "GPL-3.0-or-later", "Version": "1.0." + str(int(build()[:7], 16))}}, indent=2), "utf-8")
+            "Id": ID + kind, "Name": f"cc-notch {name}", "Description": about, "Icon": icon, "Category": "Multimedia" if kind in ("music", "cover") else "Online Services" if kind in ("call", "messages", "mail") else "Date and Time", "License": "GPL-3.0-or-later", "Version": "1.0." + str(int(build()[:7], 16))}}, indent=2), "utf-8")
         made.append(to)
     return made
 

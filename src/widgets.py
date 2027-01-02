@@ -6,6 +6,7 @@ from plasmoids import KINDS
 import extras
 
 WIDE, LOW, TALL, GAP = 320, 150, 300, 20
+SAME = {"cover": "music"}  # widgets that show the same as another, drawn differently
 LIGHTS = {"music": "#5b5b66", "call": "#5754d4", "focus": "#b3472b", "todo": "#2c8a57", "messages": "#1f8f5a", "mail": "#2563cc", "calendar": "#a83a5b",  # `shade` in Notch.qml, and `lights` in Look.swift
           "clock": "#2f6690", "habits": "#b8325a", "photos": "#8a5a2b", "countdown": "#6b45b0", "water": "#1b7fb5", "moon": "#3b3f73", "board": "#8a4f7d"}  # and these only there
 THEME = ("accent", "font", "glow_from", "glow_cover", "glow", "contrast", "solid", "corner_open")  # settings of the notch that the widgets follow
@@ -17,7 +18,7 @@ class Desk(QObject):
         super().__init__(); self.conf, self.parts = conf, parts; self.native = bool(getattr(system, "native", lambda: False)()); self.settle_, self.more = None if self.native else getattr(system, "settle", None), getattr(system, "explore", None)
         self.said, self.zero, self.dirty, self.waiting = {}, 0.0, set(), lambda kind: False  # waiting: somebody outside is asking about this one
         self.timer = QTimer(self, singleShot=True, interval=40); self.timer.timeout.connect(self.flush)
-        for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed"), ("calendar", "Calendar", "changed")):
+        for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("cover", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed"), ("calendar", "Calendar", "changed")):
             for s in signals: getattr(parts[part], s).connect(lambda k=kind: self.mark(k))
         if "Things" in parts: parts["Things"].changed.connect(self.mark)
         if "Rooms" in parts: parts["Rooms"].told.connect(lambda: self.mark("board"))
@@ -40,7 +41,7 @@ class Desk(QObject):
         for k in KINDS: self.mark(k)
     def theme(self, kind):
         """The notch's own look, as set up there. An empty light or accent is the system's accent, which only the widget knows."""
-        c, tint = self.conf, self.parts["Music"].tint if kind == "music" and self.conf["glow_cover"] else ""
+        kind = SAME.get(kind, kind); c, tint = self.conf, self.parts["Music"].tint if kind == "music" and self.conf["glow_cover"] else ""
         light = tint or (c["accent"] if c["glow_from"] == "accent" else "#555560" if kind == "call" and not self.parts["Discord"].inCall else LIGHTS[kind])
         return {"accent": c["accent"], "font": c["font"], "light": light, "glow": c["glow"], "contrast": c["contrast"], "solid": c["solid"], "corner": c["corner_open"]}
     def mark(self, kind):
@@ -52,7 +53,7 @@ class Desk(QObject):
 
     def look(self, kind):
         """Everything this widget shows. Nothing in it changes by itself, such as the seconds: the widget counts those."""
-        p = self.parts; d = self.theme(kind)
+        p = self.parts; d = self.theme(kind); kind = SAME.get(kind, kind)
         if kind == "music":
             m = p["Music"]; zero = time.time() - m.now()
             if abs(zero - self.zero) > .7: self.zero = zero
@@ -78,7 +79,7 @@ class Desk(QObject):
     @Slot(str, str, str)
     def do(self, kind, what, arg=""):
         """A button on a widget. On KDE this comes from outside the notch, so only what's listed here can be done."""
-        p = self.parts; number = float(arg) if arg.replace(".", "", 1).isdecimal() else None
+        p = self.parts; number = float(arg) if arg.replace(".", "", 1).isdecimal() else None; kind = SAME.get(kind, kind)
         if kind == "music":
             if what in ("toggle", "next", "previous"): getattr(p["Music"], what)()
             elif what == "seek" and number is not None: p["Music"].seek(min(number, p["Music"].length))

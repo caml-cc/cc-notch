@@ -10,7 +10,7 @@ A notch for the edge of your screen, on KDE Plasma 6 (Wayland), macOS 12 or late
 - A **focus timer** and a **to-do list**
 - **Sound:** the volume, which speakers and microphone to use, and which apps are playing, each with its own volume (not on macOS)
 - **Clipboard history**, a **file shelf** that collects your screenshots and can give you a link to a file, sound, brightness (Linux, and laptops on Windows) and night light
-- **Widgets** for the desktop: music, call, focus timer, to-do, messages, mail and calendar
+- **Widgets** for the desktop: music (wide or square), call, focus timer, to-do, messages, mail and calendar
 
 ## Install
 
@@ -69,11 +69,12 @@ They show the same things as the notch and have working buttons, so the notch ha
 - **Clock:** the time, the date and the weather, in the notch's dotted numbers; AM or PM only on the 12-hour clock. For the weather, give your town under **Settings > More Settings… > Widgets** (or `cc-notch weather London`). It comes from open-meteo.com.
 - **Habits:** a heart for each of the last seven days; press today's when you've done it. Add and remove them under **Settings > More Settings… > Widgets**.
 - **Photos:** three of the pictures in `~/cc-notch/Photos`, others each hour. Press them for others now.
-- **Countdown:** days until something, added under **Settings > More Settings… > Widgets**: what, and when (`1 March`, `2027-06-10`, `in 12 days`).
+- **Countdown:** the days in big dots, with what it's for under them; tap it for the next one. Days until something, added under **Settings > More Settings… > Widgets**: what, and when (`1 March`, `2027-06-10`, `in 12 days`).
 - **Water:** glasses today, up to 20, against the goal under Settings > More Settings… > Widgets.
 - **Moon:** tonight's moon and the week ahead, worked out on your computer.
 - **Mood board:** pictures from your mood board; press for others, or **Open** for the board.
-- **Calendar:** the month, with a dot on each day that has something, beside what's coming up.
+- **Calendar:** wide, with what's coming up on the left and the month on the right, a dot on each day that has something.
+- **Music Square:** the cover from edge to edge, with the song and the buttons over it. On both music widgets the lyric fades in as in the notch.
 
 What they keep is in `~/.local/state/cc-notch/desk.json`, readable only by you. macOS's own widgets can't be typed into, so habits and countdowns are added in the notch's settings, or from a terminal: `cc-notch habit Stretch`, `cc-notch countdown Trip 1 March`. Photos isn't among macOS's own, because they may only read what the notch sends them.
 
