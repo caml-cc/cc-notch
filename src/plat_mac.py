@@ -391,7 +391,7 @@ def settle(win):
     ns.setLevel_(DESKTOP_ICONS + 1); ns.setHidesOnDeactivate_(False); ns.setHasShadow_(False)
     ns.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle); ns.orderFrontRegardless()
 
-# ---- PC: night light, turbo
+# ---- PC: night light
 class Shift:
     """Night Shift, through the private framework that System Settings uses. If that goes away, the button does nothing."""
     client = None
@@ -406,6 +406,5 @@ def night(on=None, before=None):
     if not c: return None
     if on is None: return bool(before)  # macOS gives its state in a struct that's awkward to read from here, so the notch remembers its own
     c.setEnabled_(bool(on)); return on
-def turbo(on=None, before=None): return None  # Low Power Mode can only be changed as an administrator
 
 def build(work, conf): return {"Music": Music(work, conf["lyrics"]), "Messages": Messages(), "Mail": Mail(work, conf), "Tools": Tools(work), "Shape": Shape(conf), "Sound": Sound()}

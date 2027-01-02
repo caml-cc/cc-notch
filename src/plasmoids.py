@@ -17,9 +17,9 @@ KINDS = {  # name, what it does, icon
     "countdown": ("Countdown", "Days until the trip, the exam or the birthday", "hourglass"),
     "water": ("Water", "Glasses of water today", "drop"),
     "moon": ("Moon", "Tonight's moon", "moon"),
-    "notes": ("Notes", "A note on the desktop", "note"),
-    "reading": ("Reading", "What you're reading, with its cover", "book"),
+    "board": ("Mood board", "Pictures from your mood board", "image-x-generic"),
 }
+RETIRED = ("notes", "reading")  # widgets there used to be, taken out when installing
 ID = "com.circuitcamel.ccnotch."
 
 def write(folder):
@@ -41,6 +41,8 @@ def install():
     """Returns whether Plasma is now running older ones, which it keeps until it starts again."""
     if not shutil.which("kpackagetool6"): raise OSError("kpackagetool6 is missing")
     stale = False
+    for kind in RETIRED:
+        if (home() / (ID + kind)).is_dir(): tool("--remove", ID + kind) or shutil.rmtree(home() / (ID + kind), ignore_errors=True)
     with tempfile.TemporaryDirectory() as t:
         for made in write(t):
             there = home() / made.name; had = there.is_dir()
@@ -54,7 +56,7 @@ def same(a, b):
     return all_(a) == all_(b)
 
 def remove():
-    for kind in KINDS:
+    for kind in (*KINDS, *RETIRED):
         there = home() / (ID + kind)
         if there.is_dir() and not (shutil.which("kpackagetool6") and tool("--remove", ID + kind)): shutil.rmtree(there)
 

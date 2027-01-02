@@ -1,11 +1,12 @@
-"""What the small desktop widgets keep: habits, countdowns, water, a note, a reading list, and the place for the weather. Saved in desk.json, mode 600.
-The weather (open-meteo.com) and book covers (openlibrary.org) are the only requests, and only once a place or a book has been given."""
+"""What the small desktop widgets keep: habits, countdowns, water, and the place for the weather. Saved in desk.json, mode 600. They're set up under Settings > Advanced > Widgets.
+The weather (open-meteo.com) is the only request, and only once a place has been given."""
 import datetime, json, math, random, re, sys, time, urllib.parse, uuid
 from pathlib import Path
-from PySide6.QtCore import QFileSystemWatcher, QObject, QStandardPaths, QTimer, QUrl, Signal
+from PySide6.QtCore import Property, QFileSystemWatcher, QObject, QTimer, QUrl, Signal, Slot
 import core
 
-KINDS = ("clock", "habits", "photos", "countdown", "water", "moon", "notes", "reading")
+KINDS = ("clock", "habits", "photos", "countdown", "water", "moon")
+MOST_WATER = 20  # glasses; more wouldn't fit in the widget
 NEW_MOON, MONTH = 947182440.0, 29.530588853  # a new moon (2000-01-06 18:14 UTC), and the days from one to the next
 PHASES = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"]
 PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
@@ -48,8 +49,9 @@ def split(text):
 
 class Things(QObject):
     changed = Signal(str)  # which widget has something new
+    placed = Signal()      # finding a place for the weather has finished
     def __init__(self, work, conf):
-        super().__init__(); self.work, self.conf, self.d, self.weather, self.day, self.hour = work, conf, {}, None, datetime.date.today(), time.localtime().tm_hour
+        super().__init__(); self.work, self.conf, self.d, self.weather, self.day, self.hour, self._placeNote = work, conf, {}, None, datetime.date.today(), time.localtime().tm_hour, ""
         self.load(); self.eye = QFileSystemWatcher(self); self.watch(); self.eye.fileChanged.connect(self.reread); self.eye.directoryChanged.connect(self.reread)  # `cc-notch weather` and the like write here too
         self.tick = QTimer(self, interval=30000); self.tick.timeout.connect(self.turn); self.tick.start()
         self.sky = QTimer(self, interval=30 * 60000); self.sky.timeout.connect(self.ask); self.sky.start(); self.ask()
@@ -62,8 +64,7 @@ class Things(QObject):
         water = raw.get("water") if isinstance(raw.get("water"), dict) else {}
         place = raw.get("place") if isinstance(raw.get("place"), dict) and all(isinstance(raw["place"].get(k), (int, float)) for k in ("lat", "lon")) else None
         self.d = {"habits": [{**h, "days": [x for x in h.get("days", []) if isinstance(x, str)][-400:]} for h in lists("habits", ("id", "name"))], "countdown": lists("countdown", ("id", "name", "date")),
-                  "water": {"day": str(water.get("day", "")), "glasses": int(water.get("glasses", 0)) if str(water.get("glasses", "0")).isdigit() else 0},
-                  "notes": raw.get("notes") if isinstance(raw.get("notes"), str) else "", "reading": lists("reading", ("id", "title")), "place": place}
+                  "water": {"day": str(water.get("day", "")), "glasses": int(water.get("glasses", 0)) if str(water.get("glasses", "0")).isdigit() else 0}, "place": place}
     def reread(self, _=None):
         old = json.dumps(self.d, sort_keys=True); place = self.d.get("place"); self.load(); self.watch()
         if json.dumps(self.d, sort_keys=True) != old:
@@ -111,45 +112,54 @@ class Things(QObject):
         if kind == "countdown":
             left = [{**c, "days": (datetime.date.fromisoformat(c["date"]) - today).days} for c in d["countdown"] if re.fullmatch(r"\d{4}-\d\d-\d\d", c["date"])]
             return {"items": sorted([c for c in left if c["days"] >= 0], key=lambda c: c["days"])}
-        if kind == "water": return {"glasses": d["water"]["glasses"] if d["water"]["day"] == today.isoformat() else 0, "goal": self.conf["water_goal"]}
-        if kind == "moon": return moon(today)
-        if kind == "notes": return {"text": d["notes"]}
-        if kind == "reading": return {"items": d["reading"]}
+        if kind == "water": return {"glasses": min(MOST_WATER, d["water"]["glasses"] if d["water"]["day"] == today.isoformat() else 0), "goal": min(MOST_WATER, self.conf["water_goal"])}
+        if kind == "moon": return moon(today) | {"week": [{"part": moon(today + datetime.timedelta(n))["part"], "day": (today + datetime.timedelta(n)).strftime("%a")[:2]} for n in range(7)]}
         return {}
     def streak(self, days):
         have, n, day = set(days), 0, self.day
         if day.isoformat() not in have: day -= datetime.timedelta(1)  # today can still be done
         while day.isoformat() in have: n += 1; day -= datetime.timedelta(1)
         return n
-    def folder(self): return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation) or Path.home() / "Pictures") / "cc-notch"
+    def folder(self): return core.own(self.conf, "Photos")
 
     # ---- the buttons. These can come from outside the notch (see Desk.do), so each takes only its own kind of text, never a path or an address
+    @Slot(str, str, str)
     def do(self, kind, what, arg):
         if kind == "clock" and what == "check": return self.ask()
         if kind == "photos":
             if what == "open": f = self.folder(); f.mkdir(parents=True, exist_ok=True); core.launch(str(f))
             elif what == "next": self.hour = (self.hour + 1) % 1000; self.changed.emit("photos")
             return
-        self.load(); book = change(self.d, kind, what, arg, self.day)
-        if book is not None: self.save(kind)
-        if book: self.cover(book["id"], book["title"])
-    def cover(self, id, title):
-        """Finds the book's cover and author by its title."""
-        if not self.conf["book_covers"]: return
-        url = "https://openlibrary.org/search.json?" + urllib.parse.urlencode({"title": title, "limit": 1, "fields": "title,author_name,cover_i"})
+        self.load()
+        if change(self.d, kind, what, arg, self.day) is not None: self.save(kind)
+
+    # ---- for Settings > Advanced > Widgets, which has the keyboard, unlike the widgets
+    @Slot(str, result="QVariant")
+    def shown(self, kind): return self.look(kind)
+    @Slot(str, str, result=bool)
+    def addCountdown(self, name, day):
+        """From two boxes: the name, and the date in any of the ways `when` reads."""
+        self.load(); got = when(day, self.day); name = re.sub(r"\s+", " ", name).strip()[:80]
+        if not got or not name or len(self.d["countdown"]) >= 20: return False
+        self.d["countdown"].append({"id": uuid.uuid4().hex, "name": name, "date": got.isoformat()}); self.save("countdown"); return True
+    placeNote = Property(str, lambda s: s._placeNote, notify=placed)
+    place = Property(str, lambda s: (s.d.get("place") or {}).get("name", ""), notify=placed)
+    @Slot(str)
+    def findPlace(self, name):
+        name = name.strip()[:80]
+        if not name: return
+        self._placeNote = "Looking…"; self.placed.emit()
         def found(r):
-            try: doc = r["docs"][0]
-            except (TypeError, KeyError, IndexError): return
-            self.load()
-            for b in self.d["reading"]:
-                if b["id"] == id:
-                    b["author"] = str((doc.get("author_name") or [""])[0])[:80]
-                    if isinstance(doc.get("cover_i"), int): b["cover"] = f"https://covers.openlibrary.org/b/id/{doc['cover_i']}-M.jpg"
-            self.save("reading")
-        self.work.run(lambda: fetch(url), found)
+            if isinstance(r, Exception): self._placeNote = f"Couldn't find {name}. Try the name of a town, in English."
+            else:
+                self.load(); self.d["place"] = r; self.save("clock"); self.weather = None; self._placeNote = ""; self.ask()
+            self.placed.emit()
+        self.work.run(lambda: geocode(name), found)
+    @Slot()
+    def forgetPlace(self): self.load(); self.d.pop("place", None); self.weather = None; self._placeNote = ""; self.save("clock"); self.placed.emit()
 
 def change(d, kind, what, arg, day):
-    """One change to what's kept, the same from a widget and from the terminal. None if nothing changed, or else the book to find a cover for, if any."""
+    """One change to what's kept, the same from a widget, the settings and the terminal. None if nothing changed."""
     today, text = day.isoformat(), re.sub(r"\s+", " ", arg).strip()[:120]
     if kind == "habits":
         if what == "add" and text and len(d["habits"]) < 12: d["habits"].append({"id": uuid.uuid4().hex, "name": text, "days": []}); return {}
@@ -163,19 +173,12 @@ def change(d, kind, what, arg, day):
             if name and got and len(d["countdown"]) < 20: d["countdown"].append({"id": uuid.uuid4().hex, "name": name, "date": got.isoformat()}); return {}
         if what == "remove" and any(c["id"] == arg for c in d["countdown"]): d["countdown"] = [c for c in d["countdown"] if c["id"] != arg]; return {}
     elif kind == "water" and what in ("add", "less"):
-        n = d["water"]["glasses"] if d["water"]["day"] == today else 0; d["water"] = {"day": today, "glasses": max(0, min(40, n + (1 if what == "add" else -1)))}; return {}
-    elif kind == "notes":
-        if what == "set": d["notes"] = arg[:4000]; return {}
-        if what == "add" and text: d["notes"] = (d["notes"].rstrip("\n") + "\n" + text).lstrip("\n")[:4000]; return {}
-    elif kind == "reading":
-        if what == "add" and text and len(d["reading"]) < 30: book = {"id": uuid.uuid4().hex, "title": text, "author": "", "cover": ""}; d["reading"].append(book); return book
-        if what == "remove" and any(b["id"] == arg for b in d["reading"]): d["reading"] = [b for b in d["reading"] if b["id"] != arg]; return {}
-        if what == "first": d["reading"] = [b for b in d["reading"] if b["id"] == arg] + [b for b in d["reading"] if b["id"] != arg]; return {}
+        n = d["water"]["glasses"] if d["water"]["day"] == today else 0; d["water"] = {"day": today, "glasses": max(0, min(MOST_WATER, n + (1 if what == "add" else -1)))}; return {}
     return None
 
 def add(kind, words):
-    """`cc-notch habit Stretch`, `countdown Trip 1 March`, `book <title>`, `note <text>`: for macOS's own widgets, which can't be typed into."""
-    kind = {"habit": "habits", "book": "reading", "note": "notes"}.get(kind, kind); t = Things.__new__(Things); t.load()
+    """`cc-notch habit Stretch`, `countdown Trip 1 March`: the same as in Settings > Advanced > Widgets."""
+    kind = {"habit": "habits"}.get(kind, kind); t = Things.__new__(Things); t.load()
     got = change(t.d, kind, "add", " ".join(words), datetime.date.today())
     if got is None: sys.exit("Use: cc-notch countdown <name> <date>, such as: cc-notch countdown Trip 1 March" if kind == "countdown" else "Nothing to add.")
     core.write_private(file(), t.d); print("Added.")
@@ -189,7 +192,9 @@ def set_place(words):
     d = core.read_json(file(), {}); d = d if isinstance(d, dict) else {}
     if words == ["off"]: d.pop("place", None); core.write_private(file(), d); return print("The weather is off. Nothing is asked any more.")
     name = " ".join(words).strip()
-    try: r = fetch("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": name, "count": 1}))["results"][0]
+    try: d["place"] = geocode(name)
     except (OSError, KeyError, IndexError, TypeError, ValueError): sys.exit(f"Couldn't find {name}. Try the name of a town, in English.")
-    d["place"] = {"name": r.get("name", name), "lat": float(r["latitude"]), "lon": float(r["longitude"])}; core.write_private(file(), d)
-    print(f"The weather is for {', '.join(x for x in (r.get('name'), r.get('admin1'), r.get('country')) if x)}. It comes from open-meteo.com; 'cc-notch weather off' stops it.")
+    core.write_private(file(), d); print(f"The weather is for {d['place']['name']}. It comes from open-meteo.com; 'cc-notch weather off' stops it.")
+def geocode(name):
+    r = fetch("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": name, "count": 1}))["results"][0]
+    return {"name": ", ".join(x for x in (r.get("name") or name, r.get("country")) if x), "lat": float(r["latitude"]), "lon": float(r["longitude"])}

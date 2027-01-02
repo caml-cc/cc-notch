@@ -80,9 +80,6 @@ GROUPS = [
     ]),
     ("Content", [
         slide("focus_minutes", 25, "Focus for", 1, 180, 1, "min", shared=True),
-        flip("focus_sprints", False, "Short sprints", "For ADHD: short bursts with a break after each, over and over, until you stop it"),
-        slide("sprint_minutes", 10, "Sprints last", 3, 30, 1, "min"),
-        slide("sprint_break", 3, "Breaks between them", 1, 15, 1, "min"),
         step("focus_choices", "15 25 45 60", "Focus buttons", [[c.replace(" ", ", "), c] for c in ("15 25 45 60", "5 10 15 20", "10 20 30 40", "25 50 75 90", "30 60 90 120")]),
         slide("mail_minutes", 2, "Check mail every", 1, 60, 1, "min", shared=True),
         slide("mail_shown", 20, "Mail per account", 5, 50, 5, "", "The newest unread ones"),
@@ -100,7 +97,6 @@ GROUPS = [
         flip("weather", True, "Weather on the clock", "For the place set with: cc-notch weather <town>. From open-meteo.com"),
         pick("weather_units", "auto", "Temperature", [["Auto", "auto"], ["°C", "c"], ["°F", "f"]]),
         slide("water_goal", 8, "Glasses of water a day", 2, 16, 1),
-        flip("book_covers", True, "Find book covers", "Looks up the title at openlibrary.org when you add a book"),
     ]),
 ]
 ROWS = [r for _, rows in GROUPS for r in rows]

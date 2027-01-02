@@ -16,7 +16,7 @@ Item {
     signal grabbed
     signal dragged
     signal dropped
-    readonly property bool list: ["todo", "messages", "mail", "calendar", "habits", "notes"].includes(kind)
+    readonly property bool list: ["todo", "messages", "mail", "calendar", "habits", "board"].includes(kind)
     readonly property color faint: "#a8ffffff"
     // The notch's own look and its settings (theme() in widgets.py), the last there were while it's away
     readonly property real contrast: (held.contrast ?? 100) / 100
@@ -33,7 +33,7 @@ Item {
     readonly property string words: !now ? missing : kind === "music" && !now.title ? "Nothing is playing" : kind === "call" && !now.inCall ? ({ setup: "Discord isn't set up. In a terminal, run: cc-notch discord-setup", offline: "Discord isn't running", connect: "Connect Discord in the notch" })[now.status] || "Not in a call"
         : kind === "todo" && !now.items.length ? "Nothing to do" : kind === "messages" && !now.items.length ? "No new messages" : kind === "mail" && now.off ? "Mail is turned off in the notch" : kind === "mail" && !now.items.length ? ({ setup: "Mail isn't set up. In a terminal, run: cc-notch mail-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the mail server", checking: "Checking…" })[now.status] || "No unread mail"
         : kind === "calendar" && now.off ? "The calendar is turned off in the notch" : kind === "calendar" && !now.items.length ? ({ setup: "No calendar yet. In a terminal, run: cc-notch calendar-setup", refused: "The server refused the sign-in", offline: "Couldn't reach the calendar server", checking: "Checking…" })[now.status] || "Nothing coming up"
-        : kind === "habits" && !now.items.length ? "Add something you want to do every day" : kind === "countdown" && !now.items.length ? "Nothing to count down to yet" : kind === "reading" && !now.items.length ? "What are you reading?" : kind === "photos" && !now.items.length ? "Put pictures in " + now.folder : ""
+        : kind === "habits" && !now.items.length ? "Add habits in the notch, under Settings > Advanced > Widgets" : kind === "countdown" && !now.items.length ? "Add a countdown in the notch, under Settings > Advanced > Widgets" : kind === "photos" && !now.items.length ? "Put pictures in " + now.folder : kind === "board" && !now.items.length ? "Paste pictures on the mood board, from the notch's Tools tab" : ""
     implicitWidth: 320; implicitHeight: list ? 300 : 150
 
     property real clock: Date.now()
@@ -41,6 +41,14 @@ Item {
     property var held: ({}) // the last there was, so that nothing trips while the notch goes away
     onNowChanged: { clock = Date.now(); if (now) held = now }
     function minutes(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, "0"); return (h ? h + ":" + two(m) : m) + ":" + two(s % 60) }
+    function counted(s) { s = Math.max(0, Math.round(s)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0") } // minutes and seconds, however many minutes
+    // A to-do list kept in step with the notch's, so that rows move to their new places rather than all being made anew
+    function sync(m, items) {
+        const rows = items.map(i => ({ key: String(i.id), text: String(i.text), done: !!i.done, at: i.at || 0, told: !!i.told }))
+        for (let i = 0; i < rows.length; i++) {
+            let j = -1; for (let k = i; k < m.count; k++) if (m.get(k).key === rows[i].key) { j = k; break }
+            if (j < 0) m.insert(i, rows[i]); else { if (j !== i) m.move(j, i, 1); m.set(i, rows[i]) } }
+        while (m.count > rows.length) m.remove(m.count - 1) }
 
     component T: Text { color: "white"; font.family: card.font || Qt.application.font.family; font.pixelSize: 13; textFormat: Text.PlainText; elide: Text.ElideRight }
     component Btn: Rectangle { // as in Notch.qml: see-through, and white while what it stands for is on
@@ -78,7 +86,8 @@ Item {
     }
 
     // Black at the top with a light in the far corner, as on the open notch
-    Vector.Shape { anchors.fill: parent; opacity: (card.held.solid ?? 100) / 100; preferredRendererType: Vector.Shape.CurveRenderer
+    readonly property bool bare: (kind === "photos" || kind === "board") && !!now && !!now.items && now.items.length > 0
+    Vector.Shape { anchors.fill: parent; visible: !card.bare; opacity: (card.held.solid ?? 100) / 100; preferredRendererType: Vector.Shape.CurveRenderer
         component Plate: PathRectangle { width: card.width; height: card.height; radius: card.corner }
         Vector.ShapePath { strokeColor: "transparent"; Plate {}
             fillGradient: Vector.RadialGradient { centerX: card.width * .06; centerY: card.height; centerRadius: Math.max(1, Math.max(card.width, card.height) * .95); focalX: centerX; focalY: centerY
@@ -89,37 +98,37 @@ Item {
         Vector.ShapePath { strokeColor: "transparent"; Plate {}
             fillGradient: Vector.LinearGradient { x1: 0; y1: 0; x2: 0; y2: card.height
                 GradientStop { position: 0; color: "black" } GradientStop { position: .8; color: "transparent" } } } }
-    Rectangle { anchors.fill: parent; radius: card.corner; color: "transparent"; border.width: 1; border.color: "#1fffffff" }
+    Rectangle { visible: !card.bare; anchors.fill: parent; radius: card.corner; color: "transparent"; border.width: 1; border.color: "#1fffffff" }
     MouseArea { anchors.fill: parent; enabled: card.movable; onPressed: card.grabbed(); onPositionChanged: card.dragged(); onReleased: card.dropped(); onCanceled: card.dropped() }
     property bool movable: false
 
-    Loader { anchors.fill: parent; anchors.margins: 16; active: !!card.now && !!card.held.v && (!card.words || ["todo", "habits", "countdown", "reading", "photos"].includes(card.kind)); sourceComponent: ({ music: music, call: call, focus: focus, todo: todo, messages: inbox, mail: inbox, calendar: agenda, clock: clockFace, habits: habits, photos: photos, countdown: countdown, water: water, moon: moon, notes: notes, reading: reading })[card.kind] || null }
-    Column { visible: !!card.words; anchors.centerIn: parent; anchors.verticalCenterOffset: ["countdown", "reading", "photos"].includes(card.kind) && !!card.now ? -18 : 0; width: parent.width - 48; spacing: 10
-        Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 26; height: 26; tint: card.faint; source: ({ music: "view-media-track", call: "call-start", focus: "chronometer", todo: "view-task", messages: "dialog-messages", mail: "mail-message", calendar: "view-calendar", habits: "emblem-favorite", photos: "image-x-generic", countdown: "hourglass", reading: "book" })[card.kind] || "" }
+    Loader { anchors.fill: parent; anchors.margins: 16; active: !!card.now && !!card.held.v && (!card.words || ["todo", "photos", "board"].includes(card.kind)); sourceComponent: ({ music: music, call: call, focus: focus, todo: todo, messages: inbox, mail: inbox, calendar: agenda, clock: clockFace, habits: habits, photos: photos, countdown: countdown, water: water, moon: moon, board: board })[card.kind] || null }
+    Column { visible: !!card.words; anchors.centerIn: parent; anchors.verticalCenterOffset: ["photos", "board"].includes(card.kind) && !!card.now ? -18 : 0; width: parent.width - 48; spacing: 10
+        Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 26; height: 26; tint: card.faint; source: ({ music: "view-media-track", call: "call-start", focus: "chronometer", todo: "view-task", messages: "dialog-messages", mail: "mail-message", calendar: "view-calendar", habits: "emblem-favorite", photos: "image-x-generic", countdown: "hourglass", board: "image-x-generic" })[card.kind] || "" }
         T { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: card.faint; text: card.words } }
 
     Component { id: music
-        ColumnLayout { id: song; spacing: 10
+        RowLayout { id: song; spacing: 14
             readonly property real at: Math.min(card.held.length || 1e9, Math.max(0, card.held.playing ? (card.clock - card.held.zero) / 1000 : card.held.at || 0))
-            RowLayout { spacing: 14
-                Rectangle { implicitWidth: 72; implicitHeight: 72; radius: 14; color: card.raised
-                    Glyph { visible: !cover.ready; anchors.centerIn: parent; width: 30; height: 30; source: "view-media-track"; tint: card.faint }
-                    Round { id: cover; anchors.fill: parent; corner: 14; source: card.held.art } }
-                ColumnLayout { spacing: 2
-                    T { Layout.fillWidth: true; text: card.held.title; font.pixelSize: 15; font.weight: Font.DemiBold }
-                    T { Layout.fillWidth: true; text: card.held.line || card.held.artist; color: card.faint }
-                    RowLayout { Layout.topMargin: 4; Layout.leftMargin: -7; spacing: 8
-                        Btn { size: 32; bare: true; icon: "media-skip-backward-symbolic"; onHit: card.act("previous", "") }
-                        Btn { size: 32; bare: true; glyph: .62; icon: card.held.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: card.act("toggle", "") }
-                        Btn { size: 32; bare: true; icon: "media-skip-forward-symbolic"; onHit: card.act("next", "") } } } }
-            Item { Layout.fillHeight: true }
-            RowLayout { visible: card.held.length > 0; spacing: 10
-                T { text: card.minutes(song.at); font.pixelSize: 11; color: card.faint }
-                Item { Layout.fillWidth: true; implicitHeight: 14
+            Rectangle { Layout.fillHeight: true; Layout.preferredWidth: height; radius: 14; color: card.raised // from the top to the bottom
+                Glyph { visible: !cover.ready; anchors.centerIn: parent; width: 34; height: 34; source: "view-media-track"; tint: card.faint }
+                Round { id: cover; anchors.fill: parent; corner: 14; source: card.held.art } }
+            ColumnLayout { Layout.fillWidth: true; Layout.fillHeight: true; spacing: 2
+                T { Layout.fillWidth: true; text: card.held.title; font.pixelSize: 15; font.weight: Font.DemiBold }
+                T { Layout.fillWidth: true; text: card.held.line || card.held.artist; color: card.faint }
+                Item { Layout.fillHeight: true }
+                RowLayout { Layout.leftMargin: -7; spacing: 4
+                    Btn { size: 32; bare: true; icon: "media-skip-backward-symbolic"; onHit: card.act("previous", "") }
+                    Btn { size: 32; bare: true; glyph: .62; icon: card.held.playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: card.act("toggle", "") }
+                    Btn { size: 32; bare: true; icon: "media-skip-forward-symbolic"; onHit: card.act("next", "") } }
+                Item { visible: card.held.length > 0; Layout.fillWidth: true; implicitHeight: 14
                     Line { anchors.verticalCenter: parent.verticalCenter; width: parent.width; part: song.at / (card.held.length || 1) }
                     TapHandler { onTapped: p => card.act("seek", String(Math.round(p.position.x / parent.width * card.held.length))) }
                     HoverHandler { cursorShape: Qt.PointingHandCursor } }
-                T { text: card.minutes(card.held.length); font.pixelSize: 11; color: card.faint } } } }
+                RowLayout { visible: card.held.length > 0; Layout.fillWidth: true
+                    T { text: card.minutes(song.at); font.pixelSize: 11; color: card.faint }
+                    Item { Layout.fillWidth: true }
+                    T { text: card.minutes(card.held.length); font.pixelSize: 11; color: card.faint } } } } }
 
     Component { id: call
         ColumnLayout { spacing: 8
@@ -144,18 +153,18 @@ Item {
                 Btn { Layout.fillWidth: true; on: true; tint: card.leaving; icon: "call-stop-symbolic"; onHit: card.act("leave", "") } } } }
 
     Component { id: focus
-        ColumnLayout { id: timer; spacing: 8
+        Item { id: timer
             readonly property real remaining: card.held.running ? (card.held.until - card.clock) / 1000 : card.held.left
-            RowLayout { spacing: 8
-                ColumnLayout { spacing: 8
-                    DotClock { time: card.minutes(timer.remaining); dot: card.minutes(timer.remaining).length > 5 ? 3.6 : 4.6 }
-                    T { font.pixelSize: 12; color: card.faint; text: card.held.running ? "Until " + Qt.formatTime(new Date(card.held.until), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : card.held.started ? "Paused" : "Minutes to focus for" } }
-                Item { Layout.fillWidth: true }
-                Btn { visible: card.held.started; size: 34; icon: "view-refresh"; Accessible.name: "Start over"; onHit: card.act("reset", "") }
+            readonly property string shown: card.counted(timer.remaining)
+            // the buttons stay where they are; only a third digit of minutes makes the dots a little smaller
+            Column { x: timer.shown.length > 5 ? -4 : 0; y: 4; spacing: 8
+                DotClock { time: timer.shown; dot: timer.shown.length > 5 ? 3.9 : 4.6 }
+                T { font.pixelSize: 12; color: card.faint; text: card.held.running ? "Until " + Qt.formatTime(new Date(card.held.until), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : card.held.started ? "Paused" : "Minutes to focus for" } }
+            Row { anchors.right: parent.right; y: 4; spacing: 8
+                Btn { visible: card.held.started; anchors.verticalCenter: parent.verticalCenter; size: 34; icon: "view-refresh"; Accessible.name: "Start over"; onHit: card.act("reset", "") }
                 Btn { size: 48; glyph: .42; on: true; icon: card.held.running ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: card.act("toggle", "") } }
-            Item { Layout.fillHeight: true }
-            Line { visible: card.held.started; Layout.fillWidth: true; Layout.bottomMargin: 6; part: 1 - timer.remaining / card.held.length }
-            RowLayout { visible: !card.held.started; spacing: 6; uniformCellSizes: true
+            Line { visible: card.held.started; anchors.bottom: parent.bottom; anchors.bottomMargin: 6; width: parent.width; part: 1 - timer.remaining / card.held.length }
+            RowLayout { visible: !card.held.started; anchors.bottom: parent.bottom; width: parent.width; spacing: 6; uniformCellSizes: true
                 Repeater { model: card.held.choices || [15, 25, 50]; Btn { required property int modelData; Layout.fillWidth: true; size: 30; label: modelData + (card.held.choices && card.held.choices.length > 4 ? "" : " min"); on: card.held.length === modelData * 60; onHit: card.act("pick", String(modelData)) } } } } }
 
     component Head: RowLayout { property string title; property int count: 0; default property alias more: extra.data
@@ -167,33 +176,61 @@ Item {
 
     Component { id: todo
         ColumnLayout { spacing: 8
-            Head { title: "To-do"; count: card.held.items.length - card.held.done; Btn { visible: card.held.done > 0; size: 24; label: "Clear done"; onHit: card.act("clear", "") } }
-            ListView { Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 5; boundsBehavior: Flickable.StopAtBounds; model: card.held.items
-                delegate: Rectangle { id: task; required property var modelData; width: ListView.view.width; height: Math.max(36, what.implicitHeight + 16); radius: 18; color: over.hovered ? card.raised : card.row
-                    Rectangle { id: tick; x: 10; y: 9; width: 18; height: 18; radius: 9; color: task.modelData.done ? "white" : "transparent"; border.width: task.modelData.done ? 0 : 1.5; border.color: card.faint
-                        Glyph { visible: task.modelData.done; anchors.centerIn: parent; width: 13; height: 13; source: "dialog-ok"; tint: card.dark } }
-                    T { id: what; x: 38; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 74; font.weight: Font.Medium; wrapMode: Text.Wrap; maximumLineCount: 3; text: task.modelData.text; font.strikeout: task.modelData.done; color: task.modelData.done ? card.faint : "white" }
+            // Clear done always has its place, so nothing moves when it shows up
+            Head { title: "To-do"; count: card.held.items.length - card.held.done; Btn { size: 24; label: "Clear done"; opacity: card.held.done > 0 ? 1 : 0; enabled: card.held.done > 0; Behavior on opacity { NumberAnimation { duration: 160 } } onHit: card.act("clear", "") } }
+            ListModel { id: rows }
+            Connections { target: card; function onHeldChanged() { if (card.held.items) card.sync(rows, card.held.items) } }
+            Component.onCompleted: if (card.held.items) card.sync(rows, card.held.items)
+            ListView { Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 5; boundsBehavior: Flickable.StopAtBounds; model: rows
+                move: Transition { NumberAnimation { properties: "y"; duration: 380; easing.type: Easing.InOutCubic } }
+                displaced: Transition { NumberAnimation { properties: "y"; duration: 380; easing.type: Easing.InOutCubic } }
+                add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200 } }
+                remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 200 } }
+                delegate: Rectangle { id: task; required property string key; required property string text; required property bool done
+                    width: ListView.view.width; height: Math.max(36, what.implicitHeight + 16); radius: 18; color: over.hovered ? card.raised : card.row
+                    Rectangle { id: tick; x: 10; y: 9; width: 18; height: 18; radius: 9; color: task.done ? "white" : "transparent"; border.width: 1.5; border.color: task.done ? "white" : card.faint
+                        Behavior on color { ColorAnimation { duration: 180 } }
+                        Glyph { anchors.centerIn: parent; width: 13; height: 13; source: "dialog-ok"; tint: card.dark; scale: task.done ? 1 : 0; Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2.2 } } } }
+                    T { id: what; x: 38; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 74; font.weight: Font.Medium; wrapMode: Text.Wrap; maximumLineCount: 3; text: task.text; color: task.done ? card.faint : "white"
+                        Behavior on color { ColorAnimation { duration: 220 } }
+                        Rectangle { y: Math.min(parent.height, parent.font.pixelSize * 1.3) / 2; height: 1.5; color: card.faint; width: task.done ? Math.min(parent.width, parent.implicitWidth) : 0; Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } } } }
                     HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: card.act("toggle", task.modelData.id) }
-                    Btn { visible: over.hovered; anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; size: 24; plain: true; icon: "window-close-symbolic"; onHit: card.act("remove", task.modelData.id) } } }
-            Rectangle { Layout.fillWidth: true; implicitHeight: 34; radius: 17; color: card.raised
-                TextInput { id: field; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; verticalAlignment: TextInput.AlignVCenter; clip: true; color: "white"; selectionColor: card.accent; selectByMouse: true; maximumLength: 300; font.family: card.font || Qt.application.font.family; font.pixelSize: 13
-                    onAccepted: if (text.trim()) { card.act("add", text); clear() }
-                    Keys.onEscapePressed: { clear(); focus = false }
-                    HoverHandler { cursorShape: Qt.IBeamCursor }
-                    Accessible.name: "Add a to-do"
-                    T { visible: !field.text; anchors.fill: parent; verticalAlignment: Text.AlignVCenter; text: "Add a to-do"; color: card.faint } } } } }
+                    TapHandler { onTapped: card.act("toggle", task.key) }
+                    Btn { visible: over.hovered; anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; size: 24; plain: true; icon: "window-close-symbolic"; onHit: card.act("remove", task.key) } } } } }
+
+    // The month beside what's coming up, a dot under each day that has something
+    component Month: Grid {
+        id: month
+        readonly property date today: new Date((card.held.today || Qt.formatDate(new Date(), "yyyy-MM-dd")) + "T12:00")
+        readonly property int first: (new Date(today.getFullYear(), today.getMonth(), 1).getDay() + 6) % 7 // Monday first
+        readonly property int days: new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()
+        readonly property real cell: Math.floor(width / 7)
+        columns: 7; rowSpacing: 0; columnSpacing: 0
+        Repeater { model: 7; T { required property int index; width: month.cell; height: 16; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 9; font.weight: Font.DemiBold; color: card.faint; text: ["M", "T", "W", "T", "F", "S", "S"][index] } }
+        Repeater { model: Math.ceil((month.first + month.days) / 7) * 7
+            Item { id: day; required property int index; readonly property int n: index - month.first + 1; readonly property bool real: n >= 1 && n <= month.days
+                readonly property string iso: Qt.formatDate(new Date(month.today.getFullYear(), month.today.getMonth(), n, 12), "yyyy-MM-dd"); readonly property bool now: real && n === month.today.getDate()
+                width: month.cell; height: 22
+                Rectangle { visible: day.now; anchors.centerIn: label; width: 18; height: 18; radius: 9; color: card.light === "#555560" ? card.accent : Qt.lighter(card.light, 1.5) }
+                T { id: label; visible: day.real; anchors.horizontalCenter: parent.horizontalCenter; y: 1; text: day.n; font.pixelSize: 10; font.weight: day.now ? Font.Bold : Font.Normal; color: day.now ? "white" : day.n < month.today.getDate() ? card.faint : "white" }
+                Rectangle { visible: day.real && (card.held.dots || []).includes(day.iso); anchors.horizontalCenter: parent.horizontalCenter; y: label.y + 17; width: 4; height: 4; radius: 2; color: day.now ? "white" : card.faint } } } }
 
     Component { id: agenda
-        ColumnLayout { spacing: 8
-            Head { title: "Calendar"; Btn { size: 24; plain: true; icon: "view-refresh"; onHit: card.act("check", "") } }
-            ListView { Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 5; boundsBehavior: Flickable.StopAtBounds; model: card.held.items
-                delegate: Column { id: event; required property var modelData; width: ListView.view.width; spacing: 4
-                    T { visible: !!event.modelData.day; text: event.modelData.day; font.pixelSize: 11; font.weight: Font.DemiBold; color: card.faint; topPadding: 4; leftPadding: 4 }
-                    Rectangle { width: parent.width; height: 44; radius: 12; color: event.modelData.now ? card.raised : card.row
-                        Rectangle { x: 10; y: 8; width: 4; height: 28; radius: 2; color: event.modelData.colour }
-                        T { x: 24; y: 5; width: parent.width - 34; text: event.modelData.title; font.weight: Font.DemiBold }
-                        T { x: 24; y: 23; width: parent.width - 34; text: event.modelData.when + (event.modelData.place ? " · " + event.modelData.place : ""); font.pixelSize: 11; color: event.modelData.now ? "white" : card.faint } } } } } }
+        GridLayout { id: cal; readonly property bool side: width >= 400; columns: side ? 2 : 1; columnSpacing: 16; rowSpacing: 10
+            ColumnLayout { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1; spacing: 6; Layout.row: cal.side ? 0 : 1; Layout.column: 0
+                Head { title: cal.side ? Qt.formatDate(new Date(), "dddd") : "Coming up"; Btn { size: 24; plain: true; icon: "view-refresh"; onHit: card.act("check", "") } }
+                T { visible: cal.side; text: new Date().getDate(); font.pixelSize: 34; font.weight: Font.DemiBold; Layout.topMargin: -6; color: card.light === "#555560" ? card.accent : Qt.lighter(card.light, 1.6) }
+                T { visible: !card.held.items.length; Layout.fillWidth: true; wrapMode: Text.Wrap; color: card.faint; font.pixelSize: 12; text: "Nothing coming up" }
+                ListView { Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4; boundsBehavior: Flickable.StopAtBounds; model: card.held.items
+                    delegate: Column { id: event; required property var modelData; width: ListView.view.width; spacing: 3
+                        T { visible: !!event.modelData.day; text: event.modelData.day; font.pixelSize: 10; font.weight: Font.DemiBold; color: card.faint; topPadding: 3; leftPadding: 2 }
+                        Rectangle { width: parent.width; height: 38; radius: 10; color: event.modelData.now ? card.raised : card.row
+                            Rectangle { x: 8; y: 7; width: 3; height: 24; radius: 1.5; color: event.modelData.colour }
+                            T { x: 18; y: 4; width: parent.width - 26; text: event.modelData.title; font.pixelSize: 12; font.weight: Font.DemiBold }
+                            T { x: 18; y: 20; width: parent.width - 26; text: event.modelData.when + (event.modelData.place ? " · " + event.modelData.place : ""); font.pixelSize: 10; color: event.modelData.now ? "white" : card.faint } } } } }
+            ColumnLayout { Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop; spacing: 4; Layout.row: 0; Layout.column: cal.side ? 1 : 0
+                T { text: Qt.formatDate(month.today, "MMMM"); font.pixelSize: 13; font.weight: Font.DemiBold; color: card.light === "#555560" ? card.accent : Qt.lighter(card.light, 1.6) }
+                Month { id: month; Layout.fillWidth: true } } } }
 
     Component { id: inbox
         ColumnLayout { spacing: 8
@@ -211,40 +248,26 @@ Item {
                     TapHandler { onTapped: card.act("open", card.kind === "mail" ? note.modelData.id : note.modelData.entry) }
                     Accessible.role: Accessible.Button; Accessible.name: modelData.title } } } }
 
-    // A line to type into, for adding something
-    component Field: Rectangle {
-        id: fieldBox
-        property string hint
-        signal entered(string text)
-        implicitHeight: 32; radius: 16; color: card.raised
-        TextInput { id: input; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; verticalAlignment: TextInput.AlignVCenter; clip: true; color: "white"; selectionColor: card.accent; selectByMouse: true; maximumLength: 120; font.family: card.font || Qt.application.font.family; font.pixelSize: 13
-            onAccepted: if (text.trim()) { fieldBox.entered(text); clear() }
-            Keys.onEscapePressed: { clear(); focus = false }
-            HoverHandler { cursorShape: Qt.IBeamCursor }
-            Accessible.name: fieldBox.hint
-            T { visible: !input.text; anchors.fill: parent; verticalAlignment: Text.AlignVCenter; text: fieldBox.hint; color: card.faint } } }
-
-    function timeOf(ms) {
-        const d = new Date(ms), h = card.held.hours || "auto"
-        if (h === "24") return Qt.formatTime(d, "HH:mm")
-        if (h === "12") return Qt.formatTime(d, "h:mm")
-        return Qt.formatTime(d, Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "").replace(/\s*(AP|ap|A|a)\s*/, ""))
-    }
+    readonly property bool twelve: (held.hours || "auto") === "12" || (held.hours || "auto") === "auto" && /a/i.test(Qt.locale().timeFormat(Locale.ShortFormat))
+    function timeOf(ms) { return Qt.formatTime(new Date(ms), twelve ? "h:mm" : "HH:mm") }
+    function halfOf(ms) { return twelve ? (new Date(ms).getHours() < 12 ? "AM" : "PM") : "" }
 
     Component { id: clockFace
         RowLayout { spacing: 12
-            ColumnLayout { spacing: 2; Layout.alignment: Qt.AlignVCenter
-                T { text: card.timeOf(card.clock); font.pixelSize: 50; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
+            ColumnLayout { spacing: 8; Layout.alignment: Qt.AlignVCenter
+                Row { spacing: 6
+                    DotClock { time: card.timeOf(card.clock); dot: 4.4 }
+                    DotClock { visible: card.twelve; anchors.bottom: parent.bottom; time: card.halfOf(card.clock); dot: 2 } }
                 T { text: Qt.formatDate(new Date(card.clock), "dddd, d MMMM"); color: card.faint; font.pixelSize: 13 } }
             Item { Layout.fillWidth: true }
             ColumnLayout { visible: !!card.held.weather; spacing: 2; Layout.alignment: Qt.AlignVCenter
                 RowLayout { spacing: 6; Layout.alignment: Qt.AlignRight
-                    Glyph { implicitWidth: 30; implicitHeight: 30; source: card.held.weather ? card.held.weather.icon : "" }
-                    T { text: card.held.weather ? card.held.weather.temp + "°" : ""; font.pixelSize: 28; font.weight: Font.DemiBold } }
+                    Glyph { implicitWidth: 28; implicitHeight: 28; source: card.held.weather ? card.held.weather.icon : "" }
+                    T { text: card.held.weather ? card.held.weather.temp + "°" : ""; font.pixelSize: 26; font.weight: Font.DemiBold } }
                 T { Layout.alignment: Qt.AlignRight; text: card.held.weather ? card.held.weather.words : ""; font.pixelSize: 12 }
                 T { Layout.alignment: Qt.AlignRight; text: card.held.weather ? "H " + card.held.weather.high + "°  L " + card.held.weather.low + "°" : ""; font.pixelSize: 12; color: card.faint }
-                T { Layout.alignment: Qt.AlignRight; Layout.maximumWidth: 120; text: card.held.place || ""; font.pixelSize: 11; color: card.faint } }
-            T { visible: !card.held.weather && !card.held.place; Layout.maximumWidth: 110; Layout.alignment: Qt.AlignVCenter; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignRight; font.pixelSize: 11; color: card.faint; text: "For the weather, run: cc-notch weather <town>" } } }
+                T { Layout.alignment: Qt.AlignRight; Layout.maximumWidth: 110; text: card.held.place || ""; font.pixelSize: 11; color: card.faint } }
+            T { visible: !card.held.weather && !card.held.place; Layout.maximumWidth: 100; Layout.alignment: Qt.AlignVCenter; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignRight; font.pixelSize: 11; color: card.faint; text: "For the weather, set a place under Settings > Advanced > Widgets" } } }
 
     Component { id: habits
         ColumnLayout { spacing: 8
@@ -265,17 +288,36 @@ Item {
                                 HoverHandler { enabled: parent.index === 6; cursorShape: Qt.PointingHandCursor }
                                 TapHandler { enabled: parent.index === 6; onTapped: card.act("toggle", habit.modelData.id) }
                                 Accessible.role: Accessible.CheckBox; Accessible.checked: modelData; Accessible.name: index === 6 ? "Done today" : "" } } } } }
-            Field { Layout.fillWidth: true; hint: "Add a habit"; onEntered: t => card.act("add", t) } } }
+ } }
+
+    // Pictures lying on the desktop, with nothing around them
+    component Prints: Item {
+        id: prints
+        property var items: []
+        property real size: 112
+        Repeater { model: prints.items
+            Item { id: photo; required property string modelData; required property int index
+                readonly property int n: prints.items.length
+                width: prints.size; height: prints.size * 1.1; rotation: [-6, 3, 7, -3, 5][index % 5]; z: index
+                x: (prints.width - width) / 2 + (n > 1 ? (index - (n - 1) / 2) * Math.min(prints.size * .72, (prints.width - width) / Math.max(1, n - 1)) : 0); y: (prints.height - height) / 2 + [4, -6, 2, -3, 6][index % 5]
+                Rectangle { anchors.fill: parent; anchors.margins: -1; radius: 9; color: "#50000000"; anchors.topMargin: 3; anchors.leftMargin: 2 } // a soft shadow
+                Round { anchors.fill: parent; corner: 8; source: photo.modelData } } } }
 
     Component { id: photos
         Item {
-            Row { anchors.centerIn: parent; spacing: -10; visible: card.held.items.length > 0
-                Repeater { model: card.held.items
-                    Rectangle { required property string modelData; required property int index; width: 96; height: 112; color: "#f4f1ea"; radius: 3; rotation: [-5, 2, 6][index % 3]; antialiasing: true
-                        Image { x: 6; y: 6; width: 84; height: 84; source: parent.modelData; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 200; clip: true } } } }
+            Prints { anchors.fill: parent; items: card.held.items; size: Math.min(130, height * .8) }
             TapHandler { onTapped: card.act("next", "") }
             HoverHandler { id: ph; cursorShape: card.held.items.length ? Qt.PointingHandCursor : Qt.ArrowCursor }
             Btn { visible: ph.hovered || !card.held.items.length; anchors.right: parent.right; anchors.bottom: parent.bottom; size: 26; label: card.held.items.length ? "" : "Open the folder"; icon: "folder"; Accessible.name: "Open the folder"; onHit: card.act("open", "") } } }
+
+    Component { id: board
+        Item {
+            Prints { anchors.fill: parent; items: card.held.items; size: Math.min(150, width * .42) }
+            TapHandler { onTapped: card.act("open", "") }
+            HoverHandler { id: bh; cursorShape: Qt.PointingHandCursor }
+            Row { visible: bh.hovered || !card.held.items.length; anchors.right: parent.right; anchors.bottom: parent.bottom; spacing: 6
+                Btn { visible: card.held.count > 5; size: 26; icon: "view-refresh"; Accessible.name: "Others"; onHit: card.act("next", "") }
+                Btn { size: 26; label: "Open"; onHit: card.act("open", "") } } } }
 
     Component { id: countdown
         ColumnLayout { spacing: 6
@@ -288,7 +330,6 @@ Item {
                 Btn { visible: ch.hovered; size: 22; plain: true; icon: "window-close-symbolic"; Accessible.name: "Remove"; onHit: card.act("remove", parent.parent.first.id) } }
             T { visible: card.held.items.length > 1; Layout.fillWidth: true; font.pixelSize: 12; color: card.faint; text: card.held.items.slice(1, 3).map(c => c.name + " in " + c.days + (c.days === 1 ? " day" : " days")).join("  ·  ") }
             Item { Layout.fillHeight: true }
-            Field { Layout.fillWidth: true; hint: "Add one, like: Trip 1 March"; onEntered: t => card.act("add", t) }
             HoverHandler { id: ch } } }
 
     Component { id: water
@@ -296,54 +337,40 @@ Item {
             Head { title: "Water"; T { text: card.held.glasses + " of " + card.held.goal; color: card.faint } }
             Flow { Layout.fillWidth: true; Layout.fillHeight: true; spacing: 2
                 Repeater { model: Math.max(card.held.goal, card.held.glasses)
-                    Glyph { required property int index; width: card.held.goal > 10 ? 20 : 26; height: width; source: index < card.held.glasses ? "drop-filled" : "drop"; tint: index < card.held.glasses ? "#5ac8fa" : card.faint; opacity: index < card.held.glasses ? 1 : .5 } } }
+                    Glyph { required property int index; width: Math.max(card.held.goal, card.held.glasses) > 12 ? 18 : Math.max(card.held.goal, card.held.glasses) > 8 ? 22 : 26; height: width; source: index < card.held.glasses ? "drop-filled" : "drop"; tint: index < card.held.glasses ? "#5ac8fa" : card.faint; opacity: index < card.held.glasses ? 1 : .5 } } }
             RowLayout { spacing: 8
                 T { Layout.fillWidth: true; font.pixelSize: 12; color: card.faint; text: card.held.glasses >= card.held.goal ? "That's all of them today" : (card.held.goal - card.held.glasses) + " more to go" }
                 Btn { size: 30; icon: "list-remove"; enabled: card.held.glasses > 0; opacity: enabled ? 1 : .4; Accessible.name: "One less"; onHit: card.act("less", "") }
                 Btn { size: 30; on: true; icon: "list-add"; Accessible.name: "A glass"; onHit: card.act("add", "") } } } }
 
+    // One moon drawn: the lit part in the notch's light, the rest in its rows' grey
+    component Disc: Canvas {
+        property real part: 0
+        property color lit: "#f2eee3"
+        property color dark: card.raised
+        onPartChanged: requestPaint(); onLitChanged: requestPaint(); onDarkChanged: requestPaint()
+        onPaint: {
+            const c = getContext("2d"), r = width / 2 - 1, x = width / 2, y = height / 2, k = Math.cos(2 * Math.PI * part), waxing = part < .5, a = (waxing ? 1 : -1) * r * k, m = .5523
+            c.reset(); c.fillStyle = Qt.rgba(dark.r, dark.g, dark.b, dark.a); c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill()
+            c.fillStyle = Qt.rgba(lit.r, lit.g, lit.b, 1); c.beginPath(); c.moveTo(x, y - r)
+            c.arc(x, y, r, -Math.PI / 2, Math.PI / 2, !waxing) // the lit edge
+            c.bezierCurveTo(x + a * m, y + r, x + a, y + r * m, x + a, y); c.bezierCurveTo(x + a, y - r * m, x + a * m, y - r, x, y - r) // where light meets dark
+            c.fill() } }
+
     Component { id: moon
-        RowLayout { spacing: 18
-            Canvas { id: disc; implicitWidth: 100; implicitHeight: 100; Layout.alignment: Qt.AlignVCenter
-                readonly property real part: card.held.part || 0
-                onPartChanged: requestPaint()
-                onPaint: {
-                    const c = getContext("2d"), r = width / 2 - 2, x = width / 2, y = height / 2, k = Math.cos(2 * Math.PI * part), waxing = part < .5, a = (waxing ? 1 : -1) * r * k, m = .5523
-                    c.reset(); c.fillStyle = "rgba(255,255,255,0.10)"; c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill()
-                    c.fillStyle = "#f2eee3"; c.beginPath(); c.moveTo(x, y - r)
-                    c.arc(x, y, r, -Math.PI / 2, Math.PI / 2, !waxing) // the lit edge
-                    c.bezierCurveTo(x + a * m, y + r, x + a, y + r * m, x + a, y); c.bezierCurveTo(x + a, y - r * m, x + a * m, y - r, x, y - r) // where light meets dark
-                    c.fill() } }
-            ColumnLayout { spacing: 3; Layout.fillWidth: true
-                T { Layout.fillWidth: true; text: card.held.name || ""; font.pixelSize: 16; font.weight: Font.DemiBold }
-                T { text: (card.held.lit ?? 0) + "% lit"; color: card.faint }
-                T { Layout.fillWidth: true; color: card.faint; font.pixelSize: 12; text: card.held.full === 0 ? "" : card.held.full === 1 ? "Full moon tomorrow" : "Full moon in " + card.held.full + " days" } } } }
-
-    Component { id: notes
         ColumnLayout { spacing: 8
-            Head { title: "Notes" }
-            Flickable { id: page; Layout.fillWidth: true; Layout.fillHeight: true; clip: true; contentHeight: edit.implicitHeight; boundsBehavior: Flickable.StopAtBounds
-                TextEdit { id: edit; width: page.width; wrapMode: TextEdit.Wrap; color: "white"; selectionColor: card.accent; selectByMouse: true; font.family: card.font || Qt.application.font.family; font.pixelSize: 14
-                    text: card.held.text || ""
-                    Connections { target: card; function onHeldChanged() { if (!edit.activeFocus && edit.text !== (card.held.text || "")) edit.text = card.held.text || "" } }
-                    onTextChanged: if (activeFocus) keep.restart()
-                    onActiveFocusChanged: if (!activeFocus && text !== (card.held.text || "")) card.act("set", text)
-                    Timer { id: keep; interval: 1500; onTriggered: card.act("set", edit.text) }
-                    HoverHandler { cursorShape: Qt.IBeamCursor }
-                    T { visible: !edit.text; text: "Write something"; color: card.faint; font.pixelSize: 14 } } } } }
-
-    Component { id: reading
-        RowLayout { spacing: 14
-            readonly property var book: card.held.items[0]
-            Rectangle { visible: !!parent.book; implicitWidth: 76; implicitHeight: 114; radius: 6; color: card.raised; Layout.alignment: Qt.AlignTop
-                Glyph { visible: !cover.ready; anchors.centerIn: parent; width: 28; height: 28; source: "book"; tint: card.faint }
-                Round { id: cover; anchors.fill: parent; corner: 6; source: parent.parent.book ? parent.parent.book.cover || "" : "" } }
-            ColumnLayout { spacing: 3; Layout.fillWidth: true; Layout.fillHeight: true
-                T { visible: !!parent.parent.book; Layout.fillWidth: true; text: parent.parent.book ? parent.parent.book.title : ""; font.pixelSize: 15; font.weight: Font.DemiBold; wrapMode: Text.Wrap; maximumLineCount: 2 }
-                T { visible: !!parent.parent.book && !!parent.parent.book.author; Layout.fillWidth: true; text: parent.parent.book ? parent.parent.book.author || "" : ""; color: card.faint }
-                T { visible: card.held.items.length > 1; Layout.fillWidth: true; font.pixelSize: 11; color: card.faint; text: "Next: " + card.held.items.slice(1).map(b => b.title).join(", ") }
-                Item { Layout.fillHeight: true }
-                RowLayout { spacing: 6
-                    Field { Layout.fillWidth: true; hint: parent.parent.parent.book ? "Add a book" : "Add the book you're reading"; onEntered: t => card.act("add", t) }
-                    Btn { visible: !!parent.parent.parent.book; size: 32; label: "Done"; Accessible.name: "Finished it"; onHit: card.act("remove", parent.parent.parent.book.id) } } } } }
+            readonly property color shine: Qt.tint("#f4f1e8", Qt.rgba(card.light.r, card.light.g, card.light.b, .22))
+            RowLayout { spacing: 16
+                Disc { implicitWidth: 74; implicitHeight: 74; part: card.held.part || 0; lit: parent.parent.shine }
+                ColumnLayout { spacing: 3; Layout.fillWidth: true
+                    T { Layout.fillWidth: true; text: card.held.name || ""; font.pixelSize: 16; font.weight: Font.DemiBold }
+                    T { text: (card.held.lit ?? 0) + "% lit"; color: card.faint }
+                    T { Layout.fillWidth: true; color: card.faint; font.pixelSize: 12; text: card.held.full === 0 ? "" : card.held.full === 1 ? "Full moon tomorrow" : "Full moon in " + card.held.full + " days" } } }
+            Item { Layout.fillHeight: true }
+            Row { id: week; Layout.fillWidth: true // the week ahead
+                readonly property color shine: parent.shine
+                Repeater { model: card.held.week || []
+                    Column { id: night; required property var modelData; required property int index; width: week.width / 7; spacing: 3
+                        Disc { anchors.horizontalCenter: parent.horizontalCenter; width: 18; height: 18; part: night.modelData.part; lit: week.shine }
+                        T { anchors.horizontalCenter: parent.horizontalCenter; text: night.modelData.day; font.pixelSize: 9; color: night.index === 0 ? "white" : card.faint } } } } } }
 }

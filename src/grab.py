@@ -1,14 +1,13 @@
-"""The Tools tab: a video, its sound or a page's pictures from the copied link, videos made ready for editing, what fills the drive, and clearing caches.
-Downloads go to Downloads/cc-notch and onto the shelf. Videos and sound need yt-dlp, and converting needs ffmpeg: without them it says so, and installs yt-dlp only when asked."""
-import html, os, re, shutil, subprocess, sys, time, urllib.parse
+"""The Tools tab: a video or only its sound from a link pasted into it, videos made ready for editing, and clearing caches.
+Downloads go to Downloads in the notch's folder (core.own) and onto the shelf, at the best quality there is. Videos need yt-dlp, and the best quality and converting need ffmpeg: without them it says so, and installs yt-dlp only when asked."""
+import collections, os, re, shutil, subprocess, sys, threading
 from pathlib import Path
-from PySide6.QtCore import Property, QObject, QStandardPaths, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, QUrl, Signal, Slot
 import core
 
 VIDEO = (".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v")
-def downloads(): return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation) or Path.home() / "Downloads") / "cc-notch"
 def link(text):
-    """The copied text, if it's one web address and nothing else."""
+    """What was pasted, if it's one web address and nothing else."""
     text = (text or "").strip()
     return text if re.fullmatch(r"https?://[^\s\"'<>]{3,2000}", text) else ""
 def ytdlp():
@@ -16,44 +15,20 @@ def ytdlp():
     if found: return [found]
     try: subprocess.run([sys.executable, "-m", "yt_dlp", "--version"], capture_output=True, timeout=10, check=True, **core.QUIET); return [sys.executable, "-m", "yt_dlp"]
     except (OSError, subprocess.SubprocessError): return None
-def safe(name): return re.sub(r"[^\w .,()-]+", "", name).strip(" .")[:80] or "download"
-
-def pictures(url, into, limit=60):
-    """The page's own pictures: <img>, srcset and the one for sharing. Only ones big enough to be pictures rather than icons."""
-    page = core.http_bytes(url)[:3_000_000].decode("utf-8", "replace"); found = []
-    for m in re.finditer(r"""<img[^>]+?(?:data-src|src)=["']([^"']+)|srcset=["']([^"']+)|<meta[^>]+?property=["']og:image["'][^>]+?content=["']([^"']+)""", page, re.I):
-        for part in filter(None, m.groups()):
-            for piece in part.split(","): found.append(html.unescape(piece.strip().split(" ")[0]))
-    seen, kept = set(), 0; into.mkdir(parents=True, exist_ok=True)
-    for src in found:
-        address = urllib.parse.urljoin(url, src)
-        if address in seen or not address.startswith(("http://", "https://")) or kept >= limit: continue
-        seen.add(address)
-        try: data = core.http_bytes(address)
-        except Exception: continue
-        kind = ".png" if data[:4] == b"\x89PNG" else ".jpg" if data[:2] == b"\xff\xd8" else ".gif" if data[:3] == b"GIF" else ".webp" if data[8:12] == b"WEBP" else None
-        if not kind or len(data) < 12000: continue  # not a picture, or an icon
-        kept += 1; (into / f"{kept:02d}{kind}").write_bytes(data)
-    return kept
-
-def sizes(where, deadline):
-    """How much is in each folder there, biggest first, looking for at most a few seconds."""
-    def total(p):
-        n = 0
-        try:
-            for e in os.scandir(p):
-                if time.monotonic() > deadline: break
-                try: n += total(e.path) if e.is_dir(follow_symlinks=False) else e.stat(follow_symlinks=False).st_size
-                except OSError: pass
-        except OSError: pass
-        return n
-    found = []
-    try:
-        for e in os.scandir(where):
-            try: found.append({"name": e.name, "path": e.path, "size": total(e.path) if e.is_dir(follow_symlinks=False) else e.stat(follow_symlinks=False).st_size})
-            except OSError: pass
-    except OSError: pass
-    return sorted(found, key=lambda f: -f["size"])[:8]
+def asks(tool, what, into, ffmpeg):
+    """What yt-dlp is told: the best video and sound there are, put together (which needs ffmpeg), or the best sound as it is, without making it worse."""
+    args = tool + ["--no-playlist", "--newline", "--progress", "--restrict-filenames", "-o", str(into / "%(title).80s.%(ext)s"), "--print", "after_move:@@file %(filepath)s"]
+    if what == "sound": args += ["-f", "ba/b", "-x", "--audio-format", "best", "--audio-quality", "0"] if ffmpeg else ["-f", "ba"]
+    else: args += ["-f", "bv*+ba/b", "--merge-output-format", "mp4/mkv"] if ffmpeg else ["-f", "b"]
+    return args
+def plainly(lines):
+    """The one line worth showing from what yt-dlp said when it stopped."""
+    errors = [l.split("ERROR:", 1)[1].strip() for l in lines if "ERROR:" in l]
+    said = (errors or [l.strip() for l in lines if l.strip()] or ["yt-dlp stopped without saying why"])[-1]
+    said = re.sub(r"^\[[\w:]+\]\s*([\w-]+:\s+)?", "", said)  # "[youtube] abc123: " in front
+    for hint, words in (("Unsupported URL", "That site isn't one yt-dlp knows"), ("Private video", "That video is private"), ("Sign in to confirm", "The site wants a sign-in for that one"), ("not available", "That video isn't available"), ("Unable to download webpage", "Couldn't reach the site"), ("HTTP Error 403", "The site refused it. Updating yt-dlp often helps")):
+        if hint.lower() in said.lower(): return words
+    return said[:140]
 
 def junk():
     """Where the system and apps keep what they can make again, and the bin."""
@@ -85,45 +60,73 @@ def sweep(folder, keep=()):
 
 class Grab(QObject):
     changed = Signal(); finished = Signal(str, str)  # a drop-down: title, text
-    def __init__(self, work, tools):
-        super().__init__(); self.work, self.tools = work, tools; self._busy, self._note, self._drive, self._junk, self.sure = "", "", [], {}, False
-        tools.clipsChanged.connect(self.changed)
-    copied = Property(str, lambda s: link(s.tools.clips[0] if s.tools.clips else ""), notify=changed)
-    busy = Property(str, lambda s: s._busy, notify=changed)  # what it's doing, or ""
+    moved = Signal(float)                              # from the download's thread
+    def __init__(self, work, tools, conf):
+        super().__init__(); self.work, self.tools, self.conf, self._busy, self._note, self._junk, self.sure = work, tools, conf, "", "", {}, False
+        self._state, self._progress, self._what, self._error, self._details, self._file, self.proc, self.stopped = "", 0.0, "", "", "", "", None, False
+        self.moved.connect(self.got, Qt.ConnectionType.QueuedConnection)
+    busy = Property(str, lambda s: s._busy, notify=changed)  # cleaning up, or getting yt-dlp; "" otherwise
     note = Property(str, lambda s: s._note, notify=changed)
-    drive = Property("QVariantList", lambda s: s._drive, notify=changed)
     junkSize = Property("QVariantMap", lambda s: s._junk, notify=changed)
     confirming = Property(bool, lambda s: s.sure, notify=changed)
+    # the download: state is "", working, done or failed
+    state = Property(str, lambda s: s._state, notify=changed); progress = Property(float, lambda s: s._progress, notify=changed); what = Property(str, lambda s: s._what, notify=changed)
+    error = Property(str, lambda s: s._error, notify=changed); details = Property(str, lambda s: s._details, notify=changed); file = Property(str, lambda s: Path(s._file).name if s._file else "", notify=changed)
+    hasTool = Property(bool, lambda s: ytdlp() is not None, notify=changed)
     def say(self, busy="", note=""): self._busy, self._note = busy, note; self.changed.emit()
     def job(self, busy, fn, done):
         if self._busy: return
         self.say(busy); self.work.run(fn, lambda r: (self.say(note=f"That didn't work: {str(r)[:120]}") if isinstance(r, Exception) else done(r)))
 
-    # ---- from the copied link
-    @Slot(str)
-    def save(self, what):
-        url = self.copied
-        if not url: return self.say(note="Copy a link first")
-        if what == "pictures":
-            into = downloads() / f"{safe(urllib.parse.urlsplit(url).hostname or 'page')} {time.strftime('%Y-%m-%d %H.%M')}"
-            return self.job("Finding pictures…", lambda: pictures(url, into), lambda n: (self.say(note=f"{n} pictures saved" if n else "No pictures found there"), n and core.launch(str(into)), n and self.finished.emit("Pictures saved", f"{n} from {urllib.parse.urlsplit(url).hostname}")))
+    # ---- a video, or its sound, from the link pasted in
+    @Slot(str, str)
+    def save(self, url, what):
+        url = link(url)
+        if self._state == "working" or what not in ("video", "sound"): return
+        if not url: self._state, self._error, self._details = "failed", "That isn't a link. Paste one that starts with https://", ""; self.changed.emit(); return
         tool = ytdlp()
-        if not tool: return self.say(note="Saving videos needs yt-dlp")
-        into = downloads(); sound = what == "sound"; ffmpeg = bool(shutil.which("ffmpeg"))
-        args = tool + ["--no-playlist", "--no-progress", "-o", str(into / "%(title).80s.%(ext)s"), "--print", "after_move:filepath", "--restrict-filenames"]
-        args += (["-x", "--audio-format", "mp3"] if ffmpeg else ["-f", "bestaudio[ext=m4a]/bestaudio"]) if sound else (["-f", "bv*+ba/b", "--merge-output-format", "mp4"] if ffmpeg else ["-f", "b"])
+        if not tool: self._state, self._error, self._details = "failed", "Saving videos needs yt-dlp. Press Get yt-dlp", ""; self.changed.emit(); return
+        into = core.own(self.conf, "Downloads"); args = asks(tool, what, into, bool(shutil.which("ffmpeg"))) + ["--", url]  # after --, a link can't pass for an option
+        parts = 2 if what == "video" and shutil.which("ffmpeg") else 1  # the picture and the sound come one after the other
+        self._state, self._progress, self._what, self._error, self._details, self._file, self.stopped = "working", 0.0, what, "", "", "", False; self.changed.emit()
         def go():
-            into.mkdir(parents=True, exist_ok=True); r = subprocess.run(args + ["--", url], capture_output=True, text=True, timeout=3600, **core.QUIET)
-            if r.returncode: raise RuntimeError((r.stderr.strip().splitlines() or ["yt-dlp stopped"])[-1].replace("ERROR: ", ""))
-            return r.stdout.strip().splitlines()[-1]
-        self.job("Saving the sound…" if sound else "Saving the video…", go, self.saved)
-    def saved(self, path):
-        u = QUrl.fromLocalFile(path).toString(); self.tools.addFiles([u]); self.say(note="Saved to Downloads, and on the shelf"); self.finished.emit("Saved", Path(path).name)
+            said, found, part, last = collections.deque(maxlen=60), "", 0, 0.0
+            self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", **core.QUIET)
+            for line in self.proc.stdout:
+                line = line.rstrip()
+                if line.startswith("@@file "): found = line[7:]; continue
+                if m := re.match(r"\[download\]\s+([\d.]+)%", line):
+                    p = float(m[1]) / 100
+                    if p < last - .5: part += 1  # the next part has started
+                    last = p; self.moved.emit(min(.99, (min(part, parts - 1) + p) / parts)); continue
+                said.append(line)
+            code = self.proc.wait(); self.proc = None
+            if self.stopped: return None
+            if code or not found: raise RuntimeError("\n".join(said) or "yt-dlp stopped")
+            return found
+        self.work.run(go, self.ended)
+    @Slot(float)
+    def got(self, p):
+        if self._state == "working" and abs(p - self._progress) >= .005: self._progress = p; self.changed.emit()
+    def ended(self, r):
+        if r is None: self._state = ""; self.changed.emit(); return  # stopped
+        if isinstance(r, Exception):
+            lines = str(r).splitlines(); self._state, self._error, self._details = "failed", plainly(lines), "\n".join(lines[-40:]); self.changed.emit(); return
+        self._state, self._progress, self._file = "done", 1.0, r; self.tools.addFiles([QUrl.fromLocalFile(r).toString()]); self.changed.emit(); self.finished.emit("Saved", Path(r).name)
+    @Slot()
+    def stop(self):
+        if self.proc: self.stopped = True; self.proc.terminate()
+    @Slot()
+    def dismiss(self):
+        if self._state in ("done", "failed"): self._state = ""; self.changed.emit()
+    @Slot()
+    def showFile(self):
+        if self._file and Path(self._file).exists(): core.launch(str(Path(self._file).parent))
     @Slot()
     def getTool(self):
         """Installs yt-dlp for this user, once asked."""
-        self.job("Getting yt-dlp…", lambda: subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--upgrade", "yt-dlp"], capture_output=True, timeout=600, check=True, **core.QUIET), lambda r: self.say(note="yt-dlp is ready"))
-    hasTool = Property(bool, lambda s: ytdlp() is not None, notify=changed)
+        self.job("Getting yt-dlp…", lambda: subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--upgrade", "yt-dlp"], capture_output=True, timeout=600, check=True, **core.QUIET),
+                 lambda r: (self.say(note="yt-dlp is ready"), self.dismiss()))
 
     # ---- videos ready for editing: the same frame rate all through, and a kind every editor takes
     @Slot(str)
@@ -133,18 +136,8 @@ class Grab(QObject):
         if not shutil.which("ffmpeg"): return self.say(note="Making videos ready for editing needs ffmpeg")
         out = src.with_name(src.stem + " (for editing).mp4")
         args = ["ffmpeg", "-y", "-i", str(src), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-fps_mode", "cfr", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(out)]
-        self.job("Making it ready for editing…", lambda: subprocess.run(args, capture_output=True, timeout=7200, check=True, **core.QUIET) and str(out), self.saved)
-
-    # ---- the drive
-    @Slot()
-    def look(self):
-        home = Path.home()
-        def go():
-            u = shutil.disk_usage(home); return {"free": u.free, "total": u.total, "folders": sizes(home, time.monotonic() + 12)}
-        self.job("Looking…", go, lambda r: (setattr(self, "_drive", [{"name": "Free", "size": r["free"], "total": r["total"], "path": ""}] + r["folders"]), self.say()))
-    @Slot(str)
-    def openFolder(self, path):
-        if path and Path(path).resolve().is_relative_to(Path.home().resolve()) and Path(path).exists(): core.launch(path)
+        self.job("Making it ready for editing…", lambda: subprocess.run(args, capture_output=True, timeout=7200, check=True, **core.QUIET) and str(out),
+                 lambda r: (self.tools.addFiles([QUrl.fromLocalFile(r).toString()]), self.say(note="Ready, and on the shelf")))
 
     # ---- caches and the bin
     @Slot()

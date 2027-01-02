@@ -47,7 +47,8 @@ Item {
     onTypingChanged: { Shape.type(typing); if (!typing && !pointer) closer.restart() }
     readonly property bool active: Window.active
     onActiveChanged: if (!active) typing = false
-    readonly property bool busy: calling || song || focusing || messagesIcon || mailIcon
+    readonly property bool fetching: Grab.state === "working" || justSaved
+    readonly property bool busy: calling || song || focusing || messagesIcon || mailIcon || fetching
     readonly property bool tucked: (opt.hide_idle && !busy || opt.tuck_apps && !Shape.desk && !calling) && !cutWidth && !open && !peek // nothing left but a line to hover over
     readonly property int wing: busy ? Math.max(leftWing.implicitWidth, rightWing.implicitWidth) + 22 : 0
     onPointerChanged: if (pointer) { closer.stop(); if (opt.open_on === "hover") opener.start() } else { opener.stop(); if (!files.containsDrag) closer.start() }
@@ -95,8 +96,10 @@ Item {
     Connections { target: Messages; function onArrived() { if (win.open && win.tab === 1) Messages.read(); else if (!win.open && win.has("messages") && Config.values.message_peek) win.peekAt(Messages.items, 1) } }
     Connections { target: Mail; function onArrived() { if (win.open && win.tab === 5) Mail.read(); else if (!win.open && win.has("mail") && Config.values.mail_peek) win.peekAt(Mail.news, 5) } }
     Connections { target: Calendar; function onArrived() { if (!win.open && win.has("calendar")) win.peekAt(Calendar.news, 10) } }
-    Connections { target: Focus; function onFinished() { if (!win.open && win.opt.focus_peek) win.peekAt([Config.values.focus_sprints ? (Focus.resting ? { app: "Focus", title: "Break", text: Config.values.sprint_break + " minutes off. Stand up, look away." } : { app: "Focus", title: "Back to it", text: "The next " + Config.values.sprint_minutes + " minutes" }) : { app: "Focus", title: "Time's up", text: Config.values.focus_minutes + " minutes done. Take a break." }], 8) } }
-    Connections { target: Grab; function onFinished(title, text) { if (!win.open) win.peekAt([{ app: "Tools", title: title, text: text }], 11) } }
+    Connections { target: Focus; function onFinished() { if (!win.open && win.opt.focus_peek) win.peekAt([{ app: "Focus", title: "Time's up", text: Config.values.focus_minutes + " minutes done. Take a break." }], 8) } }
+    property bool justSaved: false // a tick on the closed notch for a moment, once a download is done
+    Connections { target: Grab; function onFinished(title, text) { win.justSaved = true; saved.restart() } }
+    Timer { id: saved; interval: 3200; onTriggered: win.justSaved = false }
     Connections { target: Tasks; function onDue(what, when) { if (!win.open) win.peekAt([{ app: "Reminder", title: what, text: when }], 9) } }
     Connections { target: Store; function onFinished(title, text) { if (!win.open && win.opt.link_peek) win.peekAt([{ app: "cc-store", title: title, text: text }], 3) } }
     Connections { target: Shots; function onArrived(name, url) { if (!win.open && Config.values.screenshot_peek) win.peekAt([{ app: "Shelf", title: "Screenshot", text: name, picture: url }], 3) } }
@@ -448,6 +451,17 @@ Item {
             Repeater { model: crowd.shown; Face { required property int index; who: Discord.people[index] || ({ name: "", avatar: "" }); size: crowd.size; inset: 2; plain: true } }
             T { visible: Discord.people.length > crowd.shown; anchors.verticalCenter: parent.verticalCenter; leftPadding: 2; text: "+" + (Discord.people.length - crowd.shown); color: win.faint; font.pixelSize: 12; font.weight: Font.DemiBold }
         }
+        // A download: a ring that fills, which turns into a tick when it's done
+        component Fetch: Item { implicitWidth: 18; implicitHeight: 18; visible: win.fetching
+            Vector.Shape { id: arc; anchors.fill: parent; preferredRendererType: Vector.Shape.CurveRenderer; opacity: Grab.state === "working" ? 1 : 0; scale: opacity ? 1 : .6
+                Behavior on opacity { NumberAnimation { duration: 180 } } Behavior on scale { NumberAnimation { duration: 180 } }
+                property real sweep: 360 * Grab.progress; Behavior on sweep { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                Vector.ShapePath { strokeColor: "#40ffffff"; strokeWidth: 2.5; fillColor: "transparent"; PathAngleArc { centerX: 9; centerY: 9; radiusX: 7; radiusY: 7; startAngle: 0; sweepAngle: 360 } }
+                Vector.ShapePath { strokeColor: win.accent; strokeWidth: 2.5; fillColor: "transparent"; capStyle: Vector.ShapePath.RoundCap; PathAngleArc { centerX: 9; centerY: 9; radiusX: 7; radiusY: 7; startAngle: -90; sweepAngle: Math.max(4, arc.sweep) } } }
+            Rectangle { anchors.centerIn: parent; width: 18; height: 18; radius: 9; color: win.live; scale: win.justSaved ? 1 : 0; opacity: scale
+                Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 2 } }
+                Glyph { anchors.centerIn: parent; width: 12; height: 12; source: "dialog-ok"; tint: "white" } }
+            Accessible.role: Accessible.ProgressBar; Accessible.name: win.justSaved ? "Saved" : "Saving, " + Math.round(Grab.progress * 100) + "%" }
         component Hushed: Glyph { visible: Discord.mute || Discord.deaf; implicitWidth: 15; implicitHeight: 15; source: Discord.deaf ? "audio-volume-muted-symbolic" : "microphone-sensitivity-muted-symbolic"; tint: win.stop }
         Closed {
             id: pill; shown: !win.open && !win.peek && !win.cutWidth && !win.tucked
@@ -463,6 +477,7 @@ Item {
             Item { visible: win.song && !win.calling && !pillSaid.visible; Layout.fillWidth: true }
             Bars { id: pillBars; visible: win.song && !win.calling && win.opt.show_bars }
             Ring { visible: win.focusing && !win.calling }
+            Fetch {}
             Remaining { visible: win.focusing && !win.calling && win.opt.focus_time; Layout.fillWidth: !win.song; horizontalAlignment: Text.AlignRight }
             T { id: clock; visible: Config.values.show_clock && !win.song && !win.calling && !win.focusing; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; font.weight: Font.Medium; font.features: { "tnum": 1 }
                 Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clock.text = win.timeNow() } }
@@ -485,6 +500,7 @@ Item {
             Hushed { visible: win.calling && (Discord.mute || Discord.deaf) }
             Bars { id: wingBars; visible: win.song && !win.calling && win.opt.show_bars }
             Remaining { visible: win.focusing && !win.calling && win.opt.focus_time; font.pixelSize: 12 }
+            Fetch {}
         }
         // ---- a message or mail lands
         RowLayout {
@@ -533,7 +549,7 @@ Item {
             StackLayout {
                     id: pages
                     width: parent.width; height: win.bodyHeight; y: win.low ? 18 : win.head + 44; currentIndex: win.tab
-                    onCurrentIndexChanged: { appear.restart(); if (currentIndex === 11 && Grab.junkSize.caches === undefined) Grab.measureJunk() }
+                    onCurrentIndexChanged: { appear.restart(); if (currentIndex === 11 && Grab.junkSize.caches === undefined) Grab.measureJunk(); if (currentIndex === 4) PC.refresh() }
                     NumberAnimation { id: appear; target: pages; property: "opacity"; from: 0; to: 1; duration: 240 * win.pace }
 
                     ColumnLayout { spacing: 12
@@ -605,12 +621,6 @@ Item {
                     Item {
                         Flickable { id: panel; anchors.fill: parent; contentHeight: controls.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds; interactive: contentHeight > height
                         ColumnLayout { id: controls; objectName: "controls"; property string choosing: ""; property bool sliding: false; width: parent.width; spacing: 10
-                            RowLayout { visible: !!Tools.wifi; Layout.fillWidth: true; spacing: 14
-                                Btn { size: 46; icon: Tools.wifi === "enabled" ? "network-wireless-symbolic" : "network-wireless-disconnected-symbolic"; on: Tools.wifi === "enabled"; onHit: Tools.toggleWifi() }
-                                ColumnLayout { Layout.fillWidth: true; spacing: 1
-                                    T { text: "Wi-Fi"; font.pixelSize: 14; font.weight: Font.DemiBold }
-                                    T { Layout.fillWidth: true; text: Tools.wifi !== "enabled" ? "Off" : Tools.ssid || "Not connected"; color: win.faint; font.pixelSize: 12 } }
-                                Btn { size: 28; label: "Networks"; onHit: Tools.wifiSettings() } }
                             RowLayout { visible: Tools.volume >= 0; Layout.fillWidth: true; spacing: 10
                                 Track { id: vol; Layout.fillWidth: true; icon: "audio-volume-high-symbolic"; label: Tools.volumeMuted ? "Muted" : "Sound"; opacity: Tools.volumeMuted ? .5 : 1; value: Tools.volume; onMoved: v => Tools.setVolume(v) }
                                 Btn { size: 42; glyph: .45; icon: "audio-volume-muted-symbolic"; on: Tools.volumeMuted; onHit: Tools.toggleVolume() } }
@@ -640,9 +650,7 @@ Item {
                                             Btn { visible: !player.fixed; size: 26; glyph: .55; icon: player.modelData.muted ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic"; on: player.modelData.muted; Accessible.name: "Mute " + player.modelData.name; onHit: Tools.togglePlayer(player.modelData.id) } } } } }
                             Track { id: sun; visible: Tools.brightness >= 0; Layout.fillWidth: true; icon: "brightness-high-symbolic"; label: "Brightness"; value: Tools.brightness; onMoved: v => Tools.setBrightness(v) }
                             T { Layout.fillWidth: true; visible: Tools.brightness < 0 && !!Tools.brightnessNote; wrapMode: Text.Wrap; font.pixelSize: 11; color: win.faint; text: Tools.brightnessNote }
-                            RowLayout { Layout.fillWidth: true; spacing: 8; uniformCellSizes: true
-                                Btn { visible: PC.hasNight; Layout.fillWidth: true; size: 34; label: "Night light"; on: PC.nightLight; onHit: PC.toggleNight() }
-                                Btn { visible: PC.hasTurbo; Layout.fillWidth: true; size: 34; label: "Turbo"; on: PC.turbo; Accessible.description: "The fastest power setting, for games"; onHit: PC.toggleTurbo() } } }
+                            Btn { visible: PC.hasNight; Layout.fillWidth: true; size: 34; label: "Night light"; on: PC.nightLight; Accessible.description: "Plasma's own Night Light"; onHit: PC.toggleNight() } }
                         }
                     }
 
@@ -847,35 +855,51 @@ Item {
                     RowLayout { spacing: 8
                         ColumnLayout { spacing: 8
                             DotClock { time: win.minutesOf(Focus.left); dot: 5.4 }
-                            T { font.pixelSize: 12; color: win.faint; text: (Focus.resting ? "Break until " : Focus.running ? "Until " : "") + (Focus.running ? Qt.formatTime(new Date(Focus.until), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : Focus.started ? "Paused" : Config.values.focus_sprints ? "Sprints of " + Config.values.sprint_minutes + " minutes" : "Minutes to focus for") } }
+                            T { font.pixelSize: 12; color: win.faint; text: Focus.running ? "Until " + Qt.formatTime(new Date(Focus.until), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : Focus.started ? "Paused" : "Minutes to focus for" } }
                         Item { Layout.fillWidth: true }
                         Repeater { model: win.opt.focus_choices.split(" ").map(Number)
-                            Btn { required property int modelData; visible: !Focus.started && !Config.values.focus_sprints; size: 38; implicitWidth: 46; label: modelData; on: Config.values.focus_minutes === modelData; onHit: Focus.pick(modelData) } }
+                            Btn { required property int modelData; visible: !Focus.started; size: 38; implicitWidth: 46; label: modelData; on: Config.values.focus_minutes === modelData; onHit: Focus.pick(modelData) } }
                         Btn { visible: Focus.started; size: 38; glyph: .48; icon: "view-refresh"; Accessible.name: "Start over"; onHit: Focus.reset() }
                         Btn { Layout.leftMargin: 8; size: 56; glyph: .42; on: true; icon: Focus.running ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"; onHit: Focus.toggle() }
                     }
 
                     // ---- to-do
                     ColumnLayout { spacing: 5
-                        Rectangle { visible: win.typing; Layout.fillWidth: true; implicitHeight: 42; radius: 21; color: win.raised
+                        Rectangle { visible: win.typing && win.tab === 9; Layout.fillWidth: true; implicitHeight: 42; radius: 21; color: win.raised
                             Rectangle { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 20; height: 20; radius: 10; color: "transparent"; border.width: 1.5; border.color: win.faint }
                             TextInput { id: field; x: 44; width: parent.width - 60; height: parent.height; verticalAlignment: TextInput.AlignVCenter; clip: true; color: win.ink; selectionColor: win.accent; font.family: win.font; font.pixelSize: 14; maximumLength: 300
-                                focus: win.typing; onVisibleChanged: { text = ""; if (visible) forceActiveFocus() }
+                                focus: win.typing && win.tab === 9; onVisibleChanged: { text = ""; if (visible) forceActiveFocus() }
                                 onAccepted: if (text.trim()) { Tasks.add(text); text = "" } else win.typing = false
                                 Keys.onEscapePressed: win.typing = false
                                 T { visible: !field.text; anchors.verticalCenter: parent.verticalCenter; text: "What needs doing? Enter adds it, Esc stops"; color: win.faint; font.pixelSize: 14 } } }
-                        Item { Layout.fillWidth: true; Layout.fillHeight: true
+                        Item { id: todoBox; Layout.fillWidth: true; Layout.fillHeight: true
                             Empty { anchors.fill: parent; visible: !Tasks.items.length && !win.typing; text: "Nothing to do\nPress + to add something" }
-                            ListView { anchors.fill: parent; clip: true; spacing: 5; model: Tasks.items
-                                delegate: Rectangle { id: task; required property var modelData; width: ListView.view.width; height: 42; radius: 21; color: th.hovered ? win.raised : win.card
+                            // kept in step with Tasks, so a row ticked off slides to its new place instead of the list being made anew
+                            ListModel { id: taskRows }
+                            function sync() { const m = taskRows, rows = Tasks.items.map(i => ({ key: String(i.id), text: String(i.text), done: !!i.done, at: i.at || 0, told: !!i.told }))
+                                for (let i = 0; i < rows.length; i++) { let j = -1; for (let k = i; k < m.count; k++) if (m.get(k).key === rows[i].key) { j = k; break }
+                                    if (j < 0) m.insert(i, rows[i]); else { if (j !== i) m.move(j, i, 1); m.set(i, rows[i]) } }
+                                while (m.count > rows.length) m.remove(m.count - 1) }
+                            Connections { target: Tasks; function onChanged() { todoBox.sync() } }
+                            Component.onCompleted: sync()
+                            ListView { anchors.fill: parent; clip: true; spacing: 5; model: taskRows
+                                move: Transition { NumberAnimation { properties: "y"; duration: 380 * win.pace; easing.type: Easing.InOutCubic } }
+                                displaced: Transition { NumberAnimation { properties: "y"; duration: 380 * win.pace; easing.type: Easing.InOutCubic } }
+                                add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200 * win.pace } }
+                                remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 200 * win.pace } }
+                                delegate: Rectangle { id: task; required property string key; required property string text; required property bool done; required property real at; required property bool told
+                                    width: ListView.view.width; height: 42; radius: 21; color: th.hovered ? win.raised : win.card
                                     HoverHandler { id: th; cursorShape: Qt.PointingHandCursor }
-                                    TapHandler { onTapped: Tasks.toggle(task.modelData.id) }
-                                    Rectangle { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 20; height: 20; radius: 10; color: task.modelData.done ? win.ink : "transparent"; border.width: task.modelData.done ? 0 : 1.5; border.color: win.faint
-                                        Glyph { visible: task.modelData.done; anchors.centerIn: parent; width: 14; height: 14; source: "dialog-ok"; tint: "#1c1c1e" } }
-                                    T { x: 44; width: parent.width - 90 - (at.visible ? at.implicitWidth + 10 : 0); height: parent.height; verticalAlignment: Text.AlignVCenter; text: task.modelData.text; font.pixelSize: 14; font.weight: Font.Medium; font.strikeout: task.modelData.done; color: task.modelData.done ? win.faint : win.ink }
-                                    T { id: at; visible: !!task.modelData.at && !th.hovered; anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; text: task.modelData.at ? Qt.formatTime(new Date(task.modelData.at * 1000), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : ""; font.pixelSize: 12; color: task.modelData.told ? win.faint : win.accent }
-                                    Btn { visible: th.hovered; anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter; plain: true; size: 24; icon: "window-close-symbolic"; Accessible.name: "Remove"; onHit: Tasks.remove(task.modelData.id) }
-                                    Accessible.role: Accessible.CheckBox; Accessible.name: modelData.text; Accessible.checked: modelData.done } } }
+                                    TapHandler { onTapped: Tasks.toggle(task.key) }
+                                    Rectangle { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 20; height: 20; radius: 10; color: task.done ? win.ink : "transparent"; border.width: 1.5; border.color: task.done ? win.ink : win.faint
+                                        Behavior on color { ColorAnimation { duration: 180 * win.pace } }
+                                        Glyph { anchors.centerIn: parent; width: 14; height: 14; source: "dialog-ok"; tint: "#1c1c1e"; scale: task.done ? 1 : 0; Behavior on scale { NumberAnimation { duration: 260 * win.pace; easing.type: Easing.OutBack; easing.overshoot: 2.2 } } } }
+                                    T { id: words; x: 44; width: parent.width - 90 - (when.visible ? when.implicitWidth + 10 : 0); height: parent.height; verticalAlignment: Text.AlignVCenter; text: task.text; font.pixelSize: 14; font.weight: Font.Medium; color: task.done ? win.faint : win.ink
+                                        Behavior on color { ColorAnimation { duration: 220 * win.pace } }
+                                        Rectangle { anchors.verticalCenter: parent.verticalCenter; height: 1.5; color: win.faint; width: task.done ? Math.min(parent.width, parent.implicitWidth) : 0; Behavior on width { NumberAnimation { duration: 280 * win.pace; easing.type: Easing.OutCubic } } } }
+                                    T { id: when; visible: !!task.at && !th.hovered; anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; text: task.at ? Qt.formatTime(new Date(task.at * 1000), Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, "")) : ""; font.pixelSize: 12; color: task.told ? win.faint : win.accent }
+                                    Btn { visible: th.hovered; anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter; plain: true; size: 24; icon: "window-close-symbolic"; Accessible.name: "Remove"; onHit: Tasks.remove(task.key) }
+                                    Accessible.role: Accessible.CheckBox; Accessible.name: text; Accessible.checked: done } } }
                     }
 
                     // ---- calendar
@@ -896,31 +920,54 @@ Item {
                     // ---- tools
                     ColumnLayout { id: toolsPage; spacing: 8
                         function size(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB" }
+                        readonly property bool fits: /^https?:\/\/\S{3,}$/.test(linkField.text.trim())
+                        property bool more: false // the details of what went wrong
                         Card {
-                            Line { label: "Copied link"; note: Grab.copied ? Grab.copied.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60) : "Copy a link to a video or a page first"
-                                Btn { visible: !Grab.hasTool; size: 24; label: "Get yt-dlp"; Accessible.description: "Installs yt-dlp for you, to save videos"; onHit: Grab.getTool() } }
-                            RowLayout { Layout.fillWidth: true; Layout.bottomMargin: 10; spacing: 8; uniformCellSizes: true
-                                Btn { Layout.fillWidth: true; size: 32; label: "Save the video"; enabled: !!Grab.copied && Grab.hasTool && !Grab.busy; opacity: enabled ? 1 : .45; onHit: Grab.save("video") }
-                                Btn { Layout.fillWidth: true; size: 32; label: "Only the sound"; enabled: !!Grab.copied && Grab.hasTool && !Grab.busy; opacity: enabled ? 1 : .45; onHit: Grab.save("sound") }
-                                Btn { Layout.fillWidth: true; size: 32; label: "Its pictures"; enabled: !!Grab.copied && !Grab.busy; opacity: enabled ? 1 : .45; onHit: Grab.save("pictures") } } }
+                            RowLayout { Layout.fillWidth: true; Layout.topMargin: 10; Layout.bottomMargin: Grab.state || !Grab.hasTool ? 4 : 10; spacing: 8
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 32; radius: 16; color: win.raised; border.width: linkField.activeFocus ? 1.5 : 0; border.color: win.accent
+                                    TextInput { id: linkField; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; verticalAlignment: TextInput.AlignVCenter; clip: true; color: win.ink; selectionColor: win.accent; selectByMouse: true; font.family: win.font; font.pixelSize: 13; maximumLength: 2000
+                                        focus: win.typing && win.tab === 11
+                                        onAccepted: { if (toolsPage.fits && Grab.hasTool && Grab.state !== "working") Grab.save(text, "video"); win.typing = false }
+                                        Keys.onEscapePressed: win.typing = false
+                                        T { visible: !linkField.text; anchors.verticalCenter: parent.verticalCenter; text: win.typing ? "Paste with Ctrl+V" : "Paste a link to a video"; color: win.faint; font.pixelSize: 13 } }
+                                    TapHandler { onTapped: { win.typing = true; linkField.forceActiveFocus() } }
+                                    HoverHandler { cursorShape: Qt.IBeamCursor } }
+                                Btn { size: 32; label: "Video"; enabled: toolsPage.fits && Grab.hasTool && Grab.state !== "working"; opacity: enabled ? 1 : .45; Accessible.description: "The best quality there is"; onHit: { win.typing = false; Grab.save(linkField.text, "video") } }
+                                Btn { size: 32; label: "Sound"; enabled: toolsPage.fits && Grab.hasTool && Grab.state !== "working"; opacity: enabled ? 1 : .45; Accessible.description: "Only the sound, at the best quality there is"; onHit: { win.typing = false; Grab.save(linkField.text, "sound") } } }
+                            Line { visible: !Grab.hasTool && Grab.state !== "failed"; label: "yt-dlp"; note: "Saving videos needs it"
+                                Btn { size: 24; label: Grab.busy === "Getting yt-dlp…" ? "Getting it…" : "Get yt-dlp"; enabled: !Grab.busy; Accessible.description: "Installs yt-dlp for you"; onHit: Grab.getTool() } }
+                            // how the download goes
+                            RowLayout { visible: Grab.state === "working"; Layout.fillWidth: true; Layout.preferredHeight: 34; spacing: 10
+                                T { text: Grab.what === "sound" ? "Sound" : "Video"; font.pixelSize: 12; color: win.faint }
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 6; radius: 3; color: win.raised
+                                    Rectangle { width: Math.max(6, parent.width * Grab.progress); height: 6; radius: 3; color: win.accent; Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } } } }
+                                T { Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight; text: Math.round(Grab.progress * 100) + "%"; font.pixelSize: 12; font.features: { "tnum": 1 } }
+                                Btn { size: 22; plain: true; icon: "window-close-symbolic"; Accessible.name: "Stop"; onHit: Grab.stop() } }
+                            RowLayout { visible: Grab.state === "done"; Layout.fillWidth: true; Layout.preferredHeight: 34; spacing: 10
+                                Rectangle { implicitWidth: 20; implicitHeight: 20; radius: 10; color: win.live; Glyph { anchors.centerIn: parent; width: 13; height: 13; source: "dialog-ok"; tint: "white" } }
+                                T { Layout.fillWidth: true; text: "Saved  " ; font.pixelSize: 13; font.weight: Font.DemiBold
+                                    T { x: parent.implicitWidth; width: parent.width - x; text: Grab.file; color: win.faint; font.pixelSize: 12; anchors.baseline: parent.baseline; elide: Text.ElideMiddle } }
+                                Btn { size: 24; label: "Show"; onHit: Grab.showFile() }
+                                Btn { size: 22; plain: true; icon: "window-close-symbolic"; Accessible.name: "Done"; onHit: Grab.dismiss() } }
+                            RowLayout { visible: Grab.state === "failed"; Layout.fillWidth: true; Layout.preferredHeight: 34; spacing: 10
+                                Rectangle { id: why; implicitWidth: 20; implicitHeight: 20; radius: 10; color: whyHover.hovered ? win.stop : Qt.alpha(win.stop, .8)
+                                    T { anchors.centerIn: parent; text: "i"; font.pixelSize: 13; font.weight: Font.Bold; font.italic: true }
+                                    HoverHandler { id: whyHover; cursorShape: Qt.WhatsThisCursor }
+                                    Accessible.role: Accessible.StaticText; Accessible.name: Grab.error }
+                                T { Layout.fillWidth: true; text: whyHover.hovered ? Grab.error : "Didn't save"; color: whyHover.hovered ? win.ink : win.faint; font.pixelSize: 12 }
+                                Btn { visible: !!Grab.details; size: 24; label: toolsPage.more ? "Less" : "Details"; on: toolsPage.more; onHit: toolsPage.more = !toolsPage.more }
+                                Btn { size: 22; plain: true; icon: "window-close-symbolic"; Accessible.name: "Close"; onHit: { toolsPage.more = false; Grab.dismiss() } } }
+                            Rectangle { visible: Grab.state === "failed" && toolsPage.more; Layout.fillWidth: true; Layout.bottomMargin: 10; implicitHeight: 96; radius: 10; color: "#60000000"
+                                Flickable { anchors.fill: parent; anchors.margins: 8; clip: true; contentHeight: log.implicitHeight; contentY: Math.max(0, contentHeight - height); boundsBehavior: Flickable.StopAtBounds
+                                    TextEdit { id: log; width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; text: Grab.details; color: win.faint; font.family: "monospace"; font.pixelSize: 10 } } }
+                            Item { visible: !!Grab.state && !(Grab.state === "failed" && toolsPage.more); implicitHeight: 4 } }
                         RowLayout { Layout.fillWidth: true; spacing: 8; uniformCellSizes: true
-                            Repeater { model: [["Draw", "Draw"], ["Mood board", "Board"], ["Week", "Week"], ["Find a file", "Find"]]
-                                Btn { required property var modelData; Layout.fillWidth: true; size: 32; label: modelData[0]; onHit: { win.open = false; Rooms.open(modelData[1]) } } } }
+                            Btn { Layout.fillWidth: true; size: 32; label: "Draw"; onHit: { win.open = false; Rooms.open("Draw") } }
+                            Btn { Layout.fillWidth: true; size: 32; label: "Mood board"; onHit: { win.open = false; Rooms.open("Board") } } }
                         Card {
                             Line { label: "Free up space"; note: Grab.junkSize.caches === undefined ? "" : "Caches " + toolsPage.size(Grab.junkSize.caches) + (Grab.junkSize.bin ? "  ·  Bin " + toolsPage.size(Grab.junkSize.bin) : "")
                                 Btn { visible: Grab.confirming; size: 24; label: "Keep them"; onHit: Grab.notSure() }
-                                Btn { size: 24; label: Grab.confirming ? "Delete them" : "Clean up"; on: Grab.confirming; tint: win.stop; enabled: !Grab.busy; onHit: Grab.clean() } }
-                            Line { label: "What fills the drive"; Btn { size: 24; label: Grab.drive.length ? "Again" : "Look"; enabled: !Grab.busy; onHit: Grab.look() } }
-                            Repeater { model: Grab.drive
-                                Item { id: spot; required property var modelData; required property int index; Layout.fillWidth: true; implicitHeight: 26
-                                    readonly property real most: Grab.drive.length > 1 ? Grab.drive[1].size : 1
-                                    T { width: 150; anchors.verticalCenter: parent.verticalCenter; text: spot.modelData.name; font.pixelSize: 12; color: spot.index ? win.ink : win.live }
-                                    Rectangle { x: 160; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 240; height: 6; radius: 3; color: win.raised
-                                        Rectangle { width: Math.max(6, parent.width * Math.min(1, spot.index ? spot.modelData.size / spot.most : spot.modelData.size / spot.modelData.total)); height: 6; radius: 3; color: spot.index ? "white" : win.live } }
-                                    T { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: toolsPage.size(spot.modelData.size); font.pixelSize: 12; color: win.faint }
-                                    HoverHandler { enabled: !!spot.modelData.path; cursorShape: Qt.PointingHandCursor }
-                                    TapHandler { enabled: !!spot.modelData.path; onTapped: Grab.openFolder(spot.modelData.path) } } }
-                            Item { visible: Grab.drive.length > 0; implicitHeight: 6 } }
+                                Btn { size: 24; label: Grab.confirming ? "Delete them" : "Clean up"; on: Grab.confirming; tint: win.stop; enabled: !Grab.busy; onHit: Grab.clean() } } }
                         T { Layout.fillWidth: true; visible: !!(Grab.busy || Grab.note); horizontalAlignment: Text.AlignHCenter; text: Grab.busy || Grab.note; color: win.faint; font.pixelSize: 12 }
                         Item { Layout.fillHeight: true }
                     }

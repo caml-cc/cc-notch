@@ -43,12 +43,14 @@ DEFAULTS = {
     "hidden_calendars": [],
     "hidden_tabs": [],         # any of: call, music, focus, todo, messages, mail, calendar, clipboard, shelf, controls, tools
     "widgets": {},             # macOS and Windows: which are on the desktop, and where. Plasma keeps its own
+    "folder": "~/cc-notch",    # where downloads, photos for the widget, the mood board and drawings go; not the settings
     **options.DEFAULTS,        # the ones under Advanced
 }
 ALLOWED = {
     "edge": lambda v: v in ("top", "bottom"), "position": lambda v: 0 <= v <= 100, "accent": lambda v: v in ("", "system") or re.fullmatch(r"#[0-9a-fA-F]{6}", v),
     "peek_seconds": lambda v: 1 <= v <= 60, "focus_minutes": lambda v: 1 <= v <= 600, "mail_minutes": lambda v: 1 <= v <= 1440, "open_delay": lambda v: 0 <= v <= 5000, "close_delay": lambda v: 0 <= v <= 10000,
     "message_apps": lambda v: all(isinstance(a, str) for a in v), "hidden_tabs": lambda v: all(isinstance(a, str) for a in v), "hidden_calendars": lambda v: all(isinstance(a, str) for a in v), "calendar_minutes": lambda v: 1 <= v <= 1440, "calendar_remind": lambda v: 0 <= v <= 1440,
+    "folder": lambda v: isinstance(v, str) and 0 < len(v) < 400 and "\0" not in v,
     "widgets": lambda v: all(isinstance(p, list) and len(p) in (0, 2) and all(type(n) is int for n in p) for p in v.values()),
     **options.ALLOWED,
 }
@@ -56,6 +58,13 @@ ALLOWED = {
 def read_json(path, default):
     try: return json.loads(Path(path).read_text("utf-8-sig"))
     except (OSError, ValueError): return default
+
+PARTS = ("Downloads", "Photos", "Mood board", "Drawings")
+def own(conf, part=""):
+    """The notch's own folder (the "folder" setting, ~/cc-notch at first), or one of PARTS in it, made if it isn't there."""
+    top = Path(os.path.expanduser(os.path.expandvars(conf["folder"] or "~/cc-notch")))
+    if not top.is_absolute(): top = Path.home() / top
+    where = top / part if part in PARTS else top; where.mkdir(parents=True, exist_ok=True); return where
 
 def write_private(path, data):
     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -414,24 +423,16 @@ class Focus(QObject):
     changed = Signal(); finished = Signal()
     def __init__(self, conf, chime=lambda name: None):
         super().__init__(); self.conf, self.chime, self.ends = conf, chime, 0.0
-        self._running, self._started, self._rest = False, False, False; self._left = self.minutes() * 60
+        self._running, self._started, self._left = False, False, conf["focus_minutes"] * 60
         self.timer = QTimer(self, interval=250); self.timer.timeout.connect(self.tick)
-    def minutes(self):
-        """Sprints are short, with a short break after each; otherwise it's the minutes chosen."""
-        if not self.conf["focus_sprints"]: return self.conf["focus_minutes"]
-        return self.conf["sprint_break"] if self._rest else self.conf["sprint_minutes"]
     running = prop(bool, "_running", changed); started = prop(bool, "_started", changed)  # started stays true while paused
-    resting = prop(bool, "_rest", changed)  # in the break between two sprints
-    left = prop(int, "_left", changed); length = Property(int, lambda s: s.minutes() * 60, notify=changed)
+    left = prop(int, "_left", changed); length = Property(int, lambda s: s.conf["focus_minutes"] * 60, notify=changed)
     until = Property(float, lambda s: s.ends * 1000, notify=changed)
     def tick(self):
         left = max(0, round(self.ends - time.time()))
         if left != self._left: self._left = left; self.changed.emit()
         if not left:
-            if self.conf["focus_sprints"]:  # straight on to the break, or back from it
-                self._rest = not self._rest; self._left = self.length; self.ends = time.time() + self._left; self.changed.emit()
-            else: self.reset()
-            self.finished.emit()
+            self.reset(); self.finished.emit()
             if self.conf["focus_sound"]: self.chime(self.conf["focus_chime"])
     @Slot()
     def toggle(self):
@@ -440,7 +441,7 @@ class Focus(QObject):
         else: self.timer.stop()
         self.changed.emit()
     @Slot()
-    def reset(self): self.timer.stop(); self._running = self._started = self._rest = False; self._left = self.length; self.changed.emit()
+    def reset(self): self.timer.stop(); self._running = self._started = False; self._left = self.length; self.changed.emit()
     @Slot(int)
     def pick(self, minutes): self.conf.set("focus_minutes", minutes); self.reset()
 

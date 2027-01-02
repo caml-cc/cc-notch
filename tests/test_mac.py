@@ -76,8 +76,8 @@ class MacTest(Base):
     def test_native_widgets_have_the_notch_s_drawings(self):
         import importlib.util
         here = Path(__file__).parents[1] / "packaging/widgets"; spec = importlib.util.spec_from_file_location("art", here / "art.py"); art = importlib.util.module_from_spec(spec); spec.loader.exec_module(art)
-        self.assertEqual((here / "Art.swift").read_text(), art.icons(), "run packaging/widgets/art.py"); look = (here / "Look.swift").read_text(); self.assertEqual(len(art.digits()), 11)
-        for c, rows in art.digits().items(): self.assertIn(f'"{c}": {rows}', look)
+        self.assertEqual((here / "Art.swift").read_text(), art.icons(), "run packaging/widgets/art.py"); look = (here / "Look.swift").read_text(); digits = {c: r for c, r in art.digits().items() if c in "0123456789:"}; self.assertEqual(len(digits), 11)  # AM and PM are only for the notch's own widgets
+        for c, rows in digits.items(): self.assertIn(f'"{c}": {rows}', look)
         for name in re.findall(r'"((?:media|audio|microphone|call|view|mail|dialog)-[a-z-]+|chronometer)"', look + (here / "Widgets.swift").read_text()): self.assertIn(f'"{name}": [', art.icons()) if name != "mail-setup" else None
     def test_widgets_sit_on_the_desktop(self):
         did = {}

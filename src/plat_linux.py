@@ -162,10 +162,6 @@ class Tools(ToolsBase):
         except Exception: pass
         try: r.update(sounds(json.loads(out("pw-dump"))))
         except Exception: pass  # no PipeWire tools
-        try:
-            r["wifi"] = out("nmcli", "-t", "-f", "WIFI", "general").strip()
-            r["ssid"] = next((l[4:].replace("\\:", ":") for l in out("nmcli", "-t", "-f", "ACTIVE,SSID", "device", "wifi", "list", "--rescan", "no").splitlines() if l.startswith("yes:")), "")
-        except Exception: pass
         return r
     def light(self): return self.bus.get_object("org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl", introspect=False)
     def readBrightness(self):
@@ -269,25 +265,40 @@ def explore():
     try: dbus.SessionBus().get_object("org.kde.plasmashell", "/PlasmaShell", introspect=False).toggleWidgetExplorer(dbus_interface="org.kde.PlasmaShell", **IGNORE)
     except dbus.DBusException: pass  # Plasma isn't running
 
-# ---- PC: night light, turbo. Each blocks, so pc.PC runs them on the worker
+# ---- PC: night light, the way Plasma's own switch does it. Each blocks, so pc.PC runs them on the worker
+NIGHT = [("/org/kde/KWin/NightLight", "org.kde.KWin.NightLight"), ("/ColorCorrect", "org.kde.kwin.ColorCorrect")]  # Plasma 6, and 5
+night_bus, night_cookie = None, None  # a connection of its own, which holds the pause for as long as the notch runs
 def kwin(key, value=None):
     if value is None: return out("kreadconfig6", "--file", "kwinrc", "--group", "NightColor", "--key", key).strip()
     subprocess.run(["kwriteconfig6", "--file", "kwinrc", "--group", "NightColor", "--key", key, value], check=True, timeout=6)
+def night_light():
+    """KWin's Night Light on D-Bus, and what it says about itself."""
+    global night_bus
+    if night_bus is None: night_bus = dbus.SessionBus(private=True)
+    for path, face in NIGHT:
+        try:
+            o = night_bus.get_object("org.kde.KWin", path, introspect=False); p = o.GetAll(face, dbus_interface="org.freedesktop.DBus.Properties", timeout=3)
+            return dbus.Interface(o, face), {k: bool(p.get(k, False)) for k in ("available", "enabled", "running", "inhibited")}
+        except dbus.DBusException: continue
+    return None, None
 def night(on=None, before=None):
-    """KWin's Night Light, as if set in System Settings: on all the time, and back to how it was when off."""
-    if not shutil.which("kreadconfig6"): return None
-    if on is None: return kwin("Active") == "true" and kwin("Mode") == "Constant"
-    if on: kwin("Active", "true"); kwin("Mode", "Constant")
-    else: kwin("Active", (before or {}).get("Active") or "false"); kwin("Mode", (before or {}).get("Mode") or "Automatic")
-    subprocess.run(["dbus-send", "--session", "--type=method_call", "--dest=org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"], timeout=6)
-    return on
-def night_before(): return {"Active": kwin("Active"), "Mode": kwin("Mode")}
-def turbo(on=None, before=None):
-    """The performance power profile, through power-profiles-daemon (or tuned's stand-in for it)."""
-    if not shutil.which("powerprofilesctl"): return None
-    if on is None: return out("powerprofilesctl", "get").strip() == "performance"
-    subprocess.run(["powerprofilesctl", "set", "performance" if on else (before or "balanced")], check=True, timeout=6); return on
-def turbo_before(): return out("powerprofilesctl", "get").strip()
+    """On is whether the screen is warm now. Off pauses Night Light, as the switch in Plasma's tray does, and the pause ends with the notch.
+    On resumes it, and only if Night Light isn't set up to be on now does it turn it on all the time in Plasma's settings, which off puts back (before)."""
+    global night_cookie
+    light, now = night_light()
+    if light is None or not now["available"]: return None
+    if on is None: return now["running"] and not now["inhibited"]
+    if on:
+        if night_cookie is not None: light.uninhibit(dbus.UInt32(night_cookie), timeout=3); night_cookie = None
+        if not night_light()[1]["running"] and shutil.which("kwriteconfig6"):
+            kwin("Active", "true"); kwin("Mode", "Constant"); reconfigure()
+        return True
+    if before and shutil.which("kwriteconfig6") and (before.get("Active"), before.get("Mode")) != (kwin("Active"), kwin("Mode")):
+        kwin("Active", before.get("Active") or "false"); kwin("Mode", before.get("Mode") or "Automatic"); reconfigure()
+    if night_light()[1]["running"] and night_cookie is None: night_cookie = int(light.inhibit(timeout=3))
+    return False
+def reconfigure(): subprocess.run(["dbus-send", "--session", "--type=method_call", "--dest=org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"], timeout=6); time.sleep(.3)
+def night_before(): return {"Active": kwin("Active"), "Mode": kwin("Mode")} if shutil.which("kreadconfig6") else {}
 
 def build(work, conf):
     messages, shape = Messages(conf["message_apps"]), Shape(conf); shape.watch.front = messages.front

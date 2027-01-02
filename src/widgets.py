@@ -7,9 +7,9 @@ import extras
 
 WIDE, LOW, TALL, GAP = 320, 150, 300, 20
 LIGHTS = {"music": "#5b5b66", "call": "#5754d4", "focus": "#b3472b", "todo": "#2c8a57", "messages": "#1f8f5a", "mail": "#2563cc", "calendar": "#a83a5b",  # `shade` in Notch.qml, and `lights` in Look.swift
-          "clock": "#2f6690", "habits": "#b8325a", "photos": "#8a5a2b", "countdown": "#6b45b0", "water": "#1b7fb5", "moon": "#3b3f73", "notes": "#9a7b18", "reading": "#8f4430"}  # and these only there
+          "clock": "#2f6690", "habits": "#b8325a", "photos": "#8a5a2b", "countdown": "#6b45b0", "water": "#1b7fb5", "moon": "#3b3f73", "board": "#8a4f7d"}  # and these only there
 THEME = ("accent", "font", "glow_from", "glow_cover", "glow", "contrast", "solid", "corner_open")  # settings of the notch that the widgets follow
-def tall(kind): return TALL if kind in ("todo", "messages", "mail", "calendar", "habits", "notes") else LOW
+def tall(kind): return TALL if kind in ("todo", "messages", "mail", "calendar", "habits", "board") else LOW
 
 class Desk(QObject):
     changed = Signal(); told = Signal(str); themed = Signal()  # told: this one has something new to show. themed: all of them look different
@@ -20,6 +20,7 @@ class Desk(QObject):
         for kind, part, *signals in (("music", "Music", "changed", "lyricChanged"), ("call", "Discord", "changed"), ("focus", "Focus", "changed"), ("todo", "Tasks", "changed"), ("messages", "Messages", "changed"), ("mail", "Mail", "changed"), ("calendar", "Calendar", "changed")):
             for s in signals: getattr(parts[part], s).connect(lambda k=kind: self.mark(k))
         if "Things" in parts: parts["Things"].changed.connect(self.mark)
+        if "Rooms" in parts: parts["Rooms"].told.connect(lambda: self.mark("board"))
         self.calm = QTimer(self, singleShot=True, interval=1500); self.calm.timeout.connect(self.restyle); conf.edited.connect(self.edited)
         app = QGuiApplication.instance()
         for s in (app.screenAdded, app.screenRemoved, app.primaryScreenChanged): s.connect(lambda _: QTimer.singleShot(500, self.changed.emit))
@@ -64,8 +65,9 @@ class Desk(QObject):
         elif kind == "messages": d |= {"items": [{k: m.get(k, "") for k in ("app", "title", "text", "time", "entry", "new")} for m in p["Messages"].items[:20]]}
         elif kind == "mail":
             m = p["Mail"]; d |= {"off": "mail" in self.conf["hidden_tabs"], "status": m.status, "unread": m.unread, "items": [{k: i.get(k, "") for k in ("app", "title", "text", "time", "account", "id")} for i in m.items[:20]]}
-        elif kind == "calendar": d |= {"off": "calendar" in self.conf["hidden_tabs"], "status": p["Calendar"].status, "items": p["Calendar"].items[:40]}
+        elif kind == "calendar": d |= {"off": "calendar" in self.conf["hidden_tabs"], "status": p["Calendar"].status, "items": p["Calendar"].items[:40], "dots": p["Calendar"].days(), "today": time.strftime("%Y-%m-%d")}
         elif kind in extras.KINDS and "Things" in p: d |= p["Things"].look(kind)
+        elif kind == "board" and "Rooms" in p: d |= p["Rooms"].look()
         return d
     @Slot(str, result=str)
     def text(self, kind):
@@ -96,6 +98,7 @@ class Desk(QObject):
         elif kind == "calendar":
             if what == "check": p["Calendar"].checkNow()
         elif kind in extras.KINDS and "Things" in p: p["Things"].do(kind, what, arg)
+        elif kind == "board" and what in ("open", "next") and "Rooms" in p: p["Rooms"].do(what)
         elif kind == "mail":
             if what == "check": p["Mail"].checkNow()
             elif what == "open":

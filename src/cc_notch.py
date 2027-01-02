@@ -15,8 +15,8 @@ def main():
     if sys.argv[1:2] == ["calendar-remove"] and len(sys.argv) < 4: return caldav.remove(*sys.argv[2:])
     if sys.argv[1:2] == ["todo"] and sys.argv[2:]: return core.Tasks().add(" ".join(sys.argv[2:]))
     if sys.argv[1:2] == ["weather"] and sys.argv[2:]: return extras.set_place(sys.argv[2:])
-    if sys.argv[1:2] in (["habit"], ["countdown"], ["book"], ["note"]) and sys.argv[2:]: return extras.add(sys.argv[1], sys.argv[2:])
-    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | calendar-setup | calendar-remove [name] | todo <something to do> | weather <town> | weather off | habit <name> | countdown <name> <date> | book <title> | note <text>]")
+    if sys.argv[1:2] in (["habit"], ["countdown"]) and sys.argv[2:]: return extras.add(sys.argv[1], sys.argv[2:])
+    if len(sys.argv) > 1: sys.exit("use: cc-notch [discord-setup | mail-setup | mail-remove [address] | calendar-setup | calendar-remove [name] | todo <something to do> | weather <town> | weather off | habit <name> | countdown <name> <date>]")
     if sys.platform == "darwin": import plat_mac as system
     elif sys.platform == "win32": import plat_win as system
     else: import plat_linux as system
@@ -36,7 +36,7 @@ def main():
     parts["Store"] = store.Store(work, parts["Tools"].copy, parts["Tools"].dropFile)
     parts["Shots"] = shots.Shots(work, conf, parts["Tools"], parts["Store"])
     parts["Updates"] = update.Updates(work, HERE)
-    parts["Things"] = extras.Things(work, conf); parts["PC"] = pc.PC(work, system); parts["Grab"] = grab.Grab(work, parts["Tools"]); parts["Rooms"] = rooms.Rooms(work); parts["Tasks"].chime = lambda: system.chime(conf["focus_chime"])
+    parts["Things"] = extras.Things(work, conf); parts["PC"] = pc.PC(work, system); parts["Grab"] = grab.Grab(work, parts["Tools"], conf); parts["Rooms"] = rooms.Rooms(work, conf); parts["Tasks"].chime = lambda: system.chime(conf["focus_chime"])
     parts["Desk"] = widgets.Desk(conf, parts, system)
     engine = QQmlApplicationEngine(); engine.addImportPath(str(HERE / "ui" / system.UI))
     for name, part in parts.items(): engine.rootContext().setContextProperty(name, part)
@@ -78,7 +78,7 @@ def main():
         elif key in ("screenshots", "hidden_tabs"): parts["Shots"].apply()
         elif key in ("screen", "edge", "position", "over_fullscreen", "call_over_fullscreen"): parts["Shape"].arrange(); [s.arrange() for _, s, _ in copies.values()]; key == "screen" and spread()
         elif key == "focus_chime": system.chime(conf[key])
-        elif key in ("focus_minutes", "focus_sprints", "sprint_minutes", "sprint_break") and not parts["Focus"].started: parts["Focus"].reset()
+        elif key == "focus_minutes" and not parts["Focus"].started: parts["Focus"].reset()
         elif key in ("mail_shown", "gmail_primary"): parts["Mail"].checkNow()
         tune()
     def tune():  # for the parts that don't have the settings themselves

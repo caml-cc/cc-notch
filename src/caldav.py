@@ -211,6 +211,13 @@ class Agenda(QObject):
 
     def coming(self):
         hidden = self.conf["hidden_calendars"]; now = time.time(); return sorted((e for a in self.all for e in a.events if e["calendar"] not in hidden and (e["end"] > now or e["start"] >= now)), key=lambda e: (max(e["start"], window(1)[0]), not e["whole"], e["start"], e["title"]))
+    def days(self):
+        """The days that have something, as 2027-01-02, for the dots under the widget's month."""
+        out = set()
+        for e in self.coming()[:300]:
+            a, b = datetime.fromtimestamp(e["start"]).date(), datetime.fromtimestamp(max(e["start"], e["end"] - (1 if e["whole"] else 0))).date()
+            while a <= b and len(out) < 100: out.add(a.isoformat()); a += timedelta(1)
+        return sorted(out)
     def clock(self, t): d = datetime.fromtimestamp(t); return d.strftime("%I:%M %p").lstrip("0") if self.conf["clock_hours"] == "12" else d.strftime("%H:%M")
     def show(self):
         today = datetime.now().date(); colours = {c["id"]: c["colour"] for c in self.coloured()}; items, last = [], None

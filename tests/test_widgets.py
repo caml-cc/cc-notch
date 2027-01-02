@@ -35,11 +35,13 @@ class DeskTest(Base):
         d = self.desk(native=lambda: True); new = []; d.themed.connect(lambda: new.append(1)); [self.conf.set("glow", v) for v in (10, 20, 30)]; self.assertEqual((new, d.calm.isActive()), ([], True))  # macOS's own wait until the slider rests
     def test_lights_are_the_notch_s(self):
         root = Path(widgets.__file__).parent; shade = re.search(r"color shade: opt\.glow_from.*", (root / "ui/Notch.qml").read_text()).group(); tabs = dict(re.findall(r'(\d+): (?:calling \? |opt\.glow_cover && Music\.tint \|\| )?"(#\w+)"', shade)); there = {k: tabs[n] for k, n in {"music": "0", "messages": "1", "mail": "5", "call": "7", "focus": "8", "todo": "9", "calendar": "10"}.items()}; self.assertEqual({k: widgets.LIGHTS[k] for k in there}, there)
-        swift = re.search(r"let lights.*", (root.parent / "packaging/widgets/Look.swift").read_text()).group(); self.assertEqual({k: "#" + v for k, v in re.findall(r'"(\w+)": 0x(\w+)', swift)}, {k: v for k, v in widgets.LIGHTS.items() if k not in ("messages", "photos")})  # macOS's own have neither
+        swift = re.search(r"let lights.*", (root.parent / "packaging/widgets/Look.swift").read_text()).group(); mac = {k: "#" + v for k, v in re.findall(r'"(\w+)": 0x(\w+)', swift)}; self.assertEqual({k: mac.get(k) for k in widgets.LIGHTS if k not in ("messages", "photos", "board")}, {k: v for k, v in widgets.LIGHTS.items() if k not in ("messages", "photos", "board")})  # macOS's own have none of these
     def test_the_small_ones(self):
         d = self.desk(); t = self.parts["Things"]; t.sky.stop(); t.tick.stop(); d.waiting = lambda kind: kind == "water"; d.text("water"); d.flush(); self.told.clear()
         d.do("water", "add", ""); until(lambda: self.told); self.assertEqual((self.told, json.loads(d.text("water"))["glasses"]), (["water"], 1)); self.assertEqual(json.loads(d.text("water"))["light"], widgets.LIGHTS["water"])
-        d.do("notes", "set", "hi"); self.assertEqual(json.loads(d.text("notes"))["text"], "hi"); self.assertEqual(json.loads(d.text("moon"))["name"], extras.moon(t.day)["name"]); self.conf.set("water_goal", 10); self.assertEqual(json.loads(d.text("water"))["goal"], 10)
+        m = json.loads(d.text("moon")); self.assertEqual(len(m["week"]), 7); self.assertEqual(m["name"], extras.moon(t.day)["name"]); self.conf.set("water_goal", 10); self.assertEqual(json.loads(d.text("water"))["goal"], 10)
+        for n in range(30): d.do("water", "add", "")
+        self.assertEqual(json.loads(d.text("water"))["glasses"], 20)  # no more than fit
     def test_mail_opens_only_its_own(self):
         d = self.desk(); box = self.parts["Mail"]; a = mail.Account({"address": "you@example.com", "host": "x", "password": "made-up-secret"}); a.status, a.items = "ready", [{"uid": 1, "title": "Noor", "text": "Hi", "time": "", "at": 1, "account": "you@example.com", "id": "a@b"}]; box.all = [a]; opened = []; box.open = lambda *x: opened.append(x)
         d.do("mail", "open", "other"); d.do("mail", "open", "a@b"); self.assertEqual(opened, [("you@example.com", "a@b")]); self.assertNotIn("made-up-secret", d.text("mail"))

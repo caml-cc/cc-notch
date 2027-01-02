@@ -1,32 +1,30 @@
-"""Looking after the computer: night light and turbo for games, in the controls tab. The systems do the work (night(), turbo() in plat_*.py); this keeps what was there before in before.json, so turning off, or uninstalling, puts it back."""
+"""Night light in the controls tab. The systems do the work (night() in plat_*.py); this keeps what was there before in before.json, so turning it off, or uninstalling, puts it back."""
 from PySide6.QtCore import Property, QObject, Signal, Slot
 import core
 
 class PC(QObject):
     changed = Signal()
     def __init__(self, work, system):
-        super().__init__(); self.work, self.system = work, system; self._night = self._turbo = None; self.busy = set()
-        self.kept = core.read_json(core.STATE / "before.json", {}) if isinstance(core.read_json(core.STATE / "before.json", {}), dict) else {}
-        for what in ("night", "turbo"):
-            if hasattr(system, what): self.work.run(lambda w=what: getattr(system, w)(None, self.kept.get(w)), lambda r, w=what: self.got(w, r))
-    def got(self, what, r):
-        self.busy.discard(what)
-        if not isinstance(r, Exception): setattr(self, "_" + what, r)
+        super().__init__(); self.work, self.system = work, system; self._night = None; self.busy = False
+        kept = core.read_json(core.STATE / "before.json", {}); self.kept = kept if isinstance(kept, dict) else {}
+        self.refresh()
+    def got(self, r):
+        self.busy = False
+        if not isinstance(r, Exception): self._night = r
         self.changed.emit()
-    # None where the system can't; Windows' night light opens its settings, so it's never shown as on
-    nightLight = Property(bool, lambda s: bool(s._night), notify=changed); hasNight = Property(bool, lambda s: s._night is not None, notify=changed)
-    turbo = Property(bool, lambda s: bool(s._turbo), notify=changed); hasTurbo = Property(bool, lambda s: s._turbo is not None, notify=changed)
-    def flip(self, what):
-        if what in self.busy or not hasattr(self.system, what): return
-        self.busy.add(what); on = not getattr(self, "_" + what); get = getattr(self.system, what + "_before", None)
+    nightLight = Property(bool, lambda s: bool(s._night), notify=changed); hasNight = Property(bool, lambda s: s._night is not None, notify=changed)  # None where the system can't
+    @Slot()
+    def refresh(self):
+        """How it is now, which Plasma's own switch may have changed since."""
+        if hasattr(self.system, "night") and not self.busy: self.work.run(lambda: self.system.night(None, self.kept.get("night")), lambda r: self.busy or self.got(r))
+    @Slot()
+    def toggleNight(self):
+        if self.busy or self._night is None: return  # not read yet, or the system has none
+        self.busy = True; on = not self._night; get = getattr(self.system, "night_before", None)
         def go():
-            if on and get: self.kept[what] = get(); core.write_private(core.STATE / "before.json", self.kept)  # to put back
-            r = getattr(self.system, what)(on, self.kept.get(what))
-            if not on: self.kept.pop(what, None); core.write_private(core.STATE / "before.json", self.kept)
-            elif what == "night" and self.system.__name__ == "plat_mac": self.kept[what] = True; core.write_private(core.STATE / "before.json", self.kept)
+            if on and get and "night" not in self.kept: self.kept["night"] = get(); core.write_private(core.STATE / "before.json", self.kept)  # to put back
+            r = self.system.night(on, self.kept.get("night"))
+            if not on: self.kept.pop("night", None); core.write_private(core.STATE / "before.json", self.kept)
+            elif self.system.__name__ == "plat_mac": self.kept["night"] = True; core.write_private(core.STATE / "before.json", self.kept)
             return r
-        self.work.run(go, lambda r: self.got(what, r))
-    @Slot()
-    def toggleNight(self): self.flip("night")
-    @Slot()
-    def toggleTurbo(self): self.flip("turbo")
+        self.work.run(go, self.got)

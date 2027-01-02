@@ -18,6 +18,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory(); self.addCleanup(self.dir.cleanup); d = Path(self.dir.name)
         core.CONF, core.STATE = d / "conf", d / "state"; self.http = []; self.reply = {}
+        self.addCleanup(core.DEFAULTS.__setitem__, "folder", core.DEFAULTS["folder"]); core.DEFAULTS["folder"] = str(d / "own")  # never the real ~/cc-notch
         real = core.http_json; self.addCleanup(setattr, core, "http_json", real)
         def fake(url, form=None): self.http.append((url, form)); return self.reply
         core.http_json = fake; real_bytes = core.http_bytes; self.addCleanup(setattr, core, "http_bytes", real_bytes); self.pictures = {}
@@ -33,13 +34,6 @@ class ReminderTest(Base):
         t.remind(); self.assertEqual(got, []); d = core.read_json(core.STATE / "todo.json", []); d[0]["at"] -= 400; core.write_private(core.STATE / "todo.json", d)
         t.remind(); t.remind(); self.assertEqual([g[0] for g in got], ["tea"]); self.assertTrue(t.items[0]["told"])
         t.add("12:00 long ago"); d = core.read_json(core.STATE / "todo.json", []); d[0]["at"] -= 86400 * 2; core.write_private(core.STATE / "todo.json", d); t.remind(); self.assertEqual(len(got), 1)  # slept through it
-
-class FocusSprintTest(Base):
-    def test_sprints_go_on_by_themselves(self):
-        c = core.Config(); c.set("focus_sprints", True); c.set("sprint_minutes", 10); c.set("sprint_break", 3); f = core.Focus(c); ends = []; f.finished.connect(lambda: ends.append(f.resting))
-        self.assertEqual(f.length, 600); f.toggle(); f.ends = time.time() - 1; f.tick(); self.assertEqual((f.resting, f.running, f.length, ends), (True, True, 180, [True]))
-        f.ends = time.time() - 1; f.tick(); self.assertEqual((f.resting, f.running, f.length), (False, True, 600)); f.reset(); self.assertFalse(f.resting)
-        c.set("focus_sprints", False); f.reset(); self.assertEqual(f.length, c["focus_minutes"] * 60)
 
 class ControlsTest(Base):
     def test_apps_and_devices(self):

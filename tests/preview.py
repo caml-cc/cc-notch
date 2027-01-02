@@ -8,7 +8,7 @@ from PySide6.QtCore import Property, QObject, QTimer, QEventLoop, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtQuick import QQuickView
 system = sys.argv[1] if len(sys.argv) > 1 else "mac"; folder = Path(sys.argv[2] if len(sys.argv) > 2 else "preview"); folder.mkdir(parents=True, exist_ok=True)
-core.STATE = core.CONF = Path(tempfile.mkdtemp())
+core.STATE = core.CONF = Path(tempfile.mkdtemp()); core.DEFAULTS["folder"] = str(core.STATE / "own")
 app = QGuiApplication(sys.argv[:1]); QIcon.setThemeSearchPaths(["/usr/share/icons", *QIcon.themeSearchPaths()]); QIcon.setThemeName("breeze-dark"); work = core.Worker()
 class Messages(core.MessagesBase): AVAILABLE = system != "mac"
 class Call(core.Discord):
@@ -26,7 +26,7 @@ parts = {"Discord": D, "Music": M, "Messages": S, "Tools": T, "Shape": ShapeStub
 shots.Shots.folder = staticmethod(lambda: core.STATE / "nowhere"); parts["Shots"] = shots.Shots(work, C, T, parts["Store"])
 parts["Updates"] = update.Updates(work, core.STATE); G = parts["Calendar"] = caldav.Agenda(work, C); G.timer.stop(); G.tick = lambda: None
 class Here: settle = staticmethod(lambda win: None) if system != "linux" else None
-parts["PC"] = pcs = pc.PC(work, type("Sys", (), {"__name__": "plat_linux", "night": staticmethod(lambda on=None, before=None: False), "turbo": staticmethod(lambda on=None, before=None: True)})()); parts["Grab"] = Gr = grab.Grab(work, T); parts["Rooms"] = R = rooms.Rooms(work); parts["Things"] = Th = extras.Things(work, C); Th.sky.stop(); Th.folder = lambda: core.CONF / "prints"
+parts["PC"] = pcs = pc.PC(work, type("Sys", (), {"__name__": "plat_linux", "night": staticmethod(lambda on=None, before=None: False)})()); parts["Grab"] = Gr = grab.Grab(work, T, C); parts["Rooms"] = R = rooms.Rooms(work, C); parts["Things"] = Th = extras.Things(work, C); Th.sky.stop(); Th.folder = lambda: core.CONF / "prints"
 parts["Desk"] = widgets.Desk(C, parts, Here)
 view = QQuickView(); view.engine().addImportPath(str(SRC / "ui" / system))
 for k, v in parts.items(): view.rootContext().setContextProperty(k, v)
@@ -66,8 +66,10 @@ fixed = system == "mac"; T._players = [{"id": str(i), "name": n, "volume": -1.0 
 panel = next(iter(root.findChildren(QObject, "controls")), None); panel and panel.setProperty("choosing", "Output"); shot("open-controls-choosing"); panel and panel.setProperty("choosing", "")
 F, K = parts["Focus"], parts["Tasks"]; root.setProperty("tab", 8); shot("open-focus"); F.toggle(); F.ends -= 395; F.tick(); shot("open-focus-running")
 root.setProperty("tab", 9); shot("open-todo-empty"); [K.add(x) for x in ("book the dentist", "18:30 gym", "water the plants")]; K.toggle(K.items[0]["id"]); shot("open-todo")
-T._clips = ["https://video.example.com/watch?v=made-up"]; T.clipsChanged.emit(); Gr._junk = {"caches": 2.4e9, "bin": 3.1e8}; Gr._drive = [{"name": "Free", "size": 120e9, "total": 500e9, "path": ""}, {"name": "Videos", "size": 84e9, "path": "/x"}, {"name": "Games", "size": 61e9, "path": "/x"}, {"name": "Downloads", "size": 12e9, "path": "/x"}, {"name": ".cache", "size": 3.2e9, "path": "/x"}]; Gr._note = "Saved to Downloads, and on the shelf"; Gr.changed.emit()
-root.setProperty("tab", 11); shot("open-tools"); Gr.sure = True; Gr.changed.emit(); shot("open-tools-sure"); Gr.sure = False
+Gr._junk = {"caches": 2.4e9, "bin": 3.1e8}; Gr._state, Gr._progress, Gr._what = "working", .42, "video"; Gr.changed.emit()
+root.setProperty("tab", 11); shot("open-tools"); root.setProperty("open", False); shot("closed-saving"); Gr.ended("/x/A made-up video.mp4"); T._shelf = []; T.save(); shot("closed-saved"); root.setProperty("open", True)
+shot("open-tools-done"); Gr.ended(RuntimeError("[youtube] abc: something\nERROR: [youtube] abc: Private video. Sign in if you've been granted access")); shot("open-tools-failed")
+Gr.sure = True; Gr.changed.emit(); shot("open-tools-sure"); Gr.sure = False; Gr.dismiss()
 root.setProperty("tab", 10); shot("open-calendar-empty"); W = caldav.Account({"name": "you@cloud.example.com", "url": "x", "user": "", "password": ""}); W.status = "ready"; W.calendars = [{"id": i, "name": n, "colour": c} for i, n, c in (("a", "Personal", "#30d158"), ("b", "Work", "#ff9f0a"), ("c", "Birthdays", ""))]
 noon = caldav.window(1)[0]; W.events = [{"uid": t, "start": noon + a * 3600, "end": noon + b * 3600, "whole": w, "title": t, "place": p, "calendar": c} for t, a, b, w, p, c in (("Sami's birthday", 0, 24, True, "", "c"), ("Running late", 0, 23.99, False, "", "a"), ("Dentist", 33, 34, False, "12 Example Street", "a"), ("Planning, with a title that goes on for so long that it can't fit", 38, 39.5, False, "Room 2 on the far side of the building", "b"), ("Trip", 72, 144, True, "", "a"))]
 G.all = [W]; G.show(); G.changed.emit(); shot("open-calendar"); G._news = [{"app": "Calendar", "title": "Dentist", "text": "In 10 minutes · 12 Example Street"}]; G.changed.emit(); root.setProperty("open", False); G.arrived.emit(); shot("calendar-peek"); root.setProperty("peek", False); root.setProperty("open", True)
@@ -75,8 +77,7 @@ Th.weather = {"temp": 7, "high": 9, "low": 2, "words": "Partly cloudy", "icon": 
 for h in ("Stretch", "Read 20 pages", "No phone in bed"): Th.do("habits", "add", h)
 for i, hb in enumerate(Th.d["habits"]): hb["days"] = [(Th.day - __import__("datetime").timedelta(n)).isoformat() for n in range(7) if (n + i) % 3]
 for c in ("Trip to the coast in 30 days", "Exam in 12 days", "Sami's birthday in 64 days"): Th.do("countdown", "add", c)
-Th.do("water", "add", ""); Th.do("water", "add", ""); Th.do("water", "add", ""); Th.do("notes", "set", "Call the landlord about the heating\nBuy more coffee\nThe film on Friday starts at 8"); C.set("book_covers", False)
-Th.do("reading", "add", "A Made-up Novel About the Sea"); Th.do("reading", "add", "Another Book"); Th.d["reading"][0]["author"] = "Example Author"; Th.d["reading"][0]["cover"] = (core.CONF / "cover.png").as_uri()
+Th.do("water", "add", ""); Th.do("water", "add", ""); Th.do("water", "add", "")
 Th.d["place"] = {"name": "Example Town", "lat": 0, "lon": 0}
 for i, hb in enumerate(Th.d["habits"]): hb["days"] = [(Th.day - __import__("datetime").timedelta(n)).isoformat() for n in range(7) if (n + i) % 3]
 (core.CONF / "prints").mkdir(exist_ok=True); [cover.save(str(core.CONF / "prints" / f"p{i}.png")) for i in range(3)]; Th.save(*extras.KINDS)
@@ -102,9 +103,5 @@ import math, datetime
 R.keepDrawing(json.dumps({"paper": "blueprint", "strokes": [{"c": "white", "w": 3, "p": [v for t in range(60) for v in (200 + t * 8, 300 + 80 * math.sin(t / 6))]}, {"c": "#ffd166", "w": 9, "p": [v for t in range(40) for v in (500 + 90 * math.cos(t / 6.3), 420 + 90 * math.sin(t / 6.3))]}]}))
 for i, col in enumerate(("#d2455f", "#e8a05c", "#2f7bf6", "#1f9d55", "#8a4fd8")):
     img = QImage(300, 200 + 60 * (i % 3), QImage.Format.Format_RGB32); img.fill(QColor(col)); img.save(str(core.STATE / f"p{i}.png")); R.dropOnBoard([QUrl.fromLocalFile(str(core.STATE / f"p{i}.png")).toString()])
-monday = datetime.date.today() - datetime.timedelta(datetime.date.today().weekday())
-for d, t in ((0, "09:30 stand-up"), (0, "gym"), (2, "18:00 dinner with Noor"), (4, "ship the update"), (5, "10am market")): R.plan(str(monday + datetime.timedelta(d)), t)
-R.pictureForPlan(R.week[2]["id"], [QUrl.fromLocalFile(str(core.STATE / "p2.png")).toString()])
-R._found = [{"name": "holiday-plan.pdf", "path": "/x", "where": "Documents", "folder": False}, {"name": "holiday photos", "path": "/x", "where": "Pictures", "folder": True}]; R.changed.emit()
-room("Draw", 1100, 720); room("Board", 1100, 720); room("Week", 1180, 640); room("Find", 640, 460)
+room("Draw", 1100, 720); room("Board", 1100, 720)
 sys.stdout.flush(); os._exit(0)
