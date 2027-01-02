@@ -77,7 +77,7 @@ Th.weather = {"temp": 7, "high": 9, "low": 2, "words": "Partly cloudy", "icon": 
 for c in ("Trip to the coast in 30 days", "Exam in 12 days", "Sami's birthday in 64 days"): Th.do("countdown", "add", c)
 Th.d["place"] = {"name": "Example Town", "lat": 0, "lon": 0}
 (core.CONF / "prints").mkdir(exist_ok=True); [cover.save(str(core.CONF / "prints" / f"p{i}.png")) for i in range(3)]; Th.save(*extras.KINDS)
-cards(widgets.KINDS); D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 7); shot("open-connect")
+cards(widgets.KINDS); C.set("clock_hours", "12"); cards(["clock", "time"], "-12h"); C.set("clock_hours", "24"); cards(["clock", "time"], "-24h"); C.set("clock_hours", "auto"); D.leave_state(); D._status = "connect"; D.changed.emit(); root.setProperty("tab", 7); shot("open-connect")
 def find(item, test): return next(filter(None, [item if test(item) else None, *(find(c, test) for c in item.childItems())]), None)
 setup = find(root, lambda i: i.property("mailWords") is not None); root.setProperty("tab", 6)
 for i, name in enumerate(("place", "look", "tabs", "update")): setup.setProperty("page", i); shot(f"settings-{name}")

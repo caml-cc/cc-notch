@@ -16,7 +16,6 @@ Item {
     signal grabbed
     signal dragged
     signal dropped
-    readonly property bool list: ["todo", "calendar"].includes(kind)
     readonly property color faint: "#a8ffffff"
     // The notch's own look and its settings (theme() in widgets.py), the last there were while it's away
     readonly property real contrast: (held.contrast ?? 100) / 100
@@ -273,7 +272,7 @@ Item {
                     Month { id: month; width: parent.width; room: cal.side ? parent.height : 0 } } } } }
 
     readonly property bool twelve: (held.hours || "auto") === "12" || (held.hours || "auto") === "auto" && /a/i.test(Qt.locale().timeFormat(Locale.ShortFormat))
-    function timeOf(ms) { return Qt.formatTime(new Date(ms), twelve ? "h:mm" : "HH:mm") }
+    function timeOf(ms) { const d = new Date(ms); return twelve ? (d.getHours() % 12 || 12) + ":" + String(d.getMinutes()).padStart(2, "0") : Qt.formatTime(d, "HH:mm") } // Qt's "h" is 12-hour only beside "AP"
     function halfOf(ms) { return twelve ? (new Date(ms).getHours() < 12 ? "AM" : "PM") : "" }
 
     Component { id: clockFace
@@ -316,11 +315,13 @@ Item {
             Item { id: photo; required property string modelData; required property int index
                 readonly property int n: prints.items.length
                 width: prints.size; height: prints.framed ? prints.size + prints.edge * 2.6 : prints.size * 1.1; rotation: [-6, 3, 7, -3, 5][index % 5]; z: index
-                antialiasing: true; layer.enabled: true; layer.smooth: true; layer.samples: 4 // turned, the edges would otherwise be stepped
                 x: (prints.width - width) / 2 + (n > 1 ? (index - (n - 1) / 2) * Math.min(prints.size * .72, Math.max(0, prints.width - width - 36) / Math.max(1, n - 1)) : 0); y: (prints.height - height) / 2 + [4, -6, 2, -3, 6][index % 5]
-                Rectangle { anchors.fill: parent; anchors.margins: -1; radius: prints.framed ? 4 : 9; color: "#50000000"; anchors.topMargin: 3; anchors.leftMargin: 2 } // a soft shadow
-                Rectangle { visible: prints.framed; anchors.fill: parent; radius: 3; color: "#f4f2ee" }
-                Round { anchors.fill: parent; anchors.margins: prints.edge; anchors.bottomMargin: prints.framed ? prints.edge * 3.6 : 0; corner: prints.framed ? 2 : 8; source: photo.modelData } } } }
+                // Drawn flat into a picture with a clear border round it, then turned: the border blends into the desktop, so the frame's edges stay smooth however it's tilted
+                Item { anchors.fill: parent; anchors.margins: -6; layer.enabled: true; layer.smooth: true; layer.mipmap: true; layer.textureSize: Qt.size(width * 2, height * 2)
+                    Item { anchors.fill: parent; anchors.margins: 6
+                        Rectangle { anchors.fill: parent; anchors.margins: -1; radius: prints.framed ? 4 : 9; color: "#50000000"; anchors.topMargin: 3; anchors.leftMargin: 2; antialiasing: true } // a soft shadow
+                        Rectangle { visible: prints.framed; anchors.fill: parent; radius: 3; color: "#f4f2ee"; antialiasing: true }
+                        Round { anchors.fill: parent; anchors.margins: prints.edge; anchors.bottomMargin: prints.framed ? prints.edge * 3.6 : 0; corner: prints.framed ? 2 : 8; source: photo.modelData } } } } } }
 
     Component { id: photos
         Item {

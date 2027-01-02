@@ -37,9 +37,11 @@ PlasmoidItem {
     // so a new version has to be a new file. Without a name, or if that folder isn't there (yet), it's the Card.qml beside this one.
     fullRepresentation: Item {
         readonly property var card: shown.item
-        readonly property bool list: !!card && !!card.list
-        Layout.preferredWidth: card ? card.implicitWidth : 180; Layout.preferredHeight: card ? card.implicitHeight : 100
-        Layout.minimumWidth: list ? 240 : Layout.preferredWidth; Layout.minimumHeight: card ? card.implicitHeight - (list ? 120 : 0) : 100
+        // Its own size and no other, on the desktop as in a panel: the same as macOS's (`family` in Card.qml)
+        readonly property real w: card ? card.implicitWidth : 170
+        readonly property real h: card ? card.implicitHeight : 170
+        Layout.preferredWidth: w; Layout.minimumWidth: w; Layout.maximumWidth: w
+        Layout.preferredHeight: h; Layout.minimumHeight: h; Layout.maximumHeight: h
         Loader { id: shown; anchors.fill: parent
             readonly property string build: root.now && /^[0-9a-f]{12}$/.test(String(root.now.build || "")) ? String(root.now.build) : ""
             property string missing: ""
